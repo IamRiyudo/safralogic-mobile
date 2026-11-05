@@ -181,15 +181,19 @@ class SyncEngine {
         await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).go();
         return;
       }
-      if (data is! Map<String, dynamic>) return;
-      final serverId = data['id'] is int ? data['id'] as int : null;
-      if (serverId != null) {
-        await _absorbDownloadedCopy(entry, serverId);
-        await _pointChildrenAt(entry.localId, serverId);
-      }
+      // Nem toda resposta é o registro: gerar diagnóstico devolve um resumo. Só o
+      // que traz o id do próprio registro pode substituir o dado guardado.
+      final record = await (_db.select(_db.localRecords)
+            ..where((r) => r.localId.equals(entry.localId)))
+          .getSingleOrNull();
+      final serverId = data is Map<String, dynamic> && data['id'] is int ? data['id'] as int : null;
+      if (record == null || serverId == null) return;
+      if (record.serverId != null && record.serverId != serverId) return;
+      await _absorbDownloadedCopy(entry, serverId);
+      await _pointChildrenAt(entry.localId, serverId);
       await (_db.update(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).write(
         LocalRecordsCompanion(
-          serverId: serverId == null ? const Value.absent() : Value(serverId),
+          serverId: Value(serverId),
           dataJson: Value(jsonEncode(data)),
           etag: etag == null ? const Value.absent() : Value(etag),
           updatedAt: Value(_clock()),

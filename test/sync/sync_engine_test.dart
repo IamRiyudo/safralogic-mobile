@@ -283,6 +283,35 @@ void main() {
       expect(backend.requests.first.receiveTimeout, isNot(const Duration(seconds: 330)));
     });
 
+    group('resposta que não é o registro', () {
+      Future<String> queued(FakeReply reply) async {
+        final id = await seeded({'name': 'Laudo'}, serverId: 7);
+        await store.enqueueFor(
+          localId: id,
+          kind: 'diagnose',
+          request: const SyncRequest(method: 'POST', path: '/soil-analyses/7/diagnosis'),
+        );
+        backend.handler = (_) => reply;
+        await engine.upload();
+        return id;
+      }
+
+      test('sem id não apaga o dado guardado', () async {
+        final id = await queued(FakeReply(200, {'generated': 3, 'pending': 0}));
+
+        expect(jsonDecode((await record(id)).dataJson)['name'], 'Laudo');
+        expect(await outbox(), isEmpty);
+      });
+
+      test('com id de outro registro também não', () async {
+        final id = await queued(FakeReply(200, {'id': 99, 'name': 'Outro'}));
+
+        final row = await record(id);
+        expect(row.serverId, 7);
+        expect(jsonDecode(row.dataJson)['name'], 'Laudo');
+      });
+    });
+
     test('If-Match sai com a versão em que a pessoa editou', () async {
       final id = await seeded({'area': 10});
       await store.update(
