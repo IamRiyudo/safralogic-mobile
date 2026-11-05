@@ -15,6 +15,7 @@ class AuthController extends ChangeNotifier {
   AuthUser? _user;
   String? _error;
   String? _notice;
+  bool _ownWipeRequested = false;
 
   AuthStatus get status => _status;
   AuthUser? get user => _user;
@@ -81,6 +82,37 @@ class AuthController extends ChangeNotifier {
     _set(AuthStatus.loggedOut);
   }
 
+  /// Este aparelho está pedindo a limpeza dos outros: o aviso que o servidor
+  /// devolverá a ele não pode apagar os dados de quem está com o aparelho na mão.
+  bool get ownWipeRequested => _ownWipeRequested;
+
+  /// Marca antes de enviar o pedido, porque uma renovação em segundo plano pode
+  /// receber o aviso antes de a resposta do pedido chegar.
+  void beginOwnWipe() => _ownWipeRequested = true;
+
+  /// O servidor recusou o pedido sem tê-lo gravado: o aviso volta ao normal.
+  void cancelOwnWipe() => _ownWipeRequested = false;
+
+  /// O pedido deste aparelho foi gravado e o servidor encerrou as sessões: sai
+  /// do login, mantendo os dados do aparelho.
+  Future<void> ownWipeDone() async {
+    await _service.storage.clear();
+    _user = null;
+    _error = null;
+    _notice = 'Pedido enviado. Os outros aparelhos apagam os dados ao se '
+        'conectar. Entre de novo neste aparelho.';
+    _set(AuthStatus.loggedOut);
+  }
+
+  /// O dono pediu a limpeza deste aparelho: os dados já foram apagados.
+  Future<void> remoteWipeReceived() async {
+    await _service.storage.clear();
+    _user = null;
+    _error = 'Os dados deste aparelho foram apagados a pedido do dono da conta. '
+        'Entre novamente.';
+    _set(AuthStatus.loggedOut);
+  }
+
   /// Chamado pela API quando o servidor recusa a renovação do token.
   Future<void> sessionExpired() async {
     await _service.storage.clear();
@@ -90,6 +122,7 @@ class AuthController extends ChangeNotifier {
   }
 
   void _set(AuthStatus status) {
+    if (status == AuthStatus.loggedOut) _ownWipeRequested = false;
     _status = status;
     notifyListeners();
   }
