@@ -107,7 +107,7 @@ void main() {
     expect(stack.pending.waitingVisitsOf(3), 1);
   });
 
-  test('pedido parado mostra o motivo; tentar de novo troca a chave e volta para a fila', () async {
+  test('pedido parado mostra o motivo; tentar de novo mantém a chave e volta para a fila', () async {
     await start();
     final visit = await newVisit();
     final entry = (await stack.local.outbox()).single;
@@ -132,7 +132,7 @@ void main() {
     expect(again.state, OutboxStates.pending);
     expect(again.lastError, isNull);
     final body = (jsonDecode(again.payloadJson) as Map)['body'] as Map;
-    expect(body['clientRequestId'], isNot('k'));
+    expect(body['clientRequestId'], 'k', reason: 'trocar duplicaria o que o servidor pode já ter criado');
     expect(again.seq, entry.seq);
   });
 

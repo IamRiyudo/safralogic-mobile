@@ -115,6 +115,31 @@ int newTempId() {
   return -(1 + random.nextInt(1 << 31) * (1 << 20) + random.nextInt(1 << 20));
 }
 
+/// Tudo o que está abaixo de um registro, filho, neto e adiante.
+Future<List<String>> descendantsOf(AppDatabase db, String localId) async {
+  final found = <String>[];
+  var level = [localId];
+  while (level.isNotEmpty) {
+    final parents = level;
+    final rows = await (db.select(db.localRecords)
+          ..where((r) => r.parentLocalId.isIn(parents)))
+        .get();
+    level = rows.map((r) => r.localId).toList();
+    found.addAll(level);
+  }
+  return found;
+}
+
+/// O servidor confirmou a exclusão: some o que sobrou do registro e, em cascata,
+/// tudo o que estava abaixo dele, cópia do aparelho e fila.
+Future<void> dropDeleted(AppDatabase db, String localId) async {
+  final ids = [localId, ...await descendantsOf(db, localId)];
+  await db.transaction(() async {
+    await (db.delete(db.outboxEntries)..where((e) => e.localId.isIn(ids))).go();
+    await (db.delete(db.localRecords)..where((r) => r.localId.isIn(ids))).go();
+  });
+}
+
 /// O que a tela grava: o dado e o pedido entram juntos, na mesma transação.
 class RecordStore {
   RecordStore(this._db, {DateTime Function()? clock})
@@ -243,30 +268,22 @@ class RecordStore {
     required SyncRequest request,
   }) async {
     await _db.transaction(() async {
-      final descendants = await _descendantsOf(localId);
-      await (_db.delete(_db.outboxEntries)..where((e) => e.localId.isIn(descendants))).go();
-      await (_db.delete(_db.localRecords)
-            ..where((r) => r.localId.isIn(descendants) & r.serverId.isNull()))
-          .go();
-      await (_db.update(_db.localRecords)..where((r) => r.localId.isIn(descendants))).write(
-        LocalRecordsCompanion(deleted: const Value(true), updatedAt: Value(_clock())),
-      );
+      final descendants = await descendantsOf(_db, localId);
+      final root = await _record(localId);
+      if (root.serverId == null) {
+        // Nada nunca subiu: a raiz some com a fila e os filhos também.
+        await (_db.delete(_db.outboxEntries)..where((e) => e.localId.isIn(descendants))).go();
+        await (_db.delete(_db.localRecords)..where((r) => r.localId.isIn(descendants))).go();
+      } else {
+        // Os filhos só se escondem. O pedido deles fica na fila: se a pessoa
+        // desistir da exclusão, tudo volta; se o servidor confirmar, o motor os
+        // apaga ([dropDeleted]).
+        await (_db.update(_db.localRecords)..where((r) => r.localId.isIn(descendants))).write(
+          LocalRecordsCompanion(deleted: const Value(true), updatedAt: Value(_clock())),
+        );
+      }
       await delete(localId: localId, request: request);
     });
-  }
-
-  Future<List<String>> _descendantsOf(String localId) async {
-    final found = <String>[];
-    var level = [localId];
-    while (level.isNotEmpty) {
-      final parents = level;
-      final rows = await (_db.select(_db.localRecords)
-            ..where((r) => r.parentLocalId.isIn(parents)))
-          .get();
-      level = rows.map((r) => r.localId).toList();
-      found.addAll(level);
-    }
-    return found;
   }
 
   /// Registra um pedido ligado a um registro sem mudar o dado: a foto, por exemplo.

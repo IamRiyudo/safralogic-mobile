@@ -19,12 +19,18 @@ class TestLocal {
       database: () async => db,
       onWrite: () {
         writes++;
-        if (dio != null) SyncEngine(db: db, dio: dio).upload();
+        // O envio corre solto, como no app; o que sobrar depois de fechar o banco é descartado.
+        if (dio != null) {
+          SyncEngine(db: db, dio: dio).upload().then<void>((_) {}, onError: (Object error) {
+            if (!_closed) throw error;
+          });
+        }
       },
     );
   }
 
   final AppDatabase db;
+  bool _closed = false;
   late final LocalData data;
   int writes = 0;
 
@@ -60,5 +66,8 @@ class TestLocal {
         ..orderBy([(e) => OrderingTerm.asc(e.seq)]))
       .get();
 
-  Future<void> close() => db.close();
+  Future<void> close() async {
+    _closed = true;
+    await db.close();
+  }
 }
