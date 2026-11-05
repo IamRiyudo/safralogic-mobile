@@ -120,11 +120,11 @@ class _StatusPanel extends StatelessWidget {
   final SyncCoordinator? coordinator;
   final int total;
 
-  static String situation(SyncActivity? activity) => switch (activity) {
+  static String situation(SyncActivity? activity, int total) => switch (activity) {
     SyncActivity.syncing => 'Enviando agora',
     SyncActivity.offline => 'Sem sinal',
     SyncActivity.error => 'O servidor não respondeu',
-    _ => 'Parado, esperando a vez',
+    _ => total == 0 ? 'Tudo enviado' : 'Aguardando o próximo envio',
   };
 
   @override
@@ -139,7 +139,7 @@ class _StatusPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DetailLine(label: 'Aguardando', value: total == 0 ? 'Nada' : '$total ${total == 1 ? 'envio' : 'envios'}'),
-          DetailLine(label: 'Situação', value: situation(activity)),
+          DetailLine(label: 'Situação', value: situation(activity, total)),
           DetailLine(
             label: 'Último envio',
             value: last == null ? 'Nenhum desde que o app abriu' : SyncJobTile.recordedAtText(last),
