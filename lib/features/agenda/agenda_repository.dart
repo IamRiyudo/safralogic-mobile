@@ -4,7 +4,7 @@ import '../../core/sync/engine/local_data.dart';
 import '../../core/sync/engine/sync_coordinator.dart';
 import 'models.dart';
 
-/// Retrato dos dados do agrônomo guardado no aparelho.
+/// Retrato dos dados do agrônomo, montado a partir do banco do aparelho.
 class AgendaSnapshot {
   const AgendaSnapshot({
     required this.syncedAt,
@@ -23,32 +23,6 @@ class AgendaSnapshot {
 
   /// Biblioteca Agrícola do usuário, para escolher itens diagnósticos sem sinal.
   final List<LibraryItem> library;
-
-  Map<String, dynamic> toJson() => {
-        'syncedAt': syncedAt.toIso8601String(),
-        'farms': farms.map((e) => e.toJson()).toList(),
-        'fields': fields.map((e) => e.toJson()).toList(),
-        'operations': operations.map((e) => e.toJson()).toList(),
-        'visits': visits.map((e) => e.toJson()).toList(),
-        'library': library.map((e) => e.toJson()).toList(),
-      };
-
-  static AgendaSnapshot? fromJson(Object? json) {
-    if (json is! Map<String, dynamic>) return null;
-    List<T> list<T>(String key, T Function(Map<String, dynamic>) f) =>
-        (json[key] as List? ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(f)
-            .toList();
-    return AgendaSnapshot(
-      syncedAt: DateTime.tryParse('${json['syncedAt']}') ?? DateTime(1970),
-      farms: list('farms', Farm.fromJson),
-      fields: list('fields', Field.fromJson),
-      operations: list('operations', Operation.fromJson),
-      visits: list('visits', Visit.fromJson),
-      library: list('library', LibraryItem.fromJson),
-    );
-  }
 }
 
 /// O retrato que as telas leem, montado do banco do aparelho. A atualização pelo
