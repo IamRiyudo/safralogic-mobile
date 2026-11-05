@@ -13,6 +13,7 @@ import '../../core/widgets/surface.dart';
 import '../agenda/agenda_controller.dart';
 import '../agenda/agenda_repository.dart';
 import '../agenda/models.dart';
+import 'field_form_page.dart';
 import 'field_page.dart';
 import 'field_situation.dart';
 
@@ -140,13 +141,16 @@ class _FieldsPageState extends State<FieldsPage> {
     final farms = {for (final f in snap.farms) f.id: f};
 
     if (snap.fields.isEmpty) {
-      return const Surface(
+      return Surface(
         child: EmptyState(
           icon: LucideIcons.landPlot,
           title: 'Nenhum talhão cadastrado',
           message:
-              'O talhão é onde tudo acontece: visitas, operações, laudos e safras. '
-              'O cadastro é feito pelo sistema web.',
+              'O talhão é onde tudo acontece: visitas, operações, laudos e safras.',
+          action: FilledButton(
+            onPressed: () => openFieldForm(context),
+            child: const Text('Cadastrar talhão'),
+          ),
         ),
       );
     }
@@ -200,6 +204,12 @@ class _FieldsPageState extends State<FieldsPage> {
                   controller: _search,
                   hint: 'Talhão, fazenda ou cultura',
                   textInputAction: TextInputAction.search,
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => openFieldForm(context),
+                  icon: const Icon(LucideIcons.plus, size: 16),
+                  label: const Text('Novo talhão'),
                 ),
               ],
             ),

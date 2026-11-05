@@ -14,9 +14,13 @@ import '../agenda/agenda_controller.dart';
 import '../agenda/models.dart';
 import '../agenda/operation_detail_page.dart';
 import '../agenda/operation_style.dart';
+import '../calculator/calculator_page.dart';
+import '../cycles/cycles_tab.dart';
+import '../soil/soil_tab.dart';
 import '../visit/pending_visit.dart';
 import '../visit/visit_detail_page.dart';
 import '../visit/visit_form_page.dart';
+import 'field_form_page.dart';
 import 'field_situation.dart';
 
 /// Ficha do talhão: resumo, operações e visitas, a partir do que está
@@ -30,7 +34,7 @@ class FieldPage extends StatefulWidget {
   State<FieldPage> createState() => _FieldPageState();
 }
 
-enum _Tab { visits, operations }
+enum _Tab { visits, operations, cycles, soil }
 
 class _FieldPageState extends State<FieldPage> {
   _Tab _tab = _Tab.visits;
@@ -47,7 +51,10 @@ class _FieldPageState extends State<FieldPage> {
         final farm = field == null ? null : agenda.farm(field.farmId);
 
         return Scaffold(
-          appBar: AppBar(title: Text(farm?.name ?? 'Talhões')),
+          appBar: AppBar(
+            title: Text(farm?.name ?? 'Talhões'),
+            actions: field == null ? null : [FieldActionButtons(field: field)],
+          ),
           body: RefreshIndicator(
             onRefresh: agenda.refresh,
             child: ListView(
@@ -139,10 +146,21 @@ class _FieldPageState extends State<FieldPage> {
               operations: operations.length,
               onChanged: (t) => setState(() => _tab = t),
             ),
-            if (_tab == _Tab.visits)
-              _VisitsTab(field: field, visits: visits, pending: pending)
-            else
-              _OperationsTab(operations: operations, situation: situation),
+            switch (_tab) {
+              _Tab.visits => _VisitsTab(field: field, visits: visits, pending: pending),
+              _Tab.operations => _OperationsTab(operations: operations, situation: situation),
+              _Tab.cycles => CyclesTab(
+                fieldId: field.id,
+                culture: field.currentCrop,
+                onChanged: agenda.refresh,
+              ),
+              _Tab.soil => SoilTab(
+                fieldId: field.id,
+                onOpenCalculator: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => CalculatorPage(fieldId: field.id)),
+                ),
+              ),
+            },
           ],
         ),
       ),
@@ -334,7 +352,8 @@ class _Summary extends StatelessWidget {
 }
 
 /// Abas da ficha (`Tabs` do web): faixa `muted/60`, aba ativa em cartão com
-/// filete verde embaixo, contagem em cinza. Alvo de 48 px.
+/// filete verde embaixo, contagem em cinza quando já se sabe. Alvo de 48 px.
+/// Com quatro abas, abaixo de 100 px por aba a faixa rola na horizontal.
 class _TabBar extends StatelessWidget {
   const _TabBar({
     required this.tab,
@@ -348,30 +367,39 @@ class _TabBar extends StatelessWidget {
   final int operations;
   final ValueChanged<_Tab> onChanged;
 
+  static const _minTabWidth = 112.0;
+
   @override
   Widget build(BuildContext context) {
+    final tabs = <(_Tab, String, int?)>[
+      (_Tab.visits, 'Visitas', visits),
+      (_Tab.operations, 'Operações', operations),
+      (_Tab.cycles, 'Safras', null),
+      (_Tab.soil, 'Laudos', null),
+    ];
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: AppColors.apoio60,
         border: Border(bottom: BorderSide(color: AppColors.divisoria)),
       ),
-      child: Row(
-        children: [
-          Expanded(child: _tabButton(context, _Tab.visits, 'Visitas', visits)),
-          Expanded(
-            child: _tabButton(
-              context,
-              _Tab.operations,
-              'Operações',
-              operations,
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final fits = c.maxWidth >= _minTabWidth * tabs.length;
+          final buttons = [
+            for (final t in tabs)
+              fits
+                  ? Expanded(child: _tabButton(context, t.$1, t.$2, t.$3))
+                  : SizedBox(width: _minTabWidth, child: _tabButton(context, t.$1, t.$2, t.$3)),
+          ];
+          return fits
+              ? Row(children: buttons)
+              : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: buttons));
+        },
       ),
     );
   }
 
-  Widget _tabButton(BuildContext context, _Tab value, String label, int count) {
+  Widget _tabButton(BuildContext context, _Tab value, String label, int? count) {
     final selected = tab == value;
     return Semantics(
       button: true,
@@ -394,13 +422,14 @@ class _TabBar extends StatelessWidget {
             TextSpan(
               text: label,
               children: [
-                TextSpan(
-                  text: '  $count',
-                  style: const TextStyle(
-                    color: AppColors.textoSecundario,
-                    fontWeight: FontWeight.w400,
+                if (count != null)
+                  TextSpan(
+                    text: '  $count',
+                    style: const TextStyle(
+                      color: AppColors.textoSecundario,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
               ],
             ),
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -506,8 +535,9 @@ class _VisitsTab extends StatelessWidget {
         if (visits.isEmpty)
           const EmptyState(
             icon: LucideIcons.clipboardList,
-            title: 'Nenhuma visita registrada',
-            message: 'Diagnóstico, fotos e recomendações de campo entram aqui.',
+            title: 'Nenhuma visita nesta safra',
+            message:
+                'Aqui aparecem as visitas da safra em andamento. Sem safra ativa a lista fica vazia, mesmo que o talhão tenha visitas antigas.',
           )
         else
           _Paged(
@@ -662,9 +692,9 @@ class _OperationsTab extends StatelessWidget {
     if (operations.isEmpty) {
       return const EmptyState(
         icon: LucideIcons.sprout,
-        title: 'Nenhuma operação registrada',
+        title: 'Nenhuma operação nesta safra',
         message:
-            'Plantio, pulverização, adubação, colheita e calagem entram aqui.',
+            'Aqui aparecem as operações da safra em andamento. Sem safra ativa a lista fica vazia, mesmo que o talhão tenha operações antigas.',
       );
     }
     final texts = Theme.of(context).textTheme;

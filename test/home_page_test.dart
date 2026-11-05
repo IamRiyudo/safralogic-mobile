@@ -230,7 +230,7 @@ void main() {
   });
 
   testWidgets(
-    'barra inferior: dois destinos, traço único e rótulo "Agendamento"',
+    'barra inferior: cinco destinos, traço único e rótulo "Agendamento"',
     (tester) async {
       await _pump(
         tester,
@@ -243,6 +243,9 @@ void main() {
       expect(inBar(find.byIcon(LucideIcons.landPlot)), findsOneWidget);
       expect(inBar(find.text('Agendamento')), findsOneWidget);
       expect(inBar(find.text('Talhões')), findsOneWidget);
+      expect(inBar(find.text('Cadastros')), findsOneWidget);
+      expect(inBar(find.text('Assistente')), findsOneWidget);
+      expect(inBar(find.text('Mais')), findsOneWidget);
     },
   );
 

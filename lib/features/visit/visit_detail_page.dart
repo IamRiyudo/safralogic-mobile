@@ -1,33 +1,111 @@
-import 'dart:typed_data';
-
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_radii.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
 import '../agenda/detail_widgets.dart';
 import '../agenda/models.dart';
+import '../common/error_text.dart';
 import '../field/field_page.dart';
+import 'remote_photo.dart';
+import 'visit_form_page.dart';
+import 'visit_repository.dart';
 
-/// Visita em somente leitura (`VisitaFormDialog` do web com `somenteLeitura`):
-/// as partes respondem "qual visita", "o que foi visto", "próximas etapas" e
-/// "fotos", cada uma numa [Surface] com título; nada solto no fundo.
-class VisitDetailPage extends StatelessWidget {
+/// Visita (`VisitaFormDialog` do web): as partes respondem "qual visita", "o
+/// que foi visto", "próximas etapas" e "fotos", cada uma numa [Surface] com
+/// título; nada solto no fundo. Visita em aberto pode ser editada e finalizada;
+/// qualquer uma pode ser excluída. As três ações pedem sinal (o servidor
+/// confere as regras); a fila offline delas é da Onda 9.
+class VisitDetailPage extends StatefulWidget {
   const VisitDetailPage({
     super.key,
     required this.visit,
     this.showFieldButton = true,
+    this.repository,
   });
 
   final Visit visit;
   final bool showFieldButton;
+
+  /// Troca nos testes; por padrão usa a API do app.
+  final VisitRepository? repository;
+
+  @override
+  State<VisitDetailPage> createState() => _VisitDetailPageState();
+}
+
+class _VisitDetailPageState extends State<VisitDetailPage> {
+  bool _busy = false;
+  String? _error;
+
+  VisitRepository get _repository => widget.repository ?? VisitRepository(AppScope.of(context).api.dio);
+
+  Future<void> _edit() async {
+    final field = AppScope.of(context).agenda.field(widget.visit.fieldId);
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => VisitFormPage(
+          fieldId: widget.visit.fieldId,
+          fieldName: field?.identification ?? '',
+          existing: widget.visit,
+          repository: widget.repository,
+        ),
+      ),
+    );
+    if (saved == true && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _finalize() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Finalizar visita',
+      message: 'Encerrar "${widget.visit.title}"? A hora de término será registrada e a visita não poderá mais ser editada.',
+      confirmLabel: 'Finalizar visita',
+    );
+    if (!ok || !mounted) return;
+    await _run(() => _repository.finalize(widget.visit.id), 'Não foi possível finalizar a visita.');
+  }
+
+  Future<void> _delete() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Excluir visita',
+      message: 'Excluir "${widget.visit.title}" apaga também as fotos dela. Não dá para desfazer.',
+      confirmLabel: 'Excluir visita',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await _run(() => _repository.delete(widget.visit.id), 'Não foi possível excluir a visita.');
+  }
+
+  Future<void> _run(Future<Object?> Function() action, String fallback) async {
+    final scope = AppScope.of(context);
+    final navigator = Navigator.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      await scope.agenda.refresh();
+      if (mounted) navigator.pop();
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = errorText(e, fallback);
+      });
+    }
+  }
+
+  Visit get visit => widget.visit;
+  bool get showFieldButton => widget.showFieldButton;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +119,14 @@ class VisitDetailPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Visita técnica')),
+      bottomNavigationBar: _Actions(
+        open: v.open,
+        busy: _busy,
+        error: _error,
+        onEdit: _edit,
+        onFinalize: _finalize,
+        onDelete: _delete,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -175,7 +261,7 @@ class VisitDetailPage extends StatelessWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   children: [
                     for (var i = 0; i < v.photoKeys.length; i++)
-                      _RemotePhoto(
+                      RemotePhoto(
                         objectKey: v.photoKeys[i],
                         index: i + 1,
                         total: v.photoKeys.length,
@@ -185,193 +271,6 @@ class VisitDetailPage extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Foto da visita baixada pela API (a rota pede o token, então não dá para
-/// usar Image.network direto). Carregando é esqueleto; sem sinal, o quadrado
-/// avisa e um toque tenta de novo.
-class _RemotePhoto extends StatefulWidget {
-  const _RemotePhoto({
-    required this.objectKey,
-    required this.index,
-    required this.total,
-  });
-
-  final String objectKey;
-  final int index;
-  final int total;
-
-  @override
-  State<_RemotePhoto> createState() => _RemotePhotoState();
-}
-
-class _RemotePhotoState extends State<_RemotePhoto> {
-  Future<Uint8List>? _bytes;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _bytes ??= _load();
-  }
-
-  Future<Uint8List> _load() async {
-    final response = await AppScope.of(context).api.dio.get<List<int>>(
-      '/visits/photos/${widget.objectKey}',
-      options: Options(responseType: ResponseType.bytes),
-    );
-    return Uint8List.fromList(response.data!);
-  }
-
-  void _retry() {
-    // O erro é mostrado pelo FutureBuilder; `ignore` evita o aviso de erro
-    // sem tratador no quadro em que o toque acontece.
-    final next = _load()..ignore();
-    setState(() {
-      _bytes = next;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final label = 'Foto ${widget.index} de ${widget.total}';
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadii.field),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadii.field),
-          border: Border.all(color: AppColors.divisoria),
-        ),
-        child: ColoredBox(
-          color: AppColors.apoio,
-          child: FutureBuilder<Uint8List>(
-            future: _bytes,
-            builder: (context, snap) {
-              final data = snap.data;
-              if (data != null) {
-                return Semantics(
-                  button: true,
-                  image: true,
-                  label: '$label, toque para ampliar',
-                  child: InkWell(
-                    onTap: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => _PhotoViewer(bytes: data, title: label),
-                    ),
-                    child: Image.memory(
-                      data,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, _, _) =>
-                          const _PhotoFailure(label: 'Foto inválida'),
-                    ),
-                  ),
-                );
-              }
-              if (snap.hasError) {
-                return Semantics(
-                  button: true,
-                  label: '$label não carregou, toque para tentar de novo',
-                  child: InkWell(
-                    onTap: _retry,
-                    child: const _PhotoFailure(label: 'Tentar de novo'),
-                  ),
-                );
-              }
-              return const Skeleton(height: double.infinity, radius: 0);
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PhotoFailure extends StatelessWidget {
-  const _PhotoFailure({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(
-            LucideIcons.cloudOff,
-            size: 20,
-            color: AppColors.textoSecundario,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: AppColors.textoSecundario),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Foto ampliada (`LightboxFotoDialog` do web): título, foto contida e fechar.
-class _PhotoViewer extends StatelessWidget {
-  const _PhotoViewer({required this.bytes, required this.title});
-
-  final Uint8List bytes;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.modal),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 8, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Fechar',
-                  icon: const Icon(LucideIcons.x),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-            Flexible(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.field),
-                  child: ColoredBox(
-                    color: AppColors.apoio,
-                    child: InteractiveViewer(
-                      child: Image.memory(bytes, fit: BoxFit.contain),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -392,5 +291,73 @@ class _Severity extends StatelessWidget {
       _ => BadgeTone.success,
     };
     return StatusBadge(severityLabel(nivel), tone: tone);
+  }
+}
+
+/// Barra fixa de ações, abaixo da lista (sobe com o teclado e não cobre
+/// conteúdo). Em aberto: Editar e Finalizar; sempre: Excluir. O erro fica
+/// aqui, escrito, e não em aviso passageiro.
+class _Actions extends StatelessWidget {
+  const _Actions({
+    required this.open,
+    required this.busy,
+    required this.error,
+    required this.onEdit,
+    required this.onFinalize,
+    required this.onDelete,
+  });
+
+  final bool open;
+  final bool busy;
+  final String? error;
+  final VoidCallback onEdit;
+  final VoidCallback onFinalize;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.cartao,
+      shape: const Border(top: BorderSide(color: AppColors.divisoria)),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (error != null) ...[
+                AppAlert(message: error!),
+                const SizedBox(height: 12),
+              ],
+              if (open) ...[
+                FilledButton.icon(
+                  onPressed: busy ? null : onFinalize,
+                  icon: const Icon(LucideIcons.circleCheck, size: 18),
+                  label: Text(busy ? 'Aguarde…' : 'Finalizar visita'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : onEdit,
+                  icon: const Icon(LucideIcons.pencil, size: 16),
+                  label: const Text('Editar visita'),
+                ),
+                const SizedBox(height: 8),
+              ],
+              OutlinedButton.icon(
+                onPressed: busy ? null : onDelete,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.erroForte,
+                  side: const BorderSide(color: AppColors.erro),
+                ),
+                icon: const Icon(LucideIcons.trash2, size: 16),
+                label: const Text('Excluir visita'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

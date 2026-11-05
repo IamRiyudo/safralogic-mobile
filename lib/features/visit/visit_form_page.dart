@@ -15,18 +15,32 @@ import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
+import '../common/error_text.dart';
+import 'remote_photo.dart';
+import 'visit_repository.dart';
 
 /// Registro de visita técnica, com fotos. Funciona sem sinal: a visita fica
 /// guardada no aparelho e sobe quando a conexão voltar.
+///
+/// Com [existing], edita uma visita em aberto já enviada: isso é online (o
+/// servidor confere as regras), a data não muda e diagnóstico, atividades e
+/// próximas etapas passam a ser obrigatórios, como no backend. Ao salvar,
+/// devolve `true` ao fechar.
 class VisitFormPage extends StatefulWidget {
   const VisitFormPage({
     super.key,
     required this.fieldId,
     required this.fieldName,
+    this.existing,
+    this.repository,
   });
 
   final int fieldId;
   final String fieldName;
+  final Visit? existing;
+
+  /// Troca nos testes; por padrão usa a API do app.
+  final VisitRepository? repository;
 
   @override
   State<VisitFormPage> createState() => _VisitFormPageState();
@@ -43,11 +57,30 @@ class _VisitFormPageState extends State<VisitFormPage> {
   final List<DiagnosticItem> _itens = [];
   final _tituloKey = GlobalKey();
   DateTime _data = DateTime.now();
+
+  /// Fotos já no servidor que continuam na visita (só na edição).
+  List<String> _fotosGravadas = [];
+  bool get _edicao => widget.existing != null;
   bool _salvando = false;
   bool _podeSair = false;
 
   /// Erro de câmera ou de gravação: fica no topo do corpo, não em aviso passageiro.
   String? _erro;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.existing;
+    if (v != null) {
+      _titulo.text = v.title;
+      _diagnostico.text = v.diagnostico ?? '';
+      _atividades.text = v.atividades ?? '';
+      _proximasEtapas.text = v.proximasEtapas ?? '';
+      _data = v.date;
+      _itens.addAll(v.diagnosticItems);
+      _fotosGravadas = List.of(v.photoKeys);
+    }
+  }
 
   @override
   void dispose() {
@@ -110,6 +143,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
       _salvando = true;
       _erro = null;
     });
+    if (_edicao) return _salvarEdicao();
     final queue = AppScope.of(context).visits;
     try {
       final localId = await queue.add(
@@ -150,6 +184,45 @@ class _VisitFormPageState extends State<VisitFormPage> {
     }
   }
 
+  /// Edição online. Ordem: primeiro o `PUT` com as fotos que ficam, depois as
+  /// fotos novas, uma a uma. O inverso apagaria as novas, pois o servidor
+  /// remove da visita toda foto que não está na lista do `PUT`.
+  Future<void> _salvarEdicao() async {
+    final scope = AppScope.of(context);
+    final repository = widget.repository ?? VisitRepository(scope.api.dio);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await repository.update(
+        widget.existing!.id,
+        title: _titulo.text.trim(),
+        diagnostico: _diagnostico.text.trim(),
+        atividades: _atividades.text.trim(),
+        proximasEtapas: _proximasEtapas.text.trim(),
+        items: List.of(_itens),
+        keptPhotoKeys: List.of(_fotosGravadas),
+      );
+      while (_fotos.isNotEmpty) {
+        final updated = await repository.uploadPhoto(widget.existing!.id, _fotos.first.path);
+        _fotos.removeAt(0);
+        _fotosGravadas = List.of(updated.photoKeys);
+      }
+      await scope.agenda.refresh();
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('Visita atualizada.')));
+      _podeSair = true;
+      navigator.pop(true);
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _salvando = false;
+        _erro = _fotos.isNotEmpty && _fotosGravadas.isNotEmpty
+            ? '${errorText(e, 'Não foi possível salvar a visita.')} Os dados já foram salvos; toque em Salvar para enviar as fotos que faltam.'
+            : errorText(e, 'Não foi possível salvar a visita.');
+      });
+    }
+  }
+
   Future<void> _adicionarItem() async {
     final biblioteca =
         AppScope.of(context).agenda.snapshot?.library ?? const <LibraryItem>[];
@@ -177,22 +250,45 @@ class _VisitFormPageState extends State<VisitFormPage> {
   }
 
   /// Algo foi preenchido: sair pede confirmação, como o "oQueSePerde" do web.
-  bool get _alterado =>
-      _titulo.text.trim().isNotEmpty ||
-      _diagnostico.text.trim().isNotEmpty ||
-      _atividades.text.trim().isNotEmpty ||
-      _proximasEtapas.text.trim().isNotEmpty ||
-      _itens.isNotEmpty ||
-      _fotos.isNotEmpty;
+  bool get _alterado {
+    final v = widget.existing;
+    if (v == null) {
+      return _titulo.text.trim().isNotEmpty ||
+          _diagnostico.text.trim().isNotEmpty ||
+          _atividades.text.trim().isNotEmpty ||
+          _proximasEtapas.text.trim().isNotEmpty ||
+          _itens.isNotEmpty ||
+          _fotos.isNotEmpty;
+    }
+    String same(String? t) => (t ?? '').trim();
+    return _titulo.text.trim() != same(v.title) ||
+        _diagnostico.text.trim() != same(v.diagnostico) ||
+        _atividades.text.trim() != same(v.atividades) ||
+        _proximasEtapas.text.trim() != same(v.proximasEtapas) ||
+        _fotos.isNotEmpty ||
+        _fotosGravadas.length != v.photoKeys.length ||
+        _itens.length != v.diagnosticItems.length ||
+        [for (var i = 0; i < _itens.length; i++) i].any(
+          (i) => _itens[i].name != v.diagnosticItems[i].name || _itens[i].nivel != v.diagnosticItems[i].nivel,
+        );
+  }
 
   /// Itens obrigatórios ainda vazios (só o título; a data já nasce hoje).
-  int get _faltam => _titulo.text.trim().isEmpty ? 1 : 0;
+  int get _faltam =>
+      (_titulo.text.trim().isEmpty ? 1 : 0) +
+      (_edicao
+          ? (_diagnostico.text.trim().isEmpty ? 1 : 0) +
+                (_atividades.text.trim().isEmpty ? 1 : 0) +
+                (_proximasEtapas.text.trim().isEmpty ? 1 : 0)
+          : 0);
 
   Future<void> _pedirSaida() async {
     final sair = await showConfirmDialog(
       context,
-      title: 'Descartar a visita?',
-      message: 'O que você preencheu e as fotos serão perdidos.',
+      title: _edicao ? 'Descartar as alterações?' : 'Descartar a visita?',
+      message: _edicao
+          ? 'O que você mudou nesta visita será perdido.'
+          : 'O que você preencheu e as fotos serão perdidos.',
       confirmLabel: 'Descartar',
       cancelLabel: 'Continuar editando',
       destructive: true,
@@ -215,7 +311,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
         if (!didPop) _pedirSaida();
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Registrar visita')),
+        appBar: AppBar(title: Text(_edicao ? 'Editar visita' : 'Registrar visita')),
         body: Column(
           children: [
             Expanded(
@@ -293,11 +389,14 @@ class _VisitFormPageState extends State<VisitFormPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const FieldLabel('Data'),
-              FieldBox(
-                text: formatDate(_data),
-                icon: LucideIcons.calendar,
-                onTap: _escolherData,
-              ),
+              if (_edicao)
+                DetailLine(label: 'Data da visita', value: '${formatDate(_data)}, não muda depois de registrada')
+              else
+                FieldBox(
+                  text: formatDate(_data),
+                  icon: LucideIcons.calendar,
+                  onTap: _escolherData,
+                ),
             ],
           ),
         ]),
@@ -327,11 +426,11 @@ class _VisitFormPageState extends State<VisitFormPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const FormSection(
+        FormSection(
           number: 3,
           title: 'Próximas etapas e fotos',
           description: 'O que fica combinado para a próxima visita e o registro visual do talhão.',
-          optional: true,
+          optional: !_edicao,
         ),
         _corpo([
           _campoLongo('Próximas etapas', _proximasEtapas),
@@ -344,11 +443,14 @@ class _VisitFormPageState extends State<VisitFormPage> {
   Widget _campoLongo(String rotulo, TextEditingController controller) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      FieldLabel(rotulo, optional: true),
+      FieldLabel(rotulo, optional: !_edicao),
       AppTextField(
         controller: controller,
         multiline: true,
         onChanged: (_) => _mudou(),
+        validator: _edicao
+            ? (v) => v.trim().isEmpty ? 'Preencha: $rotulo é obrigatório ao editar.' : null
+            : null,
       ),
     ],
   );
@@ -434,7 +536,55 @@ class _VisitFormPageState extends State<VisitFormPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FieldLabel('Fotos (${_fotos.length})', optional: true),
+        FieldLabel('Fotos (${_fotos.length + _fotosGravadas.length})', optional: true),
+        if (_fotosGravadas.isNotEmpty) ...[
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+            ),
+            itemCount: _fotosGravadas.length,
+            itemBuilder: (context, i) => Stack(
+              fit: StackFit.expand,
+              children: [
+                RemotePhoto(
+                  key: ValueKey(_fotosGravadas[i]),
+                  objectKey: _fotosGravadas[i],
+                  index: i + 1,
+                  total: _fotosGravadas.length,
+                ),
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Semantics(
+                    button: true,
+                    label: 'Remover foto ${i + 1} da visita',
+                    child: InkResponse(
+                      onTap: () => setState(() => _fotosGravadas.removeAt(i)),
+                      radius: 22,
+                      child: const SizedBox.square(
+                        dimension: 44,
+                        child: Center(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: AppColors.cartao, shape: BoxShape.circle),
+                            child: SizedBox.square(
+                              dimension: 28,
+                              child: Icon(LucideIcons.x, size: 16, color: AppColors.texto),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (_fotos.isNotEmpty) ...[
           GridView.builder(
             shrinkWrap: true,
@@ -558,15 +708,17 @@ class _VisitFormPageState extends State<VisitFormPage> {
                 ),
                 DetailLine(
                   label: 'Fotos',
-                  value: _fotos.isEmpty
+                  value: (_fotos.length + _fotosGravadas.length) == 0
                       ? 'Sem fotos'
-                      : (_fotos.length == 1
+                      : ((_fotos.length + _fotosGravadas.length) == 1
                             ? '1 foto'
-                            : '${_fotos.length} fotos'),
+                            : '${_fotos.length + _fotosGravadas.length} fotos'),
                 ),
-                const DetailLine(
+                DetailLine(
                   label: 'Depois de salvar',
-                  value: 'A visita fica guardada no celular e sobe sozinha quando houver sinal.',
+                  value: _edicao
+                      ? 'As alterações são enviadas agora; é preciso estar com sinal.'
+                      : 'A visita fica guardada no celular e sobe sozinha quando houver sinal.',
                 ),
               ],
             ),
@@ -581,11 +733,12 @@ class _VisitFormPageState extends State<VisitFormPage> {
   /// Com o teclado aberto some o "Cancelar", para sobrar área de digitação.
   Widget _rodape({required int faltam, required bool teclado}) {
     final texts = Theme.of(context).textTheme;
+    final paraQue = _edicao ? 'salvar a visita' : 'registrar a visita';
     final texto = faltam == 0
-        ? 'Tudo pronto para registrar a visita.'
+        ? 'Tudo pronto para $paraQue.'
         : faltam == 1
-        ? 'Falta 1 item para registrar a visita.'
-        : 'Faltam $faltam itens para registrar a visita.';
+        ? 'Falta 1 item para $paraQue.'
+        : 'Faltam $faltam itens para $paraQue.';
     return Material(
       color: AppColors.cartao,
       shape: const Border(top: BorderSide(color: AppColors.divisoria)),
@@ -625,7 +778,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('Salvar visita'),
+                    : Text(_edicao ? 'Salvar alterações' : 'Salvar visita'),
               ),
               if (!teclado) ...[
                 const SizedBox(height: 8),

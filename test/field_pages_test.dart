@@ -354,10 +354,10 @@ void main() {
     expect(find.text('Nenhuma agendada'), findsOneWidget);
     expect(find.text('Não informada'), findsOneWidget);
     expect(find.text('Solo: não informado'), findsOneWidget);
-    expect(find.text('Nenhuma visita registrada'), findsOneWidget);
+    expect(find.text('Nenhuma visita nesta safra'), findsOneWidget);
     await tester.tap(find.textContaining('Operações').last);
     await tester.pump();
-    expect(find.text('Nenhuma operação registrada'), findsOneWidget);
+    expect(find.text('Nenhuma operação nesta safra'), findsOneWidget);
   });
 
   testPage('talhão inexistente mostra aviso com saída', (tester) async {

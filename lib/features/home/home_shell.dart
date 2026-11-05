@@ -6,9 +6,10 @@ import '../../core/widgets/page_header.dart';
 import '../assistant/assistant_page.dart';
 import '../field/fields_page.dart';
 import '../more/more_page.dart';
+import '../registers/registers_page.dart';
 import 'home_page.dart';
 
-/// Abas principais do app. Cadastros entra com as telas dele.
+/// Abas principais do app.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -17,7 +18,19 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  static const _pages = <Widget>[
+    HomePage(),
+    FieldsPage(),
+    RegistersPage(),
+    _TabPage(child: AssistantPage()),
+    _TabPage(child: MorePage()),
+  ];
+
   int _aba = 0;
+
+  /// Cada aba carrega no primeiro toque e depois fica guardada: abrir o app não
+  /// chama o servidor por telas que a pessoa ainda não pediu.
+  final _opened = <int>{0};
 
   @override
   void initState() {
@@ -45,16 +58,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return Scaffold(
       body: IndexedStack(
         index: _aba,
-        children: const [
-          HomePage(),
-          FieldsPage(),
-          _TabPage(child: AssistantPage()),
-          _TabPage(child: MorePage()),
+        children: [
+          for (final (index, page) in _pages.indexed)
+            if (_opened.contains(index)) page else const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _aba,
-        onDestinationSelected: (i) => setState(() => _aba = i),
+        onDestinationSelected: (i) => setState(() {
+          _aba = i;
+          _opened.add(i);
+        }),
         // Um ícone de traço só nos dois estados: o ativo muda de cor pelo tema
         // (`navigationBarTheme`), como no `Sidebar.tsx`.
         destinations: const [
@@ -65,6 +79,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           NavigationDestination(
             icon: Icon(LucideIcons.landPlot),
             label: 'Talhões',
+          ),
+          NavigationDestination(
+            icon: Icon(LucideIcons.users),
+            label: 'Cadastros',
           ),
           NavigationDestination(
             icon: Icon(LucideIcons.messageCircle),
