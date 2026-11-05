@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/features/soil/soil_diagnosis_page.dart';
 import 'package:safralogic_mobile/features/soil/soil_models.dart';
-import 'package:safralogic_mobile/features/soil/soil_repository.dart';
 
-import 'support/fake_backend.dart';
-import 'support/onda4_support.dart';
+import 'support/laudos_support.dart';
 
 SoilAnalysis get _analysis => SoilAnalysis.fromJson({
   'id': 5,
@@ -16,14 +14,19 @@ SoilAnalysis get _analysis => SoilAnalysis.fromJson({
   'createdAt': '2026-10-20T10:00:00',
 });
 
-Future<SpyBackend> _pump(WidgetTester tester, SpyHandler handler) async {
-  final backend = SpyBackend(handler);
+Future<Laudos> _pump(WidgetTester tester, {bool layers = true, Map<String, Object?>? layer}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: SoilDiagnosisPage(analysis: _analysis, repository: SoilRepository(dioOn(backend)))));
-  await tester.pumpAndSettle();
-  return backend;
+  final laudos = (await tester.runAsync(Laudos.open))!;
+  addTearDown(() => tester.runAsync(laudos.close));
+  await tester.runAsync(() async {
+    await laudos.seedAnalysis();
+    if (layers) await laudos.seedLayer(layer ?? layerOf());
+  });
+  await tester.pumpWidget(MaterialApp(home: SoilDiagnosisPage(analysis: _analysis, repository: laudos.soil)));
+  await settleDb(tester);
+  return laudos;
 }
 
 void main() {
@@ -40,38 +43,31 @@ void main() {
     expect(ExtractionState.failed.canDiagnose, isFalse);
   });
 
-  testWidgets('abrir gera uma vez, lista os cálculos e as pendências por extenso', (tester) async {
-    final backend = await _pump(tester, (r) => FakeReply(200, {
-      'generated': [
-        {'method': 'LIMING_BASE_SATURATION', 'calculationId': 11, 'layer': 'camada de 0 a 20 cm'},
-        {'method': 'SOIL_FERTILITY_INDICES', 'calculationId': 12, 'layer': 'camada de 0 a 20 cm'},
-      ],
-      'pending': ['Calagem: escolha o V2 de Milho pelo manual, pois a Circular Técnica 33 afirma V 50% só para a soja.'],
-    }));
-    expect(backend.where('POST', '/soil-analyses/5/diagnosis'), hasLength(1));
-    expect(find.text('2 cálculos no histórico'), findsOneWidget);
-    expect(find.text('Calagem (saturação por bases)'), findsOneWidget);
+  testWidgets('abrir gera no aparelho, lista os cálculos e deixa um pedido na fila', (tester) async {
+    final laudos = await _pump(tester);
+    expect(find.text('Diagnóstico do laudo'), findsOneWidget);
     expect(find.text('Índices do solo'), findsOneWidget);
+    expect(find.text('Balanço de cátions'), findsOneWidget);
+    expect(find.text('Calagem (saturação por bases)'), findsOneWidget);
+    expect(find.textContaining('cálculos para o histórico'), findsOneWidget);
+    expect(find.textContaining('quando o aparelho enviar o pedido ao servidor'), findsOneWidget);
+    final queued = (await tester.runAsync(laudos.local.outbox))!;
+    expect(queued.where((e) => e.kind == 'diagnose'), hasLength(1));
+  });
+
+  testWidgets('camada que não confere aparece nas pendências por extenso', (tester) async {
+    await _pump(tester, layer: {...layerOf(), 'consistencyStatus': 'DIVERGENT'});
+    expect(find.text('Nenhum cálculo gerado'), findsOneWidget);
     expect(find.text('Pendências'), findsOneWidget);
-    expect(find.textContaining('só para a soja'), findsOneWidget);
+    expect(find.textContaining('teores que não batem com o laudo'), findsOneWidget);
   });
 
-  testWidgets('nada gerado é dito em texto', (tester) async {
-    await _pump(tester, (r) => FakeReply(200, {'generated': [], 'pending': []}));
-    expect(find.text('Nenhum cálculo gerado'), findsOneWidget);
-    expect(find.text('Pendências'), findsNothing);
-  });
-
-  testWidgets('erro mostra a mensagem e tentar de novo gera outra vez', (tester) async {
-    var fail = true;
-    final backend = await _pump(tester, (r) => fail
-        ? serverError(404, 'Laudo não encontrado')
-        : FakeReply(200, {'generated': [], 'pending': []}));
-    expect(find.text('Laudo não encontrado'), findsOneWidget);
-    fail = false;
+  testWidgets('sem camadas no aparelho mostra o motivo e tentar de novo relê o banco', (tester) async {
+    final laudos = await _pump(tester, layers: false);
+    expect(find.textContaining('ainda não tem camadas lidas neste aparelho'), findsOneWidget);
+    await tester.runAsync(() => laudos.seedLayer(layerOf()));
     await tester.tap(find.text('Tentar de novo'));
-    await tester.pumpAndSettle();
-    expect(backend.where('POST', '/soil-analyses/5/diagnosis'), hasLength(2));
-    expect(find.text('Nenhum cálculo gerado'), findsOneWidget);
+    await settleDb(tester);
+    expect(find.text('Índices do solo'), findsOneWidget);
   });
 }

@@ -10,9 +10,10 @@ import 'soil_models.dart';
 import 'soil_repository.dart';
 
 /// Diagnóstico do talhão a partir do laudo (`DiagnosticoLaudoDialog` do web).
-/// Abrir a tela já gera: a escolha foi feita no botão "Gerar diagnóstico". Os
-/// cálculos entram no histórico como automáticos e trocam os automáticos
-/// anteriores deste laudo; os que o agrônomo salvou ficam.
+/// Abrir a tela já gera: a escolha foi feita no botão "Gerar diagnóstico". O
+/// plano sai das camadas do aparelho, sem sinal; os cálculos entram no histórico
+/// como automáticos quando o servidor receber o pedido, e trocam os automáticos
+/// anteriores deste laudo (os que o agrônomo salvou ficam).
 class SoilDiagnosisPage extends StatefulWidget {
   const SoilDiagnosisPage({super.key, required this.analysis, required this.repository});
 
@@ -65,7 +66,7 @@ class _SoilDiagnosisPageState extends State<SoilDiagnosisPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Os cálculos entram no histórico como automáticos e trocam os automáticos anteriores deste laudo. Os que você salvou ficam.',
+                  'Os cálculos entram no histórico como automáticos, quando o aparelho enviar o pedido ao servidor (com sinal), e trocam os automáticos anteriores deste laudo. Os que você salvou ficam.',
                   style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
                 ),
               ],
@@ -101,8 +102,8 @@ class _SoilDiagnosisPageState extends State<SoilDiagnosisPage> {
                     result.generated.isEmpty
                         ? 'Nenhum cálculo gerado'
                         : result.generated.length == 1
-                            ? '1 cálculo no histórico'
-                            : '${result.generated.length} cálculos no histórico',
+                            ? '1 cálculo para o histórico'
+                            : '${result.generated.length} cálculos para o histórico',
                   ),
                   if (result.generated.isNotEmpty)
                     RowList(

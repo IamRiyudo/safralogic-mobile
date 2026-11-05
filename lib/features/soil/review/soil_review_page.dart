@@ -37,7 +37,7 @@ class SoilReviewPage extends StatefulWidget {
   final int analysisId;
   final String fileName;
 
-  /// Baixa os bytes do PDF do laudo (com o Bearer do app).
+  /// Os bytes do PDF do laudo: o guardado no aparelho ou, com sinal, o baixado.
   final Future<Uint8List> Function() loadPdf;
 
   /// Troca nos testes; por padrão usa a API do app.
@@ -59,7 +59,7 @@ class _SoilReviewPageState extends State<SoilReviewPage> {
   bool _loading = true;
   bool _started = false;
 
-  SoilReviewRepository get _repository => _repo ??= widget.repository ?? SoilReviewRepository(AppScope.of(context).api.dio);
+  SoilReviewRepository get _repository => _repo ??= widget.repository ?? SoilReviewRepository.of(context);
 
   @override
   void didChangeDependencies() {
@@ -220,18 +220,25 @@ class _SoilReviewPageState extends State<SoilReviewPage> {
       ),
     );
     if (layers.isEmpty) {
+      final waiting = analysis.id < 0;
       final reading = analysis.status == 'PENDING';
       return [
         header,
         const SizedBox(height: 16),
         Surface(
           child: EmptyState(
-            icon: reading ? LucideIcons.hourglass : LucideIcons.fileX,
-            title: reading ? 'A IA ainda está lendo este laudo' : 'Não há teores lidos para revisar',
-            message: reading
+            icon: reading || waiting ? LucideIcons.hourglass : LucideIcons.fileX,
+            title: waiting
+                ? 'Este laudo ainda não foi enviado'
+                : reading
+                ? 'A IA ainda está lendo este laudo'
+                : 'Não há teores lidos para revisar',
+            message: waiting
+                ? 'A leitura por IA só acontece depois de enviar. Com sinal, o laudo sobe sozinho; depois a leitura aparece aqui.'
+                : reading
                 ? 'A leitura leva alguns instantes. Volte daqui a pouco para conferir.'
                 : 'A leitura automática não conseguiu extrair os teores deste PDF. Você ainda pode digitá-los na calculadora.',
-            action: reading
+            action: reading || waiting
                 ? OutlinedButton(
                     onPressed: _load,
                     style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),

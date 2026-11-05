@@ -1,189 +1,133 @@
-import 'package:dio/dio.dart';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:safralogic_mobile/app_scope.dart';
-import 'package:safralogic_mobile/core/api/api_client.dart';
-import 'package:safralogic_mobile/core/auth/auth_controller.dart';
-import 'package:safralogic_mobile/core/theme/app_theme.dart';
-import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
-import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
-import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/calculator/calculator_history_page.dart';
 import 'package:safralogic_mobile/features/calculator/calculator_page.dart';
-import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
+import 'support/laudos_support.dart';
+import 'support/onda4_support.dart';
 
-class _FakeAgenda extends AgendaController {
-  _FakeAgenda(super.repository);
-
-  @override
-  Field? field(int id) => const Field(
-        id: 1,
-        farmId: 1,
-        identification: 'Talhão 7 da encosta norte com nome muito comprido para testar quebra de linha',
-        area: 12.5,
-        currentCrop: 'Soja',
-      );
-
-  @override
-  Farm? farm(int id) => const Farm(id: 1, name: 'Fazenda Santa Maria do Rio Verde de Cima', state: 'GO');
+Future<Laudos> _pump(WidgetTester tester, Widget page, {SpyHandler? handler, double width = 390, List<Map<String, Object?>> history = const []}) async {
+  final laudos = (await tester.runAsync(() => Laudos.open(handler: handler)))!;
+  addTearDown(() => tester.runAsync(laudos.close));
+  await tester.runAsync(() async {
+    for (final item in history) {
+      await laudos.seed('soil-calculations', item, parentEntity: 'fields', parentId: 3);
+    }
+  });
+  await pumpWithLaudos(tester, laudos, page, width: width);
+  return laudos;
 }
 
-Future<FakeBackend> _pump(
-  WidgetTester tester,
-  Widget page, {
-  required FakeHandler handler,
-  double width = 390,
-}) async {
-  // Altura grande: a lista é preguiçosa e só monta o que cabe na tela.
-  tester.view.physicalSize = Size(width, 6000);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-
-  final backend = FakeBackend(handler);
-  final service = buildAuthService(backend);
-  await service.storage.save(accessToken: sampleAccessToken);
-  final auth = AuthController(service);
-  final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired)..dio.httpClientAdapter = backend;
-  final visits = VisitQueue(dio: Dio());
-  addTearDown(visits.dispose);
-
-  await tester.pumpWidget(
-    AppScope(
-      auth: auth,
-      api: api,
-      agenda: _FakeAgenda(AgendaRepository()),
-      visits: visits,
-      settings: AppSettings(),
-      child: MaterialApp(theme: AppTheme.light(), home: page),
-    ),
-  );
-  await tester.pump(const Duration(milliseconds: 100));
-  return backend;
-}
-
-const _limingResult = {
-  'currentBaseSaturation': '40.0',
-  'targetBaseSaturation': '60.0',
-  'totalCec': '10.00',
-  'correctionFactor': '1.18',
-  'referenceDosePerHectareTons': '2.35',
-  'dosePerHectareTons': '3.53',
-  'totalTons': '44.13',
-  'regionWarning': 'Método do Cerrado.',
-  'steps': [
-    {'label': 'Saturação atual', 'formula': 'V1 = SB / T', 'substitution': '4,0 / 10,0', 'result': '40,0', 'unit': '%'},
-  ],
-  'method': {'code': 'LIMING_BASE_SATURATION', 'name': 'Calagem pela saturação por bases', 'formula': 'NC', 'source': 'Embrapa'},
-};
-
-FakeReply _handle(RecordedRequest r) {
-  switch ((r.method, r.path)) {
-    case ('GET', '/agro-calculations/regions/GO'):
-      return FakeReply(200, {
-        'region': 'CERRADO',
-        'limingMethod': 'LIMING_BASE_SATURATION',
-        'acceptedLimingMethods': ['LIMING_BASE_SATURATION'],
-      });
-    case ('GET', '/agro-calculations/crop-defaults'):
-      return FakeReply(200, {
-        'cropLabel': 'Soja',
-        'liming': {'targetBaseSaturation': 60, 'source': 'Embrapa Cerrados (2004)'},
-      });
-    case ('POST', '/agro-calculations/liming'):
-      return FakeReply(200, _limingResult);
-    case ('POST', '/fields/1/agro-calculations/liming'):
-      return FakeReply(201, {
-        'id': 9,
-        'method': 'LIMING_BASE_SATURATION',
-        'result': _limingResult,
-        'createdAt': '2026-11-05T14:32:00',
-      });
-    default:
-      return FakeReply(404, {});
-  }
-}
-
-Finder _input(String key) =>
-    find.descendant(of: find.byKey(Key('field-$key')), matching: find.byType(TextField));
+Finder _input(String key) => find.descendant(of: find.byKey(Key('field-$key')), matching: find.byType(TextField));
 
 Future<void> _type(WidgetTester tester, String key, String text) async {
   await tester.enterText(_input(key), text);
   await tester.pump();
 }
 
+Future<void> _fillLiming(WidgetTester tester) async {
+  await _type(tester, 'calcium', '2,5');
+  await _type(tester, 'magnesium', '1,2');
+  await _type(tester, 'potassium', '0,30');
+  await _type(tester, 'potentialAcidity', '6,0');
+  await _type(tester, 'limestonePrnt', '85');
+  await tester.pump(calculatorDebounce + const Duration(milliseconds: 100));
+  await settleDb(tester);
+}
+
+Map<String, Object?> _saved(int id, String method, Map<String, Object?> result, {String createdAt = '2026-11-05T14:32:00'}) => {
+  'id': id,
+  'fieldId': 3,
+  'method': method,
+  'result': result,
+  'createdAt': createdAt,
+};
+
+Future<List<Map<String, dynamic>>> _queued(WidgetTester tester, Laudos laudos) async => [
+  for (final e in (await tester.runAsync(laudos.local.outbox))!) jsonDecode(e.payloadJson) as Map<String, dynamic>,
+];
+
 void main() {
   for (final width in [320.0, 390.0, 1024.0]) {
-    testWidgets('calculadora abre no método da região, com a V2 da cultura, em ${width.toInt()} px', (tester) async {
-      await _pump(tester, const CalculatorPage(fieldId: 1), handler: _handle, width: width);
+    testWidgets('calculadora abre no método da região, com a V2 da cultura, em ${width.toInt()} px, sem rede', (tester) async {
+      final laudos = await _pump(tester, const CalculatorPage(fieldId: 3), width: width);
 
       expect(tester.takeException(), isNull);
       expect(find.text('Calagem V%, Saturação por bases'), findsOneWidget);
       // V2 vem do manual da região para a cultura; PRNT nunca vem preenchido.
-      expect(tester.widget<TextField>(_input('targetBaseSaturation')).controller!.text, '60');
+      expect(tester.widget<TextField>(_input('targetBaseSaturation')).controller!.text, '50');
       expect(tester.widget<TextField>(_input('limestonePrnt')).controller!.text, '');
-      expect(tester.widget<TextField>(_input('areaHectares')).controller!.text, '12,5');
+      expect(tester.widget<TextField>(_input('areaHectares')).controller!.text, '40,0');
       expect(find.textContaining('Alvo da calagem preenchido pela cultura Soja'), findsOneWidget);
       expect(find.text('Falta informar: cálcio (Ca), magnésio (Mg), potássio (K), acidez potencial (H+Al), PRNT do calcário'),
           findsOneWidget);
       expect(find.text('Salvar'), findsOneWidget);
+      expect(laudos.backend.requests, isEmpty);
     });
   }
 
-  testWidgets('digitar os teores calcula no backend, mostra o resultado e salva no histórico', (tester) async {
-    final backend = await _pump(tester, const CalculatorPage(fieldId: 1), handler: _handle);
+  testWidgets('digitar os teores calcula no aparelho, mostra o resultado e salva no histórico e na fila', (tester) async {
+    final laudos = await _pump(tester, const CalculatorPage(fieldId: 3));
 
-    await _type(tester, 'calcium', '2,5');
-    await _type(tester, 'magnesium', '1,2');
-    await _type(tester, 'potassium', '0,30');
-    await _type(tester, 'potentialAcidity', '6,0');
-    await _type(tester, 'limestonePrnt', '85');
-    // Antes do tempo sem digitar não há chamada: o cálculo não vai a cada tecla.
-    expect(backend.requests.where((r) => r.path == '/agro-calculations/liming'), isEmpty);
-    await tester.pump(calculatorDebounce + const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
-
-    final calls = backend.requests.where((r) => r.path == '/agro-calculations/liming').toList();
-    expect(calls, hasLength(1));
-    expect(calls.single.body, {
-      'sample': {
-        'calcium': 2.5,
-        'magnesium': 1.2,
-        'potassium': 0.3,
-        'sodium': null,
-        'aluminum': null,
-        'potentialAcidity': 6.0,
-        'unit': 'CMOLC_DM3',
-      },
-      'targetBaseSaturation': 60.0,
-      'limestonePrnt': 85.0,
-      'areaHectares': 12.5,
-      'application': {'incorporationDepthCm': 20.0, 'coveredSurfacePercent': 100.0},
-      'stateUf': 'GO',
-    });
-    expect(find.text('3,53 t/ha'), findsWidgets);
-    expect(find.text('Método do Cerrado.'), findsOneWidget);
+    await _fillLiming(tester);
+    expect(find.text('Calculando...'), findsNothing);
+    expect(find.textContaining('t/ha'), findsWidgets);
+    expect(laudos.backend.requests, isEmpty);
 
     await tester.tap(find.text('Salvar'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
+    await settleDb(tester);
 
-    final saves = backend.requests.where((r) => r.path == '/fields/1/agro-calculations/liming').toList();
-    expect(saves, hasLength(1));
-    // O app manda só a entrada; o backend recalcula e grava.
-    expect((saves.single.body as Map).containsKey('dosePerHectareTons'), isFalse);
     expect(find.text('Salvo'), findsOneWidget);
     expect(find.textContaining('Este cálculo está no histórico'), findsOneWidget);
+    final request = (await _queued(tester, laudos)).single;
+    expect(request['method'], 'POST');
+    expect(request['path'], matches(RegExp(r'^/fields/3/agro-calculations/liming\?clientRequestId=[0-9a-f-]{36}$')));
+    // O app manda só a entrada; o servidor recalcula e grava.
+    expect(request['body'], containsPair('targetBaseSaturation', anything));
+    expect((request['body'] as Map).containsKey('dosePerHectareTons'), isFalse);
+    final stored = (await tester.runAsync(() => laudos.local.data.all('soil-calculations')))!.single;
+    expect(stored['method'], 'LIMING_BASE_SATURATION');
+    expect(stored['id'], isNegative);
+    expect((stored['result'] as Map)['dosePerHectareTons'], isNotNull);
+    expect((stored['result'] as Map).containsKey('method'), isFalse);
 
     // Mudar um valor reabilita o botão para salvar outro cenário.
     await _type(tester, 'limestonePrnt', '90');
     expect(find.text('Salvar'), findsOneWidget);
   });
 
-  testWidgets('valor fora do limite mostra o erro inline depois de sair do campo e não chama o backend', (tester) async {
-    final backend = await _pump(tester, const CalculatorPage(fieldId: 1), handler: _handle);
+  testWidgets('o servidor recalcula com outro valor: a tela troca pelo oficial e avisa "era X, ficou Y"', (tester) async {
+    final laudos = await _pump(
+      tester,
+      const CalculatorPage(fieldId: 3),
+      handler: (r) => FakeReply(201, {
+        'id': 77,
+        'fieldId': 3,
+        'method': 'LIMING_BASE_SATURATION',
+        'result': {'dosePerHectareTons': '9.99'},
+        'createdAt': '2026-11-05T14:32:00',
+      }),
+    );
+    // Sem sinal até salvar: a resposta só chega depois.
+    await _fillLiming(tester);
+    final before = find.textContaining('t/ha');
+    expect(before, findsWidgets);
+    final local = (await tester.runAsync(() => laudos.local.data.all('soil-calculations')))!;
+    expect(local, isEmpty);
+
+    await tester.tap(find.text('Salvar'));
+    await settleDb(tester);
+
+    expect(find.textContaining('Recalculado no servidor: era '), findsOneWidget);
+    expect(find.textContaining('ficou 9,99 t/ha de calcário'), findsOneWidget);
+    expect(find.text('9,99 t/ha'), findsWidgets);
+  });
+
+  testWidgets('valor fora do limite mostra o erro inline depois de sair do campo e não calcula', (tester) async {
+    await _pump(tester, const CalculatorPage(fieldId: 3));
 
     await _type(tester, 'calcium', '2,5');
     await _type(tester, 'magnesium', '1,2');
@@ -195,93 +139,73 @@ void main() {
 
     expect(find.text('O PRNT deve ser maior que zero'), findsOneWidget);
     expect(find.text('Corrija: PRNT do calcário'), findsOneWidget);
-    await tester.pump(calculatorDebounce + const Duration(milliseconds: 100));
-    expect(backend.requests.where((r) => r.path == '/agro-calculations/liming'), isEmpty);
-  });
-
-  testWidgets('erro do backend no cálculo aparece com a mensagem dele', (tester) async {
-    await _pump(
-      tester,
-      const CalculatorPage(fieldId: 1),
-      handler: (r) => r.path == '/agro-calculations/liming'
-          ? FakeReply(422, {'message': 'Valor fora da faixa do manual.'})
-          : _handle(r),
-    );
-    await _type(tester, 'calcium', '2,5');
-    await _type(tester, 'magnesium', '1,2');
-    await _type(tester, 'potassium', '0,30');
-    await _type(tester, 'potentialAcidity', '6,0');
-    await _type(tester, 'limestonePrnt', '85');
-    await tester.pump(calculatorDebounce + const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.text('Valor fora da faixa do manual.'), findsOneWidget);
-    expect(find.text('Salvar'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
   });
 
   group('histórico', () {
-    Map<String, dynamic> item(int id, String method, Map<String, dynamic> result) => {
-          'id': id,
-          'method': method,
-          'result': result,
-          'createdAt': '2026-11-05T14:32:00',
-        };
+    final items = [
+      _saved(2, 'GYPSUM_CLAY_CONTENT', {'dosePerHectareKg': '1750'}, createdAt: '2026-11-06T10:00:00'),
+      _saved(1, 'LIMING_SMP_INDEX', {'dosePerHectareTons': 1.1}),
+    ];
 
-    FakeReply history(RecordedRequest r) {
-      return FakeReply(200, {
-        'content': [
-          item(2, 'GYPSUM_CLAY_CONTENT', {'dosePerHectareKg': '1750'}),
-          item(1, 'LIMING_SMP_INDEX', {'dosePerHectareTons': 1.1}),
-        ],
-        'page': {'size': 20, 'number': 0, 'totalElements': 45, 'totalPages': 3},
-      });
-    }
-
-    testWidgets('lista paginada no formato do backend, com total escrito e carregar mais', (tester) async {
-      final backend = await _pump(
-        tester,
-        const CalculatorHistoryPage(fieldId: 1),
-        handler: (r) => r.path == '/fields/1/agro-calculations' ? history(r) : FakeReply(404, {}),
-      );
+    testWidgets('lista do banco, do mais recente ao mais antigo, com total escrito', (tester) async {
+      final laudos = await _pump(tester, const CalculatorHistoryPage(fieldId: 3), history: items);
 
       expect(find.text('Gessagem (Circular Técnica 32)'), findsOneWidget);
       expect(find.text('1.750 kg/ha de gesso'), findsOneWidget);
       expect(find.text('1,10 t/ha de calcário'), findsOneWidget);
-      expect(find.text('Mostrando 2 de 45'), findsOneWidget);
-      expect(find.text('Carregar mais'), findsOneWidget);
-      expect(backend.requests.first.path, '/fields/1/agro-calculations');
+      expect(find.text('Mostrando 2 de 2'), findsOneWidget);
+      expect(find.text('Carregar mais'), findsNothing);
+      expect(laudos.backend.requests, isEmpty);
+    });
+
+    testWidgets('paginada de 20 em 20, com carregar mais', (tester) async {
+      await _pump(tester, const CalculatorHistoryPage(fieldId: 3), history: [
+        for (var i = 1; i <= 25; i++) _saved(i, 'LIMING_SMP_INDEX', {'dosePerHectareTons': 1.1}, createdAt: '2026-10-${(i + 1).toString().padLeft(2, '0')}T10:00:00'),
+      ]);
+      expect(find.text('Mostrando 20 de 25'), findsOneWidget);
+      await tester.ensureVisible(find.text('Carregar mais'));
+      await tester.tap(find.text('Carregar mais'));
+      await settleDb(tester);
+      expect(find.text('Mostrando 25 de 25'), findsOneWidget);
     });
 
     testWidgets('histórico vazio explica como salvar um cálculo', (tester) async {
-      await _pump(
-        tester,
-        const CalculatorHistoryPage(fieldId: 1),
-        handler: (_) => FakeReply(200, {'content': [], 'page': {'number': 0, 'totalElements': 0, 'totalPages': 0}}),
-      );
+      await _pump(tester, const CalculatorHistoryPage(fieldId: 3));
       expect(find.text('Nenhum cálculo salvo'), findsOneWidget);
     });
 
-    testWidgets('excluir pede confirmação, apaga no servidor e recarrega a lista', (tester) async {
-      final backend = await _pump(
-        tester,
-        const CalculatorHistoryPage(fieldId: 1),
-        handler: (r) => r.method == 'DELETE' ? FakeReply(204) : history(r),
-      );
+    testWidgets('excluir pede confirmação, some do histórico e o DELETE sobe pela fila', (tester) async {
+      final laudos = await _pump(tester, const CalculatorHistoryPage(fieldId: 3), history: items, handler: (r) => FakeReply(204));
 
       await tester.tap(find.byTooltip('Excluir cálculo de Gessagem (Circular Técnica 32)'));
       await tester.pumpAndSettle();
       expect(find.text('Excluir cálculo do histórico'), findsOneWidget);
       await tester.tap(find.text('Excluir cálculo'));
-      await tester.pumpAndSettle();
+      await settleDb(tester);
 
-      expect(backend.requests.where((r) => r.method == 'DELETE').single.path, '/agro-calculations/2');
-      expect(backend.requests.where((r) => r.method == 'GET'), hasLength(2));
+      expect(find.text('Gessagem (Circular Técnica 32)'), findsNothing);
+      expect(laudos.backend.where('DELETE', '/agro-calculations/2'), hasLength(1));
     });
 
-    testWidgets('falha ao carregar mostra erro com nova tentativa', (tester) async {
-      await _pump(tester, const CalculatorHistoryPage(fieldId: 1), handler: (_) => FakeReply(500, {}));
-      expect(find.text('Tentar de novo'), findsOneWidget);
+    testWidgets('CSV sem sinal diz que o histórico é gerado no servidor', (tester) async {
+      await _pump(tester, const CalculatorHistoryPage(fieldId: 3), history: items);
+      await tester.tap(find.text('Exportar CSV'));
+      await settleDb(tester);
+      expect(find.textContaining('O CSV do histórico é gerado no servidor e precisa de sinal'), findsOneWidget);
+    });
+
+    testWidgets('PDF de cálculo que ainda não subiu diz que sai depois do envio', (tester) async {
+      final laudos = await _pump(tester, const CalculatorPage(fieldId: 3));
+      await _fillLiming(tester);
+      await tester.tap(find.text('Salvar'));
+      await settleDb(tester);
+      await tester.tap(find.text('Ver no histórico'));
+      await settleDb(tester);
+      await tester.tap(find.text('Ver PDF'));
+      await settleDb(tester);
+      expect(find.textContaining('ainda não foi enviado ao servidor'), findsOneWidget);
+      expect(laudos.backend.requests.where((r) => r.path.contains('/pdf')), isEmpty);
     });
   });
 }

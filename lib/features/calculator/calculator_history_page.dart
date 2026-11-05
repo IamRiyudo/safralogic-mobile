@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../app_scope.dart';
 import '../../core/data/paged_list.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
@@ -16,8 +17,9 @@ import 'calculator_repository.dart';
 import 'calculator_share.dart';
 import 'pdf_preview_page.dart';
 
-/// Cálculos gravados do talhão: paginados no servidor (20 por página, do mais
-/// recente ao mais antigo), com PDF por cálculo, CSV do talhão e exclusão.
+/// Cálculos gravados do talhão: lidos do aparelho (20 por página, do mais
+/// recente ao mais antigo), com PDF por cálculo, CSV do talhão e exclusão. O PDF
+/// e o CSV vêm do servidor e precisam de sinal.
 class CalculatorHistoryPage extends StatefulWidget {
   const CalculatorHistoryPage({super.key, required this.fieldId});
 
@@ -32,18 +34,27 @@ class _CalculatorHistoryPageState extends State<CalculatorHistoryPage> {
   PagedList<SavedCalculation>? _list;
   bool _exporting = false;
   String? _actionError;
+  StreamSubscription<void>? _changes;
+  Timer? _debounce;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_repository != null) return;
-    final repository = CalculatorRepository(AppScope.of(context).api.dio);
+    final repository = CalculatorRepository.of(context);
     _repository = repository;
     _list = PagedList<SavedCalculation>((page) => repository.history(widget.fieldId, page))..refresh();
+    // Cálculo que sobe ou desce de outro aparelho muda no banco: a lista relê.
+    _changes = repository.changes.listen((_) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () => _list?.refresh());
+    });
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _changes?.cancel();
     _list?.dispose();
     super.dispose();
   }
