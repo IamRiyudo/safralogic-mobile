@@ -20,6 +20,9 @@ import '../model/inputs.dart';
 import '../model/fertilization_models.dart';
 import '../model/interpretation_models.dart';
 import '../model/results.dart';
+import '../model/soil_sample.dart';
+import '../model/domain_requests.dart';
+import '../service/soil_diagnosis_planner.dart';
 import '../service/crop_defaults_resolver.dart';
 import 'wire.dart';
 
@@ -292,4 +295,84 @@ Json fertilizationJson(FertilizationRecommendation r) => {
       },
   ],
   'assumptions': r.assumptions,
+};
+
+/// O pedido de domínio de um cálculo planejado, em JSON (o que a gravação envia).
+/// Campo ausente não vai no JSON (como no pedido que o app manda ao servidor).
+Json plannedRequestJson(Object request) => _withoutNulls(_plannedRequest(request));
+
+Json _withoutNulls(Json json) => {
+  for (final entry in json.entries)
+    if (entry.value != null) entry.key: entry.value,
+};
+
+Json _plannedRequest(Object request) {
+  Json application(LimeApplication a) => {
+    'incorporationDepthCm': a.incorporationDepthCm,
+    'coveredSurfacePercent': a.coveredSurfacePercent,
+  };
+  return switch (request) {
+    SoilSample s => {
+      'calcium': s.calcium,
+      'magnesium': s.magnesium,
+      'potassium': s.potassium,
+      'sodium': s.sodium,
+      'aluminum': s.aluminum,
+      'potentialAcidity': s.potentialAcidity,
+      'unit': s.unit.code,
+    },
+    LimingRequirementDomainRequest r => {
+      'sample': plannedRequestJson(r.sample),
+      'targetBaseSaturation': r.targetBaseSaturation,
+      'limestonePrnt': r.limestonePrnt,
+      'areaHectares': r.areaHectares,
+      'application': application(r.application!),
+    },
+    SmpLimingDomainRequest r => {
+      'smpIndex': r.smpIndex,
+      'targetPh': r.targetPh.code,
+      'limestonePrnt': r.limestonePrnt,
+      'areaHectares': r.areaHectares,
+      'application': application(r.application!),
+    },
+    GypsumRequirementDomainRequest r => {
+      'clayContent': r.clayContent,
+      'clayUnit': r.clayUnit.code,
+      'cropCycleType': r.cropCycleType.code,
+      'subsurfaceAluminumSaturation': r.subsurfaceAluminumSaturation,
+      'subsurfaceCalcium': r.subsurfaceCalcium,
+      'calciumUnit': r.calciumUnit?.code,
+      'areaHectares': r.areaHectares,
+    },
+    Boletim100GypsumDomainRequest r => {
+      'clayContent': r.clayContent,
+      'clayUnit': r.clayUnit.code,
+      'crop': r.crop?.code,
+      'subsurfaceAluminumSaturation': r.subsurfaceAluminumSaturation,
+      'subsurfaceCalcium': r.subsurfaceCalcium,
+      'calciumUnit': r.calciumUnit?.code,
+      'areaHectares': r.areaHectares,
+    },
+    _ => throw ArgumentError('Pedido desconhecido: $request'),
+  };
+}
+
+/// O plano do diagnóstico: `calculations` (o que gravar, com o pedido),
+/// `generated` (o que o servidor devolve em `SoilDiagnosisResponse.generated`,
+/// sem o id, que vem da gravação) e `pending`.
+Json diagnosisPlanJson(DiagnosisPlan plan) => {
+  'calculations': [
+    for (final c in plan.calculations)
+      {
+        'method': c.method.code,
+        'fieldId': c.fieldId,
+        'layerId': c.layerId,
+        'automatic': true,
+        'request': plannedRequestJson(c.request),
+      },
+  ],
+  'generated': [
+    for (final c in plan.calculations) {'method': c.method.code, 'layer': c.layer},
+  ],
+  'pending': plan.pending,
 };

@@ -19,6 +19,7 @@ import '../model/interpretation_models.dart';
 import '../model/inputs.dart';
 import '../model/soil_sample.dart';
 import '../service/fertilization_recommender.dart';
+import '../service/soil_diagnosis_planner.dart';
 import 'request_reader.dart';
 
 /// `SoilSampleRequest` (+ `toDomain`).
@@ -389,5 +390,49 @@ FertilizationInput readFertilizationInput(Object? body) {
             (item['yearsAgo'] as num).toInt(),
           ),
     ],
+  );
+}
+
+/// Entrada do diagnóstico do laudo: `report.fieldId`, `layers` (camadas ou
+/// amostras lidas) e `fields` (talhão por id, com `area`, `crop` e `uf`). No
+/// servidor o `GenerateSoilDiagnosisService` lê isto do banco.
+DiagnosisInput readDiagnosisInput(Object? body) {
+  final root = ObjectReader(body, RequestViolations());
+  JavaDecimal? dec(ObjectReader r, String key) => decimalOrNull(r.raw(key));
+  final layers = <DiagnosisLayer>[
+    for (final item in (root.raw('layers') as List? ?? const []))
+      () {
+        final r = ObjectReader(item, root.violations);
+        final status = r.raw('consistencyStatus');
+        return DiagnosisLayer(
+          id: (r.raw('id') as num).toInt(),
+          rowIndex: (r.raw('rowIndex') as num?)?.toInt(),
+          depthFromCm: (r.raw('depthFromCm') as num?)?.toInt(),
+          depthToCm: (r.raw('depthToCm') as num?)?.toInt(),
+          sampleLabel: r.string('sampleLabel'),
+          calcium: dec(r, 'calcium'),
+          magnesium: dec(r, 'magnesium'),
+          potassium: dec(r, 'potassium'),
+          sodium: dec(r, 'sodium'),
+          aluminum: dec(r, 'aluminum'),
+          potentialAcidity: dec(r, 'potentialAcidity'),
+          clayPercent: dec(r, 'clayPercent'),
+          smpIndex: dec(r, 'smpIndex'),
+          consistencyStatus: status == null ? null : LayerConsistency.fromCode(status as String),
+          fieldId: (r.raw('fieldId') as num?)?.toInt(),
+        );
+      }(),
+  ];
+  final fields = <int, DiagnosisField>{
+    for (final entry in ((root.raw('fields') as Map?) ?? const {}).entries)
+      int.parse(entry.key as String): () {
+        final r = ObjectReader(entry.value, root.violations);
+        return DiagnosisField(area: dec(r, 'area'), crop: r.string('crop'), uf: r.string('uf'));
+      }(),
+  };
+  return DiagnosisInput(
+    reportFieldId: (ObjectReader(root.raw('report'), root.violations).raw('fieldId') as num).toInt(),
+    layers: layers,
+    fields: fields,
   );
 }
