@@ -245,32 +245,6 @@
             "dsl_features": []
           },
           {
-            "name": "depends_on",
-            "getter_name": "dependsOn",
-            "moor_type": "int",
-            "nullable": true,
-            "customConstraints": null,
-            "defaultConstraints": "REFERENCES outbox_entries (seq)",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES outbox_entries (seq)"
-            },
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": [
-              {
-                "foreign_key": {
-                  "to": {
-                    "table": "outbox_entries",
-                    "column": "seq"
-                  },
-                  "initially_deferred": false,
-                  "on_update": null,
-                  "on_delete": null
-                }
-              }
-            ]
-          },
-          {
             "name": "state",
             "getter_name": "state",
             "moor_type": "string",
@@ -538,7 +512,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"outbox_entries\" (\"seq\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"op_id\" TEXT NOT NULL UNIQUE, \"entity\" TEXT NOT NULL, \"local_id\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"payload_json\" TEXT NOT NULL, \"base_json\" TEXT NULL, \"base_etag\" TEXT NULL, \"depends_on\" INTEGER NULL REFERENCES outbox_entries (seq), \"state\" TEXT NOT NULL DEFAULT 'pending', \"attempts\" INTEGER NOT NULL DEFAULT 0, \"last_error\" TEXT NULL, \"created_at\" INTEGER NOT NULL);"
+          "sql": "CREATE TABLE IF NOT EXISTS \"outbox_entries\" (\"seq\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"op_id\" TEXT NOT NULL UNIQUE, \"entity\" TEXT NOT NULL, \"local_id\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"payload_json\" TEXT NOT NULL, \"base_json\" TEXT NULL, \"base_etag\" TEXT NULL, \"state\" TEXT NOT NULL DEFAULT 'pending', \"attempts\" INTEGER NOT NULL DEFAULT 0, \"last_error\" TEXT NULL, \"created_at\" INTEGER NOT NULL);"
         }
       ]
     },

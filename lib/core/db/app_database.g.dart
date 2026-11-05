@@ -769,20 +769,6 @@ class $OutboxEntriesTable extends OutboxEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _dependsOnMeta = const VerificationMeta(
-    'dependsOn',
-  );
-  @override
-  late final GeneratedColumn<int> dependsOn = GeneratedColumn<int>(
-    'depends_on',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES outbox_entries (seq)',
-    ),
-  );
   static const VerificationMeta _stateMeta = const VerificationMeta('state');
   @override
   late final GeneratedColumn<String> state = GeneratedColumn<String>(
@@ -837,7 +823,6 @@ class $OutboxEntriesTable extends OutboxEntries
     payloadJson,
     baseJson,
     baseEtag,
-    dependsOn,
     state,
     attempts,
     lastError,
@@ -916,12 +901,6 @@ class $OutboxEntriesTable extends OutboxEntries
         baseEtag.isAcceptableOrUnknown(data['base_etag']!, _baseEtagMeta),
       );
     }
-    if (data.containsKey('depends_on')) {
-      context.handle(
-        _dependsOnMeta,
-        dependsOn.isAcceptableOrUnknown(data['depends_on']!, _dependsOnMeta),
-      );
-    }
     if (data.containsKey('state')) {
       context.handle(
         _stateMeta,
@@ -989,10 +968,6 @@ class $OutboxEntriesTable extends OutboxEntries
         DriftSqlType.string,
         data['${effectivePrefix}base_etag'],
       ),
-      dependsOn: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}depends_on'],
-      ),
       state: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}state'],
@@ -1029,9 +1004,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
   /// Como o registro estava ao ser baixado: a junção em 3 vias precisa dele.
   final String? baseJson;
   final String? baseEtag;
-
-  /// Pedido que precisa subir antes deste; recusado, trava só quem depende dele.
-  final int? dependsOn;
   final String state;
   final int attempts;
   final String? lastError;
@@ -1045,7 +1017,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     required this.payloadJson,
     this.baseJson,
     this.baseEtag,
-    this.dependsOn,
     required this.state,
     required this.attempts,
     this.lastError,
@@ -1065,9 +1036,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     }
     if (!nullToAbsent || baseEtag != null) {
       map['base_etag'] = Variable<String>(baseEtag);
-    }
-    if (!nullToAbsent || dependsOn != null) {
-      map['depends_on'] = Variable<int>(dependsOn);
     }
     map['state'] = Variable<String>(state);
     map['attempts'] = Variable<int>(attempts);
@@ -1092,9 +1060,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       baseEtag: baseEtag == null && nullToAbsent
           ? const Value.absent()
           : Value(baseEtag),
-      dependsOn: dependsOn == null && nullToAbsent
-          ? const Value.absent()
-          : Value(dependsOn),
       state: Value(state),
       attempts: Value(attempts),
       lastError: lastError == null && nullToAbsent
@@ -1118,7 +1083,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       payloadJson: serializer.fromJson<String>(json['payloadJson']),
       baseJson: serializer.fromJson<String?>(json['baseJson']),
       baseEtag: serializer.fromJson<String?>(json['baseEtag']),
-      dependsOn: serializer.fromJson<int?>(json['dependsOn']),
       state: serializer.fromJson<String>(json['state']),
       attempts: serializer.fromJson<int>(json['attempts']),
       lastError: serializer.fromJson<String?>(json['lastError']),
@@ -1137,7 +1101,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       'payloadJson': serializer.toJson<String>(payloadJson),
       'baseJson': serializer.toJson<String?>(baseJson),
       'baseEtag': serializer.toJson<String?>(baseEtag),
-      'dependsOn': serializer.toJson<int?>(dependsOn),
       'state': serializer.toJson<String>(state),
       'attempts': serializer.toJson<int>(attempts),
       'lastError': serializer.toJson<String?>(lastError),
@@ -1154,7 +1117,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     String? payloadJson,
     Value<String?> baseJson = const Value.absent(),
     Value<String?> baseEtag = const Value.absent(),
-    Value<int?> dependsOn = const Value.absent(),
     String? state,
     int? attempts,
     Value<String?> lastError = const Value.absent(),
@@ -1168,7 +1130,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     payloadJson: payloadJson ?? this.payloadJson,
     baseJson: baseJson.present ? baseJson.value : this.baseJson,
     baseEtag: baseEtag.present ? baseEtag.value : this.baseEtag,
-    dependsOn: dependsOn.present ? dependsOn.value : this.dependsOn,
     state: state ?? this.state,
     attempts: attempts ?? this.attempts,
     lastError: lastError.present ? lastError.value : this.lastError,
@@ -1186,7 +1147,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           : this.payloadJson,
       baseJson: data.baseJson.present ? data.baseJson.value : this.baseJson,
       baseEtag: data.baseEtag.present ? data.baseEtag.value : this.baseEtag,
-      dependsOn: data.dependsOn.present ? data.dependsOn.value : this.dependsOn,
       state: data.state.present ? data.state.value : this.state,
       attempts: data.attempts.present ? data.attempts.value : this.attempts,
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
@@ -1205,7 +1165,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           ..write('payloadJson: $payloadJson, ')
           ..write('baseJson: $baseJson, ')
           ..write('baseEtag: $baseEtag, ')
-          ..write('dependsOn: $dependsOn, ')
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
@@ -1224,7 +1183,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     payloadJson,
     baseJson,
     baseEtag,
-    dependsOn,
     state,
     attempts,
     lastError,
@@ -1242,7 +1200,6 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           other.payloadJson == this.payloadJson &&
           other.baseJson == this.baseJson &&
           other.baseEtag == this.baseEtag &&
-          other.dependsOn == this.dependsOn &&
           other.state == this.state &&
           other.attempts == this.attempts &&
           other.lastError == this.lastError &&
@@ -1258,7 +1215,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
   final Value<String> payloadJson;
   final Value<String?> baseJson;
   final Value<String?> baseEtag;
-  final Value<int?> dependsOn;
   final Value<String> state;
   final Value<int> attempts;
   final Value<String?> lastError;
@@ -1272,7 +1228,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     this.payloadJson = const Value.absent(),
     this.baseJson = const Value.absent(),
     this.baseEtag = const Value.absent(),
-    this.dependsOn = const Value.absent(),
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
@@ -1287,7 +1242,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     required String payloadJson,
     this.baseJson = const Value.absent(),
     this.baseEtag = const Value.absent(),
-    this.dependsOn = const Value.absent(),
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
@@ -1307,7 +1261,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Expression<String>? payloadJson,
     Expression<String>? baseJson,
     Expression<String>? baseEtag,
-    Expression<int>? dependsOn,
     Expression<String>? state,
     Expression<int>? attempts,
     Expression<String>? lastError,
@@ -1322,7 +1275,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       if (payloadJson != null) 'payload_json': payloadJson,
       if (baseJson != null) 'base_json': baseJson,
       if (baseEtag != null) 'base_etag': baseEtag,
-      if (dependsOn != null) 'depends_on': dependsOn,
       if (state != null) 'state': state,
       if (attempts != null) 'attempts': attempts,
       if (lastError != null) 'last_error': lastError,
@@ -1339,7 +1291,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Value<String>? payloadJson,
     Value<String?>? baseJson,
     Value<String?>? baseEtag,
-    Value<int?>? dependsOn,
     Value<String>? state,
     Value<int>? attempts,
     Value<String?>? lastError,
@@ -1354,7 +1305,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       payloadJson: payloadJson ?? this.payloadJson,
       baseJson: baseJson ?? this.baseJson,
       baseEtag: baseEtag ?? this.baseEtag,
-      dependsOn: dependsOn ?? this.dependsOn,
       state: state ?? this.state,
       attempts: attempts ?? this.attempts,
       lastError: lastError ?? this.lastError,
@@ -1389,9 +1339,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     if (baseEtag.present) {
       map['base_etag'] = Variable<String>(baseEtag.value);
     }
-    if (dependsOn.present) {
-      map['depends_on'] = Variable<int>(dependsOn.value);
-    }
     if (state.present) {
       map['state'] = Variable<String>(state.value);
     }
@@ -1418,7 +1365,6 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
           ..write('payloadJson: $payloadJson, ')
           ..write('baseJson: $baseJson, ')
           ..write('baseEtag: $baseEtag, ')
-          ..write('dependsOn: $dependsOn, ')
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
@@ -2519,7 +2465,6 @@ typedef $$OutboxEntriesTableCreateCompanionBuilder =
       required String payloadJson,
       Value<String?> baseJson,
       Value<String?> baseEtag,
-      Value<int?> dependsOn,
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
@@ -2535,39 +2480,11 @@ typedef $$OutboxEntriesTableUpdateCompanionBuilder =
       Value<String> payloadJson,
       Value<String?> baseJson,
       Value<String?> baseEtag,
-      Value<int?> dependsOn,
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
       Value<DateTime> createdAt,
     });
-
-final class $$OutboxEntriesTableReferences
-    extends BaseReferences<_$AppDatabase, $OutboxEntriesTable, OutboxEntry> {
-  $$OutboxEntriesTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $OutboxEntriesTable _dependsOnTable(_$AppDatabase db) => db
-      .outboxEntries
-      .createAlias('outbox_entries__depends_on__outbox_entries__seq');
-
-  $$OutboxEntriesTableProcessedTableManager? get dependsOn {
-    final $_column = $_itemColumn<int>('depends_on');
-    if ($_column == null) return null;
-    final manager = $$OutboxEntriesTableTableManager(
-      $_db,
-      $_db.outboxEntries,
-    ).filter((f) => f.seq.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_dependsOnTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
 
 class $$OutboxEntriesTableFilterComposer
     extends Composer<_$AppDatabase, $OutboxEntriesTable> {
@@ -2637,29 +2554,6 @@ class $$OutboxEntriesTableFilterComposer
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$OutboxEntriesTableFilterComposer get dependsOn {
-    final $$OutboxEntriesTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.dependsOn,
-      referencedTable: $db.outboxEntries,
-      getReferencedColumn: (t) => t.seq,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$OutboxEntriesTableFilterComposer(
-            $db: $db,
-            $table: $db.outboxEntries,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$OutboxEntriesTableOrderingComposer
@@ -2730,29 +2624,6 @@ class $$OutboxEntriesTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$OutboxEntriesTableOrderingComposer get dependsOn {
-    final $$OutboxEntriesTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.dependsOn,
-      referencedTable: $db.outboxEntries,
-      getReferencedColumn: (t) => t.seq,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$OutboxEntriesTableOrderingComposer(
-            $db: $db,
-            $table: $db.outboxEntries,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$OutboxEntriesTableAnnotationComposer
@@ -2801,29 +2672,6 @@ class $$OutboxEntriesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
-
-  $$OutboxEntriesTableAnnotationComposer get dependsOn {
-    final $$OutboxEntriesTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.dependsOn,
-      referencedTable: $db.outboxEntries,
-      getReferencedColumn: (t) => t.seq,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$OutboxEntriesTableAnnotationComposer(
-            $db: $db,
-            $table: $db.outboxEntries,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$OutboxEntriesTableTableManager
@@ -2837,9 +2685,12 @@ class $$OutboxEntriesTableTableManager
           $$OutboxEntriesTableAnnotationComposer,
           $$OutboxEntriesTableCreateCompanionBuilder,
           $$OutboxEntriesTableUpdateCompanionBuilder,
-          (OutboxEntry, $$OutboxEntriesTableReferences),
+          (
+            OutboxEntry,
+            BaseReferences<_$AppDatabase, $OutboxEntriesTable, OutboxEntry>,
+          ),
           OutboxEntry,
-          PrefetchHooks Function({bool dependsOn})
+          PrefetchHooks Function()
         > {
   $$OutboxEntriesTableTableManager(_$AppDatabase db, $OutboxEntriesTable table)
     : super(
@@ -2862,7 +2713,6 @@ class $$OutboxEntriesTableTableManager
                 Value<String> payloadJson = const Value.absent(),
                 Value<String?> baseJson = const Value.absent(),
                 Value<String?> baseEtag = const Value.absent(),
-                Value<int?> dependsOn = const Value.absent(),
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
@@ -2876,7 +2726,6 @@ class $$OutboxEntriesTableTableManager
                 payloadJson: payloadJson,
                 baseJson: baseJson,
                 baseEtag: baseEtag,
-                dependsOn: dependsOn,
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
@@ -2892,7 +2741,6 @@ class $$OutboxEntriesTableTableManager
                 required String payloadJson,
                 Value<String?> baseJson = const Value.absent(),
                 Value<String?> baseEtag = const Value.absent(),
-                Value<int?> dependsOn = const Value.absent(),
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
@@ -2906,7 +2754,6 @@ class $$OutboxEntriesTableTableManager
                 payloadJson: payloadJson,
                 baseJson: baseJson,
                 baseEtag: baseEtag,
-                dependsOn: dependsOn,
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
@@ -2916,49 +2763,15 @@ class $$OutboxEntriesTableTableManager
               .map(
                 (e) => (
                   e.readTable<$OutboxEntriesTable, OutboxEntry>(table),
-                  $$OutboxEntriesTableReferences(db, table, e),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $OutboxEntriesTable,
+                    OutboxEntry
+                  >(db, table, e),
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({dependsOn = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (dependsOn) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.dependsOn,
-                        referencedTable: $$OutboxEntriesTableReferences
-                            ._dependsOnTable(db),
-                        referencedColumn: $$OutboxEntriesTableReferences
-                            ._dependsOnTable(db)
-                            .seq,
-                      ) as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -2973,9 +2786,12 @@ typedef $$OutboxEntriesTableProcessedTableManager =
       $$OutboxEntriesTableAnnotationComposer,
       $$OutboxEntriesTableCreateCompanionBuilder,
       $$OutboxEntriesTableUpdateCompanionBuilder,
-      (OutboxEntry, $$OutboxEntriesTableReferences),
+      (
+        OutboxEntry,
+        BaseReferences<_$AppDatabase, $OutboxEntriesTable, OutboxEntry>,
+      ),
       OutboxEntry,
-      PrefetchHooks Function({bool dependsOn})
+      PrefetchHooks Function()
     >;
 typedef $$SyncCursorsTableCreateCompanionBuilder =
     SyncCursorsCompanion Function({

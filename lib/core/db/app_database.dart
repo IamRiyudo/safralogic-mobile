@@ -51,9 +51,6 @@ class OutboxEntries extends Table {
   /// Como o registro estava ao ser baixado: a junção em 3 vias precisa dele.
   TextColumn get baseJson => text().nullable()();
   TextColumn get baseEtag => text().nullable()();
-
-  /// Pedido que precisa subir antes deste; recusado, trava só quem depende dele.
-  IntColumn get dependsOn => integer().nullable().references(OutboxEntries, #seq)();
   TextColumn get state => text().withDefault(const Constant('pending'))();
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().nullable()();
@@ -90,12 +87,6 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 1;
 
-  @override
-  MigrationStrategy get migration => MigrationStrategy(
-    beforeOpen: (_) async {
-      await customStatement('PRAGMA foreign_keys = ON');
-    },
-  );
 }
 
 /// Abre o arquivo cifrado. Sem o SQLite cifrado embutido, recusa abrir: dado do
