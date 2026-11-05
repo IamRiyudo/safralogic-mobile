@@ -76,7 +76,7 @@ class _AssistantPageState extends State<AssistantPage> {
         AssistantController(
             service: AssistantService(scope.api.dio),
             userId: userId ?? 'anon',
-            store: userId == null ? null : (widget.store ?? JsonStore()),
+            store: userId == null ? null : (widget.store ?? scope.accountStore ?? JsonStore()),
           )
           ..addListener(_onChanged)
           ..load();
