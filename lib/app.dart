@@ -3,10 +3,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_scope.dart';
 import 'core/auth/auth_controller.dart';
+import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_page.dart';
-import 'features/auth/splash_page.dart';
 import 'features/home/home_shell.dart';
+
+/// Chave do navegador: ao sair da sessão, fecha as telas abertas sobre a inicial.
+final _navigatorKey = GlobalKey<NavigatorState>();
 
 class SafraLogicApp extends StatelessWidget {
   const SafraLogicApp({super.key});
@@ -16,6 +19,7 @@ class SafraLogicApp extends StatelessWidget {
     final auth = AppScope.of(context).auth;
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'SafraLogic',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
@@ -24,10 +28,18 @@ class SafraLogicApp extends StatelessWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: ListenableBuilder(
         listenable: auth,
-        builder: (context, _) => switch (auth.status) {
-          AuthStatus.checking => const SplashPage(),
-          AuthStatus.loggedOut => const LoginPage(),
-          AuthStatus.loggedIn => const HomeShell(),
+        builder: (context, _) {
+          if (auth.status == AuthStatus.loggedOut) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+            });
+          }
+          return switch (auth.status) {
+            // A sessão se lê num instante: segue a cor da abertura nativa, sem piscar.
+            AuthStatus.checking => const ColoredBox(color: AppColors.fundoAbertura),
+            AuthStatus.loggedOut => const LoginPage(),
+            AuthStatus.loggedIn => const HomeShell(),
+          };
         },
       ),
     );

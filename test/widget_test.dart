@@ -10,8 +10,8 @@ const _token =
     'x';
 
 void main() {
-  test('lê nome, e-mail e papéis do token do Keycloak', () {
-    final user = AuthUser.fromTokens(accessToken: _token, idToken: _token);
+  test('lê nome, e-mail e papéis do access token', () {
+    final user = AuthUser.fromTokens(accessToken: _token);
 
     expect(user.id, 'u-1');
     expect(user.firstName, 'Maria');

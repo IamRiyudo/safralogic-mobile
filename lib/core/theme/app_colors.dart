@@ -26,4 +26,7 @@ class AppColors {
   static const moldura = Color(0xFF0D3B2A);
   static const molduraTextoSecundario = Color(0xFFC3D3CB);
   static const marcaSobreEscuro = Color(0xFF6EE7B7);
+
+  /// Fundo da abertura e do login (slate-950 do web).
+  static const fundoAbertura = Color(0xFF020617);
 }

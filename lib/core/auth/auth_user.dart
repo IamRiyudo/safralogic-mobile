@@ -1,6 +1,6 @@
 import 'jwt.dart';
 
-/// Dados do usuário logado, tirados do id token do Keycloak.
+/// Dados do usuário logado, tirados do access token.
 class AuthUser {
   const AuthUser({
     required this.id,
@@ -21,8 +21,7 @@ class AuthUser {
 
   bool get isAgronomo => roles.contains('AGRONOMO');
 
-  factory AuthUser.fromTokens({required String accessToken, String? idToken}) {
-    final id = decodeJwtPayload(idToken ?? accessToken);
+  factory AuthUser.fromTokens({required String accessToken}) {
     final access = decodeJwtPayload(accessToken);
     final realmAccess = access['realm_access'];
     final roles = realmAccess is Map && realmAccess['roles'] is List
@@ -30,9 +29,9 @@ class AuthUser {
         : const <String>[];
 
     return AuthUser(
-      id: (id['sub'] ?? access['sub'] ?? '') as String,
-      name: (id['name'] ?? id['preferred_username'] ?? '') as String,
-      email: (id['email'] ?? '') as String,
+      id: (access['sub'] ?? '') as String,
+      name: (access['name'] ?? access['preferred_username'] ?? '') as String,
+      email: (access['email'] ?? '') as String,
       roles: roles,
     );
   }
