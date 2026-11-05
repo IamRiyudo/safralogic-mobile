@@ -7,12 +7,15 @@ import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/sync/engine/sync_coordinator.dart';
 import '../../core/widgets/surface.dart';
 import '../auth/auth_validators.dart';
 
 const _roles = {'AGRONOMO': 'agrônomo', 'DEV': 'desenvolvedor'};
 
-/// Meu perfil: e-mail e senha, em uma superfície, como no web.
+/// Meu perfil: e-mail e senha, em uma superfície, como no web. Nome, e-mail e papel
+/// vêm do token, então abrem sem sinal. Trocar e-mail ou senha exige sinal e não
+/// entra na fila: a senha nunca fica guardada no aparelho.
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
 
@@ -52,11 +55,20 @@ class ProfilePage extends StatelessWidget {
   }
 }
 
+const _noSignalEmail = 'Sem sinal. Trocar o e-mail precisa de conexão com o servidor. '
+    'Conecte-se e tente de novo.';
+
+const _noSignalPassword = 'Sem sinal. Trocar a senha precisa de conexão com o servidor e não '
+    'fica na fila, porque a senha nunca é guardada no aparelho. Conecte-se e tente de novo.';
+
+/// O último sincronismo já viu o servidor fora de alcance: avisa antes de esperar o
+/// tempo de conexão esgotar.
+bool _knownOffline(BuildContext context) =>
+    AppScope.of(context).coordinator?.activity == SyncActivity.offline;
+
 /// Texto do erro de um pedido do perfil: o do servidor, ou a falta de conexão.
-String _failureMessage(Object error, String fallback) {
-  if (isNetworkError(error)) {
-    return 'Sem conexão com o servidor. Confira a internet e tente de novo.';
-  }
+String _failureMessage(Object error, String fallback, String noSignal) {
+  if (isNetworkError(error)) return noSignal;
   if (error is DioException) {
     final body = error.response?.data;
     final messages = body is Map ? body['messages'] : null;
@@ -92,6 +104,10 @@ class _EmailFormState extends State<_EmailForm> {
 
   Future<void> _submit() async {
     if (_saving || !_form.currentState!.validate()) return;
+    if (_knownOffline(context)) {
+      setState(() => _failure = _noSignalEmail);
+      return;
+    }
     setState(() {
       _saving = true;
       _failure = null;
@@ -109,7 +125,7 @@ class _EmailFormState extends State<_EmailForm> {
     } on Exception catch (e) {
       if (mounted) {
         setState(() {
-          _failure = _failureMessage(e, 'Não foi possível salvar o e-mail.');
+          _failure = _failureMessage(e, 'Não foi possível salvar o e-mail.', _noSignalEmail);
         });
       }
     }
@@ -183,6 +199,10 @@ class _PasswordFormState extends State<_PasswordForm> {
 
   Future<void> _submit() async {
     if (_saving || !_form.currentState!.validate()) return;
+    if (_knownOffline(context)) {
+      setState(() => _failure = _noSignalPassword);
+      return;
+    }
     setState(() {
       _saving = true;
       _failure = null;
@@ -204,7 +224,7 @@ class _PasswordFormState extends State<_PasswordForm> {
     } on Exception catch (e) {
       if (mounted) {
         setState(() {
-          _failure = _failureMessage(e, 'Não foi possível trocar a senha.');
+          _failure = _failureMessage(e, 'Não foi possível trocar a senha.', _noSignalPassword);
         });
       }
     }

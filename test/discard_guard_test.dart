@@ -10,6 +10,7 @@ import 'package:safralogic_mobile/features/reports/send_report_page.dart';
 
 import 'reports_repository_test.dart' show reportJson;
 import 'support/fake_backend.dart';
+import 'support/local_support.dart';
 import 'support/onda7_support.dart';
 
 Future<void> _settle(WidgetTester tester) async {
@@ -36,7 +37,12 @@ Future<void> _openOver(WidgetTester tester, Widget Function() page) async {
 
 void main() {
   late QueryBackend backend;
-  setUp(() => backend = QueryBackend((_) => FakeReply(404)));
+  late TestLocal local;
+  setUp(() {
+    backend = QueryBackend((_) => FakeReply(404));
+    local = TestLocal();
+  });
+  tearDown(() => local.close());
 
   Future<void> goBack(WidgetTester tester) async {
     await tester.pump(); // o PopScope só vê o novo estado no quadro seguinte
@@ -46,7 +52,7 @@ void main() {
 
   group('biblioteca: cadastrar item', () {
     Future<void> open(WidgetTester tester) =>
-        _openOver(tester, () => LibraryItemPage(repository: LibraryRepository(dio: dioFor(backend))));
+        _openOver(tester, () => LibraryItemPage(repository: LibraryRepository(local: local.data)));
 
     testWidgets('sem nada preenchido, voltar sai direto', (tester) async {
       await open(tester);
@@ -85,7 +91,7 @@ void main() {
       await _openOver(
         tester,
         () => LibraryItemPage(
-          repository: LibraryRepository(dio: dioFor(backend)),
+          repository: LibraryRepository(local: local.data),
           item: const LibraryItem(id: 1, name: 'Ferrugem', type: 'DISEASE'),
         ),
       );
@@ -102,7 +108,7 @@ void main() {
 
   group('relatório', () {
     testWidgets('gerar: observação digitada pede confirmação ao voltar', (tester) async {
-      await _openOver(tester, () => GenerateReportPage(repository: ReportsRepository(dio: dioFor(backend))));
+      await _openOver(tester, () => GenerateReportPage(repository: ReportsRepository(local: local.data, dio: dioFor(backend))));
       await goBack(tester);
       expect(find.text('abrir'), findsOneWidget);
 
@@ -118,7 +124,7 @@ void main() {
       final report = Report.fromJson(reportJson(7));
       await _openOver(
         tester,
-        () => SendReportPage(report: report, repository: ReportsRepository(dio: dioFor(backend)), fieldName: 'Talhão 1'),
+        () => SendReportPage(report: report, repository: ReportsRepository(local: local.data, dio: dioFor(backend)), fieldName: 'Talhão 1'),
       );
       await goBack(tester);
       expect(find.text('abrir'), findsOneWidget);

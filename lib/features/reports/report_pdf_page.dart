@@ -17,8 +17,8 @@ typedef PdfViewerBuilder = Widget Function(BuildContext context, File file);
 Widget defaultPdfViewer(BuildContext context, File file) => PdfViewer.file(file.path);
 
 /// Tela cheia com o PDF do relatório. Baixa com o token do usuário (o PDF não
-/// tem link aberto), guarda no aparelho e abre com o `pdfrx`. O compartilhar
-/// fica na barra de cima.
+/// tem link aberto), guarda na pasta da conta e abre com o `pdfrx`. Depois de
+/// baixado, abre sem sinal. O compartilhar fica na barra de cima.
 class ReportPdfPage extends StatefulWidget {
   const ReportPdfPage({
     super.key,
@@ -105,6 +105,17 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
     );
   }
 
+  /// Sem o arquivo, o motivo escrito: na fila, ou sem sinal para baixar.
+  static String _message(Object error) => switch (error) {
+        ReportNotReadyException() =>
+          'Este relatório ainda está na fila. O PDF é gerado no servidor e aparece '
+              'aqui quando o pedido subir, com sinal.',
+        ReportNotCachedException() =>
+          'Sem sinal, e este PDF ainda não foi baixado neste aparelho. Conecte-se '
+              'uma vez para baixá-lo; depois ele abre sem sinal.',
+        _ => errorText(error, 'Não deu para abrir o PDF.'),
+      };
+
   Widget _body(BuildContext context, File? file) {
     if (file != null) return widget.viewerBuilder(context, file);
     if (_loading) {
@@ -115,7 +126,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Baixando o PDF…'),
+              Text('Abrindo o PDF…'),
               SizedBox(height: 12),
               Skeleton(height: 16),
               SizedBox(height: 8),
@@ -130,7 +141,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
       child: Surface(
         padding: const EdgeInsets.all(16),
         child: AppAlert(
-          message: errorText(_error!, 'Não deu para abrir o PDF.'),
+          message: _message(_error!),
           actionLabel: 'Tentar de novo',
           onAction: _load,
         ),
