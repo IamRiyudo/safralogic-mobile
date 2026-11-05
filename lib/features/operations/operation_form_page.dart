@@ -6,6 +6,7 @@ import '../../app_scope.dart';
 import '../../core/area_limits.dart';
 import '../../core/format.dart';
 import '../../core/sync/engine/sync_coordinator.dart';
+import '../../core/uuid.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
@@ -16,7 +17,6 @@ import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
 import '../agenda/operation_style.dart';
 import '../common/error_text.dart';
-import '../visit/pending_visit.dart';
 import 'operation_draft.dart';
 import 'operations_service.dart';
 import 'option_sheet.dart';
@@ -28,9 +28,8 @@ import 'weather_risk_panel.dart';
 /// demais pedem produto e dosagem.
 ///
 /// Sem [operation] cria; com [operation] edita (o talhão não muda). A criação
-/// sai com `clientRequestId` gerado uma vez por formulário, então tentar de
-/// novo depois de um erro de rede não duplica. Sem sinal, a criação vai para a
-/// `SyncQueue` com essa mesma chave e sobe quando o sinal volta.
+/// sai com `clientRequestId` gerado uma vez por formulário: grava no aparelho e
+/// sobe depois, e reenviar não duplica.
 class OperationFormPage extends StatefulWidget {
   const OperationFormPage({super.key, this.operation, this.fieldId, this.initialDate});
 
@@ -61,7 +60,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
   final _destination = TextEditingController();
 
   /// Uma chave por formulário: o reenvio depois de falha de rede é o mesmo pedido.
-  final String _requestId = PendingVisit.newClientRequestId();
+  final String _requestId = newUuid();
 
   OperationType _type = OperationType.planting;
   int? _farmId;

@@ -5,7 +5,6 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../app_scope.dart';
 import '../../core/data/paged_list.dart';
-import '../../core/storage/json_store.dart';
 import '../../core/sync/engine/local_data.dart';
 import '../../core/sync/engine/record_store.dart';
 import 'report_models.dart';
@@ -35,15 +34,10 @@ class ReportsRepository {
 
   /// Guarda os PDFs na pasta da conta aberta, que sai junto com a conta.
   factory ReportsRepository.of(AppScope scope) {
-    final accountId = scope.auth.accountId;
     return ReportsRepository(
       local: scope.local,
       dio: scope.api.dio,
-      cacheDir: () async {
-        final folder = AccountFolder();
-        if (accountId != null) folder.open(accountId);
-        return await folder.current() ?? await getTemporaryDirectory();
-      },
+      cacheDir: () async => await scope.folder?.current() ?? await getTemporaryDirectory(),
     );
   }
 
