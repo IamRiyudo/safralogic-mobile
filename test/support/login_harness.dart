@@ -7,6 +7,7 @@ import 'package:safralogic_mobile/core/auth/auth_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/auth/login_page.dart';
+import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'fake_backend.dart';
@@ -34,6 +35,7 @@ Future<FakeBackend> pumpLogin(
     api: api,
     agenda: agenda,
     visits: visits,
+    settings: AppSettings(),
     child: const MaterialApp(home: LoginPage()),
   ));
   await tester.pump();

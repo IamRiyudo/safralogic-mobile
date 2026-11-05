@@ -7,6 +7,7 @@ import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/surface.dart';
 import '../profile/profile_page.dart';
+import '../settings/settings_page.dart';
 
 /// Aba Mais: o que se usa de vez em quando. Relatórios e Biblioteca entram aqui.
 class MorePage extends StatelessWidget {
@@ -38,6 +39,13 @@ class MorePage extends StatelessWidget {
                 leading: const Icon(LucideIcons.user, size: 20),
                 onTap: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(builder: (_) => const ProfilePage()),
+                ),
+              ),
+              ListRow(
+                title: 'Configurações',
+                leading: const Icon(LucideIcons.settings, size: 20),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const SettingsPage()),
                 ),
               ),
               ListRow(

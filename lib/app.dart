@@ -16,10 +16,24 @@ class SafraLogicApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final auth = AppScope.of(context).auth;
+    final scope = AppScope.of(context);
+    final auth = scope.auth;
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
+      builder: (context, child) => ListenableBuilder(
+        listenable: scope.settings,
+        builder: (context, _) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(
+              disableAnimations:
+                  media.disableAnimations || scope.settings.reducedMotion,
+            ),
+            child: child!,
+          );
+        },
+      ),
       title: 'SafraLogic',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
