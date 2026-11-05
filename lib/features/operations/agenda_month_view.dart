@@ -8,7 +8,7 @@ import 'calendar_math.dart';
 import 'month_calendar.dart';
 
 /// Visão "Mês" do Agendamento: o calendário numa caixa e, embaixo, as
-/// operações do dia tocado, com "Agendar neste dia" (o clique no dia vazio do
+/// operações do dia tocado, com "Agendar neste dia" no topo (o clique no dia vazio do
 /// web). Tocar numa operação abre o detalhe, onde ficam editar, reagendar e excluir.
 class AgendaMonthView extends StatelessWidget {
   const AgendaMonthView({
@@ -47,6 +47,12 @@ class AgendaMonthView extends StatelessWidget {
       final k = DateTime(o.date.year, o.date.month, o.date.day);
       counts[k] = (counts[k] ?? 0) + 1;
     }
+    final overdue = <DateTime, int>{};
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    for (final o in operations) {
+      final k = DateTime(o.date.year, o.date.month, o.date.day);
+      if (o.pending && k.isBefore(todayOnly)) overdue[k] = (overdue[k] ?? 0) + 1;
+    }
     final dayOps = _on(selected);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -57,11 +63,12 @@ class AgendaMonthView extends StatelessWidget {
             selected: selected,
             today: today,
             countOf: (d) => counts[DateTime(d.year, d.month, d.day)] ?? 0,
+            overdueOf: (d) => overdue[DateTime(d.year, d.month, d.day)] ?? 0,
             onSelect: onSelect,
             onMonthChanged: onMonthChanged,
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 24),
         SectionBlock(
           title: selectedDayTitle(selected, today),
           count: dayOps.length,
@@ -69,6 +76,17 @@ class AgendaMonthView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // A ação principal fica no topo da caixa do dia: acima da dobra
+                // mesmo com 99 operações embaixo.
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: FilledButton.icon(
+                    onPressed: () => onSchedule(selected),
+                    icon: const Icon(LucideIcons.calendarPlus, size: 18),
+                    label: const Text('Agendar neste dia'),
+                  ),
+                ),
+                const Divider(),
                 if (dayOps.isEmpty)
                   const EmptyHint('Nenhuma operação neste dia.')
                 else
@@ -82,15 +100,6 @@ class AgendaMonthView extends StatelessWidget {
                       onTap: () => onOpen(dayOps[i]),
                     ),
                   ],
-                const Divider(),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: FilledButton.icon(
-                    onPressed: () => onSchedule(selected),
-                    icon: const Icon(LucideIcons.calendarPlus, size: 18),
-                    label: const Text('Agendar neste dia'),
-                  ),
-                ),
               ],
             ),
           ),

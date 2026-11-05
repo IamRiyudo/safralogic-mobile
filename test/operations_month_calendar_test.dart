@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:safralogic_mobile/core/theme/app_colors.dart';
+import 'package:safralogic_mobile/core/theme/app_radii.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/operations/agenda_month_view.dart';
@@ -74,13 +77,55 @@ void main() {
     expect(find.text('Novembro de 2026'), findsOneWidget);
   });
 
-  testWidgets('selecionado é círculo cheio com número branco, hoje é só aro', (tester) async {
+  testWidgets('selecionado é a célula inteira em verde, sem círculo, e hoje leva a palavra Hoje', (tester) async {
     final sel = ValueNotifier(DateTime(2026, 11, 12));
     await open(tester, const [], selected: sel);
 
     Text day(String n) => tester.widget<Text>(find.text(n));
     expect(day('12').style?.color, Colors.white);
-    expect(day('5').style?.color, isNot(Colors.white));
+    expect(day('5').style?.color, AppColors.marca);
+    expect(day('5').style?.fontWeight, FontWeight.w600);
+    expect(find.text('Hoje'), findsOneWidget); // hoje sem operação e sem seleção
+
+    // Nenhum dia desenha círculo: o verde é um retângulo de raio de botão.
+    final decorations = tester
+        .widgetList<AnimatedContainer>(find.byType(AnimatedContainer))
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>();
+    expect(decorations.where((d) => d.shape == BoxShape.circle), isEmpty);
+    final filled = decorations.where((d) => d.color == AppColors.marca).toList();
+    expect(filled, hasLength(1));
+    expect(filled.single.borderRadius, BorderRadius.circular(AppRadii.button));
+
+    // A célula verde preenche a coluna da grade (menos 1 px de vão de cada lado).
+    final cell = find.ancestor(of: find.text('12'), matching: find.byType(AnimatedContainer)).first;
+    expect(tester.getSize(cell).height, 44);
+  });
+
+  testWidgets('hoje selecionado também vira célula verde e a contagem vence a palavra Hoje', (tester) async {
+    await open(tester, [op(1, DateTime(2026, 11, 5))]);
+    expect(tester.widget<Text>(find.text('5')).style?.color, Colors.white);
+    expect(find.text('Hoje'), findsNothing);
+    final cell = find.ancestor(of: find.text('5'), matching: find.byType(InkWell)).first;
+    final count = find.descendant(of: cell, matching: find.text('1'));
+    expect(tester.widget<Text>(count).style?.color, Colors.white);
+  });
+
+  testWidgets('dia atrasado leva ícone e a palavra atrasadas no nome acessível', (tester) async {
+    final handle = tester.ensureSemantics();
+    await open(tester, [
+      op(1, DateTime(2026, 11, 3)),
+      op(2, DateTime(2026, 11, 3), pending: false),
+      op(3, DateTime(2026, 11, 4), pending: false),
+    ]);
+    expect(find.bySemanticsLabel('terça-feira, 3 de novembro, 2 operações, 1 atrasada'), findsOneWidget);
+    // Concluída sozinha não é atraso.
+    expect(find.bySemanticsLabel('quarta-feira, 4 de novembro, 1 operação'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.triangleAlert), findsOneWidget);
+    final cell = find.ancestor(of: find.text('3'), matching: find.byType(InkWell)).first;
+    final count = tester.widget<Text>(find.descendant(of: cell, matching: find.text('2')));
+    expect(count.style?.color, AppColors.alertaForte);
+    handle.dispose();
   });
 
   testWidgets('dia com operação mostra a contagem em texto e o nome acessível', (tester) async {
@@ -166,10 +211,10 @@ void main() {
         await open(tester, ops, width: width, month: m);
         expect(find.text('99+'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        // Altura do dia: 46 + 1 + 1 de margem = 48 px.
+        // Altura do dia: 44 + 1 + 1 de margem = 46 px.
         final cell = find.bySemanticsLabel(RegExp(r', 10 de'));
         expect(cell, findsOneWidget);
-        expect(tester.getSize(find.ancestor(of: find.text('99+'), matching: find.byType(InkWell)).first).height, 46);
+        expect(tester.getSize(find.ancestor(of: find.text('99+'), matching: find.byType(InkWell)).first).height, 44);
         // Nenhum dia passa da borda da tela.
         final box = tester.getRect(find.byType(MonthCalendar));
         expect(box.right, lessThanOrEqualTo(width));

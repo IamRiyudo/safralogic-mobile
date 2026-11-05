@@ -8,11 +8,18 @@ import '../../core/theme/app_radii.dart';
 import 'calendar_math.dart';
 
 /// Texto lido pelo leitor de tela em cada dia: data, "hoje", contagem e seleção.
-String dayCellLabel(DateTime day, {required int count, required bool isToday, required bool selected}) {
+String dayCellLabel(
+  DateTime day, {
+  required int count,
+  required bool isToday,
+  required bool selected,
+  int overdue = 0,
+}) {
   return [
     '${weekdayNames[sundayIndex(day)]}, ${dayLong(day)}',
     if (isToday) 'hoje',
     count == 0 ? 'sem operações' : operationCountText(count),
+    if (overdue > 0) overdue == 1 ? '1 atrasada' : '$overdue atrasadas',
     if (selected) 'selecionado',
   ].join(', ');
 }
@@ -23,9 +30,12 @@ String _countLabel(int n) => n > 99 ? '99+' : '$n';
 const _swipeSpeed = 250.0;
 
 /// Calendário do mês (visão "Mês" do web, adaptada ao toque): semana de domingo
-/// a sábado, setas de mês de 44 px, dia de 48 px de altura e a contagem de
-/// operações escrita embaixo do número, nunca só uma cor. O dia selecionado é um
-/// círculo verde cheio e hoje é só um aro, para os dois nunca se confundirem.
+/// a sábado, setas de mês de 44 px, dia de 46 px de altura e a contagem de
+/// operações escrita embaixo do número, nunca só uma cor. O dia selecionado é a
+/// célula inteira da grade em verde (raio de botão do projeto), parte da grade e
+/// não um objeto solto; hoje é o número em verde com a palavra "Hoje" embaixo.
+/// Dia com operação atrasada leva um ícone de alerta antes da contagem, então o
+/// atraso nunca depende só da cor.
 /// Deslizar para o lado troca o mês; as setas seguem para quem prefere tocar.
 /// Não guarda estado: quem usa controla o mês e o dia.
 class MonthCalendar extends StatelessWidget {
@@ -37,12 +47,16 @@ class MonthCalendar extends StatelessWidget {
     required this.countOf,
     required this.onSelect,
     required this.onMonthChanged,
+    this.overdueOf,
   });
 
   final DateTime month;
   final DateTime? selected;
   final DateTime today;
   final int Function(DateTime day) countOf;
+
+  /// Quantas operações pendentes do dia já passaram do prazo; sem ela, nada é marcado.
+  final int Function(DateTime day)? overdueOf;
   final ValueChanged<DateTime> onSelect;
   final ValueChanged<DateTime> onMonthChanged;
 
@@ -99,7 +113,7 @@ class MonthCalendar extends StatelessWidget {
                     label: weekdayNames[i],
                     excludeSemantics: true,
                     child: SizedBox(
-                      height: 32,
+                      height: 28,
                       child: Center(
                         child: Text(
                           weekdayInitials[i],
@@ -128,7 +142,7 @@ class MonthCalendar extends StatelessWidget {
             switchInCurve: Curves.easeOut,
             child: Padding(
               key: ValueKey(firstOfMonth(month)),
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
               child: Column(
                 children: [
                   for (var w = 0; w < cells.length ~/ 7; w++)
@@ -141,6 +155,7 @@ class MonthCalendar extends StatelessWidget {
                               today: today,
                               selected: selected,
                               countOf: countOf,
+                              overdueOf: overdueOf,
                               onSelect: onSelect,
                             ),
                           ),
@@ -175,91 +190,116 @@ class _DayCell extends StatelessWidget {
     required this.selected,
     required this.countOf,
     required this.onSelect,
+    this.overdueOf,
   });
 
   final DateTime? day;
   final DateTime today;
   final DateTime? selected;
   final int Function(DateTime) countOf;
+  final int Function(DateTime)? overdueOf;
   final ValueChanged<DateTime> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final d = day;
-    if (d == null) return const SizedBox(height: 48);
+    if (d == null) return const SizedBox(height: 46);
     final isToday = sameDay(d, today);
     final isSelected = selected != null && sameDay(d, selected!);
     final count = countOf(d);
+    final overdue = overdueOf?.call(d) ?? 0;
     final radius = BorderRadius.circular(AppRadii.button);
+    // Sobre o verde cheio tudo é branco (5,48:1 sobre `marca`); fora dele, o
+    // número de hoje é verde e o resto segue o texto do sistema.
+    final numberColor = isSelected
+        ? Colors.white
+        : isToday
+            ? AppColors.marca
+            : AppColors.texto;
+    final infoColor = isSelected
+        ? Colors.white
+        : overdue > 0
+            ? AppColors.alertaForte
+            : isToday
+                ? AppColors.marca
+                : AppColors.marcaEscura;
+    final infoStyle = TextStyle(
+      fontSize: 11,
+      height: 1.2,
+      fontWeight: FontWeight.w600,
+      color: infoColor,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Semantics(
       button: true,
       selected: isSelected,
-      label: dayCellLabel(d, count: count, isToday: isToday, selected: false),
+      label: dayCellLabel(d, count: count, isToday: isToday, selected: false, overdue: overdue),
       excludeSemantics: true,
       child: MediaQuery(
-        // Fonte grande não pode estourar a célula de 48 px.
+        // Fonte grande não pode estourar a célula de 46 px.
         data: MediaQuery.of(context).copyWith(
           textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
         ),
         child: Padding(
           padding: const EdgeInsets.all(1),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+            decoration: BoxDecoration(
               borderRadius: radius,
-              highlightColor: AppColors.marcaClara,
-              splashFactory: NoSplash.splashFactory,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onSelect(dateOnly(d));
-              },
-              child: SizedBox(
-                height: 46,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AnimatedContainer(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 120),
-                      curve: Curves.easeOut,
-                      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isSelected ? AppColors.marca : Colors.transparent,
-                        border: Border.all(
-                          color: isToday ? AppColors.marca : Colors.transparent,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Text(
+              color: isSelected ? AppColors.marca : Colors.transparent,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: radius,
+              child: InkWell(
+                borderRadius: radius,
+                highlightColor: isSelected ? const Color(0x29FFFFFF) : AppColors.marcaClara,
+                splashFactory: NoSplash.splashFactory,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onSelect(dateOnly(d));
+                },
+                child: SizedBox(
+                  height: 44,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
                         '${d.day}',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 15,
                           height: 1.2,
                           fontWeight: isToday || isSelected ? FontWeight.w600 : FontWeight.w400,
-                          color: isSelected ? Colors.white : AppColors.texto,
+                          color: numberColor,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ),
-                    SizedBox(
-                      height: 13,
-                      child: count == 0
-                          ? null
-                          : Text(
-                              _countLabel(count),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                height: 1.2,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.marcaEscura,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                    ),
-                  ],
+                      SizedBox(
+                        height: 14,
+                        child: count > 0
+                            // scaleDown: "alerta + 99+" em 320 px encolhe em vez de estourar.
+                            ? FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (overdue > 0) ...[
+                                      Icon(LucideIcons.triangleAlert, size: 10, color: infoColor),
+                                      const SizedBox(width: 2),
+                                    ],
+                                    Text(_countLabel(count), style: infoStyle),
+                                  ],
+                                ),
+                              )
+                            : isToday
+                                ? Text('Hoje', style: infoStyle)
+                                : null,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
