@@ -147,6 +147,34 @@ void main() {
     expect((fertilization['doses'] as List), isNotEmpty);
   });
 
+  test('diagnóstico do laudo e CSV pela fachada', () async {
+    final plan = await calculator.diagnose({
+      'report': {'fieldId': 1},
+      'layers': [
+        {
+          'id': 11,
+          'rowIndex': 0,
+          'depthFromCm': 0,
+          'depthToCm': 20,
+          'calcium': '1.95',
+          'magnesium': '0.74',
+          'potassium': '0.2404',
+          'aluminum': '0.31',
+          'potentialAcidity': '5.8',
+          'clayPercent': '42',
+          'consistencyStatus': 'OK',
+        },
+      ],
+      'fields': {
+        '1': {'area': '120.5', 'crop': 'Soja', 'uf': 'GO'},
+      },
+    });
+    final methods = (plan['calculations'] as List).map((c) => (c as Map)['method']).toList();
+    expect(methods, ['SOIL_FERTILITY_INDICES', 'CATION_BALANCE', 'LIMING_BASE_SATURATION']);
+    expect(plan['pending'], isEmpty);
+    expect(calculator.csv(const []).length, greaterThan(3));
+  });
+
   test('a versão das regras vem do motor', () {
     expect(calculator.version, rulesVersion);
   });

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import 'calculator_inputs.dart';
@@ -5,6 +7,7 @@ import 'calculator_method.dart';
 import 'calculator_repository.dart';
 import 'engine/api/calculation_endpoints.dart';
 import 'engine/api/wire.dart';
+import 'engine/document/soil_calculation_csv.dart';
 import 'engine/rules_version.dart';
 
 /// A calculadora agronômica rodando no aparelho, sem sinal.
@@ -73,6 +76,18 @@ class LocalCalculator {
   /// `previousCrop` e `cropHistory`.
   Future<Map<String, dynamic>> fertilization(Map<String, dynamic> layerWithInput) async =>
       _body(_endpoints.run('fertilization', layerWithInput), '/soil-analyses/layers/fertilization');
+
+  /// Diagnóstico do laudo (no servidor, `GenerateSoilDiagnosisService`): o plano
+  /// do que calcular em cada camada, com o pedido de cada cálculo, e as
+  /// pendências em texto. Não chama IA. Gravar cada cálculo é com a camada de dados.
+  /// Entrada: `report.fieldId`, `layers` e `fields` (ver `readDiagnosisInput`).
+  Future<Map<String, dynamic>> diagnose(Map<String, dynamic> report) async =>
+      _body(_endpoints.run('diagnosis', report), '/soil-analyses/diagnosis');
+
+  /// CSV do histórico de cálculos do talhão (no servidor, `GET
+  /// /reports/fields/{id}/soil-calculations/csv`), a partir dos documentos já
+  /// montados do histórico local.
+  Uint8List csv(List<SoilCalculationDocument> documents) => SoilCalculationCsv.write(documents);
 
   List<CropOption> _options(String endpoint) {
     final outcome = _endpoints.query(endpoint, const {});

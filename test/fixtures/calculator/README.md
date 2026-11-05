@@ -16,6 +16,8 @@ Java (regere os vetores), ou o Java está errado (relate, não corrija aqui).
 | `gypsum.json.gz` | `GypsumVectorsTest` (Circular Técnica 32 e Boletim 100) |
 | `interpretation.json.gz` | `InterpretationVectorsTest` (quatro manuais regionais) |
 | `fertilization.json.gz` | `FertilizationVectorsTest` (soja e milho) |
+| `diagnosis.json.gz` | `DiagnosisVectorsTest` (diagnóstico do laudo: o que calcular e as pendências) |
+| `csv.json.gz` | `CsvVectorsTest` (CSV do histórico de cálculos, texto exato) |
 | `rules_version.json.gz` | `RulesVersionVectorsTest` (a `AgronomicRules.RULES_VERSION` do servidor) |
 
 ## Como regerar
@@ -38,6 +40,7 @@ do backend.
 ## Formato
 
 - `java_decimal`, `agronomic_format`: `{"seed", "cases": [{"op", ...}]}`.
+- `csv`: `{"cases": [{"name", "documents", "expected"}]}` com o texto do CSV.
 - Os demais: `{"seed", "cases": [{"name", "endpoint", "request", "expected"}]}`,
   com `expected.status` em `ok` (`body` = resposta JSON), `business` (`code` e
   `message` do erro de regra) ou `invalid` (`violations` = mensagens do Bean
