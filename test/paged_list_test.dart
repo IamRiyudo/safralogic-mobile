@@ -33,6 +33,21 @@ void main() {
     expect(empty.isLast, isTrue);
   });
 
+  test('lê os totais dentro de page, o formato real do backend', () {
+    final result = PageResult<int>.fromJson(
+      {
+        'content': [
+          {'v': 1},
+        ],
+        'page': {'number': 0, 'totalPages': 3, 'totalElements': 45},
+      },
+      (j) => j['v'] as int,
+    );
+
+    expect(result.totalElements, 45);
+    expect(result.isLast, isFalse);
+  });
+
   test('acrescenta a página seguinte e para na última', () async {
     final asked = <int>[];
     final list = PagedList<int>((n) async {

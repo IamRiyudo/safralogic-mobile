@@ -14,11 +14,13 @@ class PageResult<T> {
     T Function(Map<String, dynamic>) fromItem,
   ) {
     final content = (json['content'] as List?) ?? const [];
-    final page = (json['number'] as num?)?.toInt() ?? 0;
-    final totalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
+    // O backend serializa em VIA_DTO: os totais vêm dentro de `page`.
+    final meta = json['page'] is Map ? json['page'] as Map : json;
+    final page = (meta['number'] as num?)?.toInt() ?? 0;
+    final totalPages = (meta['totalPages'] as num?)?.toInt() ?? 1;
     return PageResult(
       items: content.cast<Map<String, dynamic>>().map(fromItem).toList(),
-      totalElements: (json['totalElements'] as num?)?.toInt() ?? content.length,
+      totalElements: (meta['totalElements'] as num?)?.toInt() ?? content.length,
       pageNumber: page,
       isLast: (json['last'] as bool?) ?? page + 1 >= totalPages,
     );
