@@ -105,7 +105,8 @@ void main() {
     expect(file.value.filename, 'solo-2026.pdf');
     expect(file.value.contentType.toString(), 'application/pdf');
     expect(backend.where('GET', '/fields/3/soil-analyses'), hasLength(2));
-    expect(find.text('solo-2026.pdf'), findsOneWidget);
+    expect(find.text('Laudo enviado'), findsOneWidget);
+    expect(find.text('solo-2026.pdf'), findsNWidgets(2)); // linha da lista e descrição do aviso
   });
 
   testWidgets('arquivo que não é PDF é recusado no aparelho, sem chamar a API', (tester) async {

@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/list_rows.dart';
@@ -145,6 +146,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
     });
     if (_edicao) return _salvarEdicao();
     final queue = AppScope.of(context).visits;
+    final toast = AppToast.of(context);
     try {
       final localId = await queue.add(
         fieldId: widget.fieldId,
@@ -155,6 +157,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
         proximasEtapas: _proximasEtapas.text.trim(),
         photoPaths: _fotos.map((f) => f.path).toList(),
         diagnosticItems: List.of(_itens),
+        announceWhenSent: false,
       );
       // Espera um pouco pelo envio, para dizer ao agrônomo o que aconteceu.
       final limite = DateTime.now().add(const Duration(seconds: 10));
@@ -165,13 +168,12 @@ class _VisitFormPageState extends State<VisitFormPage> {
       }
       if (!mounted) return;
       final enviada = !queue.isPending(localId);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            enviada ? 'Visita registrada e enviada.' : 'Visita salva no celular. Ela será enviada automaticamente quando a conexão voltar.',
-          ),
-        ),
-      );
+      if (enviada) {
+        toast.show('Visita salva', description: _titulo.text.trim());
+      } else {
+        queue.announceWhenSent(localId);
+        toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
+      }
       _podeSair = true;
       Navigator.of(context).pop();
     } catch (e) {
@@ -191,7 +193,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
     final scope = AppScope.of(context);
     final repository = widget.repository ?? VisitRepository(scope.api.dio);
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toast = AppToast.of(context);
     try {
       await repository.update(
         widget.existing!.id,
@@ -209,7 +211,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
       }
       await scope.agenda.refresh();
       if (!mounted) return;
-      messenger.showSnackBar(const SnackBar(content: Text('Visita atualizada.')));
+      toast.show('Visita salva', description: _titulo.text.trim());
       _podeSair = true;
       navigator.pop(true);
     } on Exception catch (e) {

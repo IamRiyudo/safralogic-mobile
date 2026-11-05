@@ -6,21 +6,22 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/data/paged_list.dart' show PageResult;
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/surface.dart';
 import '../common/error_text.dart';
-import 'calculator_history_page.dart';
-import 'calculator_inputs.dart';
-import 'calculator_method.dart';
 import '../soil/review/calculator_layer_picker.dart';
 import '../soil/review/review_models.dart' show SoilLayer;
 import '../soil/review/review_repository.dart';
 import '../soil/soil_models.dart' show SoilAnalysis;
 import '../soil/soil_repository.dart';
-import '../../core/data/paged_list.dart' show PageResult;
+import 'calculator_history_page.dart';
+import 'calculator_inputs.dart';
+import 'calculator_method.dart';
 import 'calculator_reading.dart';
 import 'calculator_repository.dart';
 
@@ -295,10 +296,12 @@ class _CalculatorPageState extends State<CalculatorPage> {
       _saving = true;
       _saveError = null;
     });
+    final toast = AppToast.of(context);
     try {
       await _repository!.save(widget.fieldId, _method, body,
           boletim100: _boletim100, soilAnalysisLayerId: _soilLayerId);
       if (!mounted) return;
+      toast.show('Cálculo salvo no histórico');
       setState(() {
         _saving = false;
         _savedKey = key;

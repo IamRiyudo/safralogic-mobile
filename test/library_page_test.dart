@@ -240,7 +240,8 @@ void main() {
       await _settle(tester);
 
       expect(backend.where('POST', '/agricultural-libraries').single.body, {'name': 'Mosca-branca', 'type': 'DISEASE'});
-      expect(find.text('Item cadastrado: Mosca-branca.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Item salvo'), findsOneWidget);
       expect(backend.where('GET', '/agricultural-libraries').length, listsBefore + 1);
       expect(scope.agendaSyncs, syncsBefore + 1);
     });
@@ -263,7 +264,8 @@ void main() {
 
       final put = backend.where('PUT', '/agricultural-libraries/1').single;
       expect(put.body, {'name': 'Ferrugem-asiática', 'type': 'DISEASE'});
-      expect(find.text('Item salvo: Ferrugem-asiática.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Item salvo'), findsOneWidget);
     });
 
     testWidgets('servidor recusa: mensagem dele aparece no formulário e nada se perde', (tester) async {
@@ -319,7 +321,7 @@ void main() {
       await _settle(tester);
 
       expect(backend.where('DELETE', '/agricultural-libraries/1'), hasLength(1));
-      expect(find.text('Item excluído: Ferrugem asiática.'), findsOneWidget);
+      expect(find.text('Item excluído'), findsOneWidget);
     });
 
     testWidgets('cancelar não apaga nada', (tester) async {

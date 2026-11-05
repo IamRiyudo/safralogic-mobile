@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app_scope.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../common/error_text.dart';
 import '../farms/farm_models.dart';
@@ -79,6 +80,7 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
       _error = null;
     });
     final repo = widget.repository ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    final toast = AppToast.of(context);
     try {
       final saved = await repo.saveLocation(
         widget.farm.id,
@@ -87,6 +89,7 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
       );
       if (!mounted) return;
       setState(() => _saved = true);
+      toast.show('Localização salva', description: widget.farm.name);
       Navigator.of(context).pop(saved);
     } on Exception catch (e) {
       if (!mounted) return;

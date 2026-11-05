@@ -6,6 +6,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../app_scope.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/surface.dart';
 import '../common/error_text.dart';
 import 'calculator_repository.dart';
@@ -48,13 +49,13 @@ class _CalculationPdfPageState extends State<CalculationPdfPage> {
               tooltip: 'Compartilhar PDF',
               icon: const Icon(LucideIcons.share2),
               onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
+                final toast = AppToast.of(context);
                 try {
                   final bytes = await _bytes;
                   if (bytes == null || !buttonContext.mounted) return;
                   await shareBytes(buttonContext, bytes: bytes, fileName: _fileName, mimeType: 'application/pdf');
                 } on Exception catch (e) {
-                  messenger.showSnackBar(SnackBar(content: Text(errorText(e, 'Não foi possível compartilhar o PDF.'))));
+                  toast.show(errorText(e, 'Não foi possível compartilhar o PDF.'), kind: ToastKind.error);
                 }
               },
             ),

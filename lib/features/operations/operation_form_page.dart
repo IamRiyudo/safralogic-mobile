@@ -8,10 +8,11 @@ import '../../core/format.dart';
 import '../../core/sync/sync_job.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
-import '../../core/widgets/surface.dart';
 import '../../core/widgets/list_rows.dart';
+import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
 import '../agenda/operation_style.dart';
 import '../common/error_text.dart';
@@ -281,7 +282,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
     if (!valid) return;
 
     final scope = AppScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toast = AppToast.of(context);
     final navigator = Navigator.of(context);
     final draft = OperationDraft(
       fieldId: _fieldId!,
@@ -313,17 +314,14 @@ class _OperationFormPageState extends State<OperationFormPage> {
         } catch (e) {
           if (!isNetworkError(e)) rethrow;
           await _queueOffline(scope, draft);
-          messenger.showSnackBar(const SnackBar(
-            content: Text('Salvo no aparelho, será enviado quando houver sinal.'),
-            duration: Duration(seconds: 6),
-          ));
+          toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
           _canLeave = true;
           navigator.pop(true);
           return;
         }
       }
       await scope.agenda.refresh();
-      messenger.showSnackBar(SnackBar(content: Text(_editing ? 'Operação atualizada.' : 'Operação agendada.')));
+      toast.show(_editing ? 'Operação salva' : 'Operação agendada', description: _type.label);
       _canLeave = true;
       navigator.pop(true);
     } catch (e) {

@@ -5,6 +5,7 @@ import '../../app_scope.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
@@ -76,7 +77,11 @@ class _CyclesTabState extends State<CyclesTab> {
       confirmLabel: 'Iniciar safra',
     );
     if (!ok || !mounted) return;
-    await _run(() => _repository.start(widget.fieldId), 'Não foi possível iniciar a safra.');
+    await _run(
+      () => _repository.start(widget.fieldId),
+      'Não foi possível iniciar a safra.',
+      done: 'Safra iniciada',
+    );
   }
 
   Future<void> _finish(Cycle cycle) async {
@@ -87,16 +92,22 @@ class _CyclesTabState extends State<CyclesTab> {
       confirmLabel: 'Encerrar safra',
     );
     if (!ok || !mounted) return;
-    await _run(() => _repository.finish(cycle.id), 'Não foi possível encerrar a safra.');
+    await _run(
+      () => _repository.finish(cycle.id),
+      'Não foi possível encerrar a safra.',
+      done: 'Safra encerrada',
+    );
   }
 
-  Future<void> _run(Future<Cycle> Function() action, String fallback) async {
+  Future<void> _run(Future<Cycle> Function() action, String fallback, {required String done}) async {
     setState(() {
       _busy = true;
       _actionError = null;
     });
+    final toast = AppToast.of(context);
     try {
-      await action();
+      final cycle = await action();
+      toast.show(done, description: cycle.name);
       final list = await _repository.ofField(widget.fieldId);
       if (!mounted) return;
       setState(() {

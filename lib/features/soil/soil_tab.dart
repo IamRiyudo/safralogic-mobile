@@ -6,6 +6,7 @@ import '../../core/data/paged_list.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
@@ -96,12 +97,12 @@ class _SoilTabState extends State<SoilTab> {
       _busy = true;
       _error = null;
     });
-    final messenger = ScaffoldMessenger.of(context);
+    final toast = AppToast.of(context);
     try {
       await _repository.upload(widget.fieldId, picked.bytes, picked.name);
       if (!mounted) return;
       setState(() => _busy = false);
-      messenger.showSnackBar(const SnackBar(content: Text('Laudo enviado.')));
+      toast.show('Laudo enviado', description: picked.name);
       await _list!.refresh();
     } on Exception catch (e) {
       if (!mounted) return;
@@ -125,10 +126,12 @@ class _SoilTabState extends State<SoilTab> {
       _busy = true;
       _error = null;
     });
+    final toast = AppToast.of(context);
     try {
       await _repository.delete(a.id);
       if (!mounted) return;
       setState(() => _busy = false);
+      toast.show('Laudo excluído', description: a.fileName);
       await _list!.refresh();
     } on Exception catch (e) {
       if (!mounted) return;

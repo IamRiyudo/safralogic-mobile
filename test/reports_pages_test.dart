@@ -283,7 +283,8 @@ void main() {
       backend.gate!.complete();
       await _settle(tester);
 
-      expect(find.text('Relatório de Manejo gerado. Toque nele para ver o PDF.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Relatório gerado'), findsOneWidget);
       expect(backend.where('GET', '/reports/paged').length, before + 1);
     });
 

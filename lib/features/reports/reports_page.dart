@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/status_badge.dart';
@@ -44,7 +45,6 @@ class _ReportsPageState extends State<ReportsPage> {
   late final ReportsRepository _repo;
   late final PagedList<Report> _list;
   bool _ready = false;
-  String? _success;
 
   /// Nome da safra por id, carregado sob demanda por talhão.
   final Map<int, String> _cycleNames = {};
@@ -92,7 +92,7 @@ class _ReportsPageState extends State<ReportsPage> {
       MaterialPageRoute(builder: (_) => GenerateReportPage(repository: _repo)),
     );
     if (report == null || !mounted) return;
-    setState(() => _success = '${report.type.label} gerado. Toque nele para ver o PDF.');
+    showToast(context, 'Relatório gerado', description: report.type.label);
     await _list.refresh();
   }
 
@@ -150,10 +150,6 @@ class _ReportsPageState extends State<ReportsPage> {
                             : '${_list.total} relatórios gerados',
               ),
               const SizedBox(height: 16),
-              if (_success != null) ...[
-                AppAlert(kind: AlertKind.success, message: _success!),
-                const SizedBox(height: 16),
-              ],
               Surface(
                 padding: const EdgeInsets.all(16),
                 child: FilledButton.icon(

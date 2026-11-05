@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/widgets/page_header.dart';
+import '../../core/widgets/sent_toast_listener.dart';
 import '../assistant/assistant_page.dart';
 import '../field/fields_page.dart';
 import '../more/more_page.dart';
@@ -56,44 +57,46 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _aba,
-        children: [
-          for (final (index, page) in _pages.indexed)
-            if (_opened.contains(index)) page else const SizedBox.shrink(),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _aba,
-        onDestinationSelected: (i) => setState(() {
-          _aba = i;
-          _opened.add(i);
-        }),
-        // Um ícone de traço só nos dois estados: o ativo muda de cor pelo tema
-        // (`navigationBarTheme`), como no `Sidebar.tsx`.
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(LucideIcons.calendarDays),
-            label: 'Agendamento',
-          ),
-          NavigationDestination(
-            icon: Icon(LucideIcons.landPlot),
-            label: 'Talhões',
-          ),
-          NavigationDestination(
-            icon: Icon(LucideIcons.users),
-            label: 'Cadastros',
-          ),
-          NavigationDestination(
-            icon: Icon(LucideIcons.messageCircle),
-            label: 'Assistente',
-          ),
-          NavigationDestination(
-            icon: Icon(LucideIcons.ellipsis),
-            label: 'Mais',
-          ),
-        ],
+    return SentToastListener(
+      child: Scaffold(
+        body: IndexedStack(
+          index: _aba,
+          children: [
+            for (final (index, page) in _pages.indexed)
+              if (_opened.contains(index)) page else const SizedBox.shrink(),
+          ],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _aba,
+          onDestinationSelected: (i) => setState(() {
+            _aba = i;
+            _opened.add(i);
+          }),
+          // Um ícone de traço só nos dois estados: o ativo muda de cor pelo tema
+          // (`navigationBarTheme`), como no `Sidebar.tsx`.
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(LucideIcons.calendarDays),
+              label: 'Agendamento',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.landPlot),
+              label: 'Talhões',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.users),
+              label: 'Cadastros',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.messageCircle),
+              label: 'Assistente',
+            ),
+            NavigationDestination(
+              icon: Icon(LucideIcons.ellipsis),
+              label: 'Mais',
+            ),
+          ],
+        ),
       ),
     );
   }

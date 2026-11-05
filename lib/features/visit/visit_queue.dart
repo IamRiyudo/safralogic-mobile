@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/api/api_client.dart';
 import '../../core/storage/json_store.dart';
 import '../../core/sync/send_errors.dart';
+import '../../core/sync/sent_notices.dart';
 import '../agenda/models.dart';
 import 'pending_visit.dart';
 
@@ -80,8 +81,10 @@ class VisitQueue extends ChangeNotifier {
     String? proximasEtapas,
     List<String> photoPaths = const [],
     List<DiagnosticItem> diagnosticItems = const [],
+    bool announceWhenSent = true,
   }) async {
     final localId = PendingVisit.newLocalId();
+    if (!announceWhenSent) notices.silence(localId);
     final dir = Directory('${(await _baseDir()).path}/visitas');
     await dir.create(recursive: true);
 
@@ -114,6 +117,12 @@ class VisitQueue extends ChangeNotifier {
     return localId;
   }
 
+  /// Envios feitos sem a pessoa esperar, para o aviso "Enviado ao servidor".
+  final notices = SentNotices();
+
+  /// A tela desistiu de esperar o envio: quando ele subir, o app avisa.
+  void announceWhenSent(String localId) => notices.announce(localId);
+
   Future<void> sync() async {
     if (_syncing || _items.isEmpty) return;
     _syncing = true;
@@ -128,6 +137,7 @@ class VisitQueue extends ChangeNotifier {
           _items.remove(item);
           await _persist();
           await _deletePhotos(item);
+          notices.record(item.localId, item.title);
           sentAny = true;
           _offline = false;
         } on DioException catch (e) {
@@ -158,6 +168,7 @@ class VisitQueue extends ChangeNotifier {
       notifyListeners();
     }
 
+    notices.flush();
     if (sentAny) await onSent?.call();
   }
 
@@ -286,6 +297,7 @@ class VisitQueue extends ChangeNotifier {
 
   @override
   void dispose() {
+    notices.dispose();
     _timer?.cancel();
     super.dispose();
   }

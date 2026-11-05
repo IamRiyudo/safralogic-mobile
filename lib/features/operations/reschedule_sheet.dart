@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../agenda/models.dart';
 import '../common/error_text.dart';
@@ -77,6 +78,7 @@ class _RescheduleBodyState extends State<_RescheduleBody> {
   Future<void> _save() async {
     final scope = AppScope.of(context);
     final navigator = Navigator.of(context);
+    final toast = AppToast.of(context);
     setState(() {
       _saving = true;
       _error = null;
@@ -84,6 +86,7 @@ class _RescheduleBodyState extends State<_RescheduleBody> {
     try {
       await OperationsService(scope.api.dio).reschedule(widget.operation.id, _date, _time);
       await scope.agenda.refresh();
+      toast.show('Operação reagendada', description: widget.operation.type.label);
       navigator.pop(true);
     } catch (e) {
       if (!mounted) return;

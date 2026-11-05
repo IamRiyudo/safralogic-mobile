@@ -8,6 +8,7 @@ import '../../core/data/paged_list.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
@@ -21,8 +22,8 @@ import '../map/farm_location_page.dart';
 import '../map/farm_map.dart';
 import '../producers/producer_models.dart';
 import '../producers/producers_repository.dart';
-import '../registers/load_state.dart';
 import '../registers/agenda_refresh.dart';
+import '../registers/load_state.dart';
 import '../registers/paged_surface.dart';
 import 'farm_form_page.dart';
 import 'farm_models.dart';
@@ -118,10 +119,12 @@ class _FarmPageState extends State<FarmPage> {
       _busy = true;
       _actionError = null;
     });
+    final toast = AppToast.of(context);
     try {
       await _repo.delete(f.id);
       if (!mounted) return;
       await refreshAgenda(context);
+      toast.show('Fazenda excluída', description: f.name);
       if (mounted) Navigator.of(context).pop();
     } on Exception catch (e) {
       if (mounted) {

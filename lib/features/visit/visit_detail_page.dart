@@ -6,9 +6,10 @@ import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/sync/sync_job.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
-import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
 import '../agenda/detail_widgets.dart';
@@ -76,6 +77,7 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
     await _run(
       () => _repository.finalize(widget.visit.id),
       'Não foi possível finalizar a visita.',
+      done: 'Visita finalizada',
       onNoSignal: _queueFinalize,
     );
   }
@@ -102,16 +104,22 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
       destructive: true,
     );
     if (!ok || !mounted) return;
-    await _run(() => _repository.delete(widget.visit.id), 'Não foi possível excluir a visita.');
+    await _run(
+      () => _repository.delete(widget.visit.id),
+      'Não foi possível excluir a visita.',
+      done: 'Visita excluída',
+    );
   }
 
   Future<void> _run(
     Future<Object?> Function() action,
     String fallback, {
+    required String done,
     Future<void> Function()? onNoSignal,
   }) async {
     final scope = AppScope.of(context);
     final navigator = Navigator.of(context);
+    final toast = AppToast.of(context);
     setState(() {
       _busy = true;
       _error = null;
@@ -119,10 +127,12 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
     try {
       await action();
       await scope.agenda.refresh();
+      toast.show(done, description: widget.visit.title);
       if (mounted) navigator.pop();
     } on Exception catch (e) {
       if (onNoSignal != null && isNetworkError(e)) {
         await onNoSignal();
+        toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
         if (mounted) setState(() => _busy = false);
         return;
       }

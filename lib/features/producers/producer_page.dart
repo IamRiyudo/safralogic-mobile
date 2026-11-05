@@ -5,6 +5,7 @@ import '../../app_scope.dart';
 import '../../core/data/paged_list.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
@@ -16,8 +17,8 @@ import '../farms/farm_page.dart';
 import '../farms/farm_row.dart';
 import '../farms/farms_repository.dart';
 import '../field/field_situation.dart';
-import '../registers/load_state.dart';
 import '../registers/agenda_refresh.dart';
+import '../registers/load_state.dart';
 import '../registers/paged_surface.dart';
 import 'producer_form_page.dart';
 import 'producer_models.dart';
@@ -94,10 +95,12 @@ class _ProducerPageState extends State<ProducerPage> {
       _busy = true;
       _actionError = null;
     });
+    final toast = AppToast.of(context);
     try {
       await _repo.delete(p.id);
       if (!mounted) return;
       await refreshAgenda(context);
+      toast.show('Produtor excluído', description: p.name);
       if (mounted) Navigator.of(context).pop();
     } on Exception catch (e) {
       if (mounted) {

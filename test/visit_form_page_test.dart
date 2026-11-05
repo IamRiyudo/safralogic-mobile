@@ -39,6 +39,7 @@ class _FakeQueue extends Fake implements VisitQueue {
     String? proximasEtapas,
     List<String> photoPaths = const [],
     List<DiagnosticItem> diagnosticItems = const [],
+    bool announceWhenSent = true,
   }) async {
     titles.add(title);
     return 'local-1';

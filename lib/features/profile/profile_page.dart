@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../core/api/api_client.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/surface.dart';
@@ -82,7 +83,6 @@ class _EmailFormState extends State<_EmailForm> {
 
   bool _saving = false;
   String? _failure;
-  bool _saved = false;
 
   @override
   void dispose() {
@@ -95,14 +95,17 @@ class _EmailFormState extends State<_EmailForm> {
     setState(() {
       _saving = true;
       _failure = null;
-      _saved = false;
     });
     try {
       await AppScope.of(context).api.dio.put<void>(
         '/users/${widget.userId}/email',
         data: {'email': _email.text.trim()},
       );
-      if (mounted) setState(() => _saved = true);
+      if (mounted) {
+        setState(() => _saving = false);
+        showToast(context, 'E-mail salvo');
+      }
+      return;
     } on Exception catch (e) {
       if (mounted) {
         setState(() {
@@ -128,17 +131,12 @@ class _EmailFormState extends State<_EmailForm> {
               AppAlert(message: failure),
               const SizedBox(height: 16),
             ],
-            if (_saved) ...[
-              const AppAlert(message: 'E-mail salvo', kind: AlertKind.success),
-              const SizedBox(height: 16),
-            ],
             const FieldLabel('E-mail'),
             AppTextField(
               controller: _email,
               validator: validateEmail,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() => _saved = false),
             ),
             const SizedBox(height: 16),
             changed

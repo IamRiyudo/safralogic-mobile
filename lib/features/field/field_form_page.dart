@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
 import '../agenda/models.dart';
@@ -106,6 +107,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
       _error = null;
     });
     final repo = widget.repository ?? FieldRepository(dio: AppScope.of(context).api.dio);
+    final toast = AppToast.of(context);
     try {
       final saved = await repo.save(
         id: widget.field?.id,
@@ -117,6 +119,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
       );
       if (!mounted) return;
       setState(() => _saved = true);
+      toast.show('Talhão salvo', description: saved.identification);
       Navigator.of(context).pop(saved);
     } on Exception catch (e) {
       if (!mounted) return;
@@ -295,6 +298,7 @@ Future<bool> deleteFieldWithConfirm(
     destructive: true,
   );
   if (!ok || !context.mounted) return false;
+  final toast = AppToast.of(context);
   try {
     await repo.delete(field.id);
   } on Exception catch (e) {
@@ -315,6 +319,7 @@ Future<bool> deleteFieldWithConfirm(
     );
     return false;
   }
+  toast.show('Talhão excluído', description: field.identification);
   if (context.mounted) await refreshAgenda(context);
   return true;
 }

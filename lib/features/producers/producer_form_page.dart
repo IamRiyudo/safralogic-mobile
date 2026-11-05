@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../common/error_text.dart';
 import '../registers/register_form_layout.dart';
@@ -67,6 +68,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
       _error = null;
     });
     final repo = widget.repository ?? ProducersRepository(dio: AppScope.of(context).api.dio);
+    final toast = AppToast.of(context);
     try {
       final saved = await repo.save(
         id: widget.producer?.id,
@@ -77,6 +79,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
       );
       if (!mounted) return;
       setState(() => _saved = true);
+      toast.show('Produtor salvo', description: saved.name);
       Navigator.of(context).pop(saved);
     } on Exception catch (e) {
       if (!mounted) return;

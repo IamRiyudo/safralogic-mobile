@@ -8,6 +8,7 @@ import '../../core/api/api_client.dart';
 import '../../core/data/paged_list.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/list_rows.dart';
@@ -45,7 +46,6 @@ class _LibraryPageState extends State<LibraryPage> {
   Timer? _debounce;
   LibraryType? _type;
   String _query = '';
-  String? _success;
   String? _error;
 
   @override
@@ -101,10 +101,7 @@ class _LibraryPageState extends State<LibraryPage> {
       MaterialPageRoute(builder: (_) => LibraryItemPage(repository: _repo, item: item)),
     );
     if (saved == null || !mounted) return;
-    setState(() {
-      _error = null;
-      _success = item == null ? 'Item cadastrado: ${saved.name}.' : 'Item salvo: ${saved.name}.';
-    });
+    setState(() => _error = null);
     _syncAgenda();
     await _list.refresh();
   }
@@ -119,21 +116,17 @@ class _LibraryPageState extends State<LibraryPage> {
       destructive: true,
     );
     if (!ok || !mounted) return;
+    final toast = AppToast.of(context);
     try {
       await _repo.delete(item.id);
       if (!mounted) return;
-      setState(() {
-        _error = null;
-        _success = 'Item excluído: ${item.name}.';
-      });
+      setState(() => _error = null);
+      toast.show('Item excluído', description: item.name);
       _syncAgenda();
       await _list.refresh();
     } on Exception catch (e) {
       if (!mounted) return;
-      setState(() {
-        _success = null;
-        _error = errorText(e, 'Não foi possível excluir o item.');
-      });
+      setState(() => _error = errorText(e, 'Não foi possível excluir o item.'));
     }
   }
 
@@ -153,10 +146,6 @@ class _LibraryPageState extends State<LibraryPage> {
               children: [
                 PageHeader(title: 'Biblioteca agrícola', subtitle: subtitle),
                 const SizedBox(height: 16),
-                if (_success != null) ...[
-                  AppAlert(kind: AlertKind.success, message: _success!),
-                  const SizedBox(height: 16),
-                ],
                 if (_error != null) ...[
                   AppAlert(message: _error!),
                   const SizedBox(height: 16),

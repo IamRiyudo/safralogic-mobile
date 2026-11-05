@@ -8,6 +8,7 @@ import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
@@ -64,6 +65,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
 
     final scope = AppScope.of(context);
     final navigator = Navigator.of(context);
+    final toast = AppToast.of(context);
     _retry = () => _mudarSituacao(concluir: concluir, confirmar: false);
     setState(() {
       _salvando = true;
@@ -74,6 +76,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
         '/operations/${o.id}/${concluir ? 'finalize' : 'reopen'}',
       );
       await scope.agenda.refresh();
+      toast.show(concluir ? 'Operação finalizada' : 'Operação reaberta', description: o.type.label);
       if (mounted) navigator.pop();
     } on DioException catch (e) {
       _falhou(
@@ -116,6 +119,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
     }
     final scope = AppScope.of(context);
     final navigator = Navigator.of(context);
+    final toast = AppToast.of(context);
     _retry = () => _excluir(confirmar: false);
     setState(() {
       _salvando = true;
@@ -124,6 +128,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
     try {
       await OperationsService(scope.api.dio).delete(o.id);
       await scope.agenda.refresh();
+      toast.show('Operação excluída', description: o.type.label);
       if (mounted) navigator.pop();
     } catch (e) {
       _falhou(errorText(e, 'Não foi possível excluir a operação. Tente de novo.'));

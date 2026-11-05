@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
 import '../storage/json_store.dart';
 import 'send_errors.dart';
+import 'sent_notices.dart';
 import 'sync_job.dart';
 
 /// Fila genérica de pedidos feitos sem sinal, no mesmo modelo da `VisitQueue`:
@@ -98,6 +99,9 @@ class SyncQueue extends ChangeNotifier {
     return job;
   }
 
+  /// Envios feitos sem a pessoa esperar, para o aviso "Enviado ao servidor".
+  final notices = SentNotices();
+
   Future<void> sync() async {
     if (_syncing || _items.isEmpty) return;
     _syncing = true;
@@ -115,6 +119,7 @@ class SyncQueue extends ChangeNotifier {
           );
           _items.remove(job);
           await _persist();
+          notices.record(job.localId, job.subtitle ?? job.title);
           sentAny = true;
           _offline = false;
         } on DioException catch (e) {
@@ -143,6 +148,7 @@ class SyncQueue extends ChangeNotifier {
       notifyListeners();
     }
 
+    notices.flush();
     if (sentAny) await onSent?.call();
   }
 
@@ -182,6 +188,7 @@ class SyncQueue extends ChangeNotifier {
 
   @override
   void dispose() {
+    notices.dispose();
     _timer?.cancel();
     super.dispose();
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
@@ -52,11 +53,13 @@ class _LibraryItemPageState extends State<LibraryItemPage> {
       _saving = true;
       _error = null;
     });
+    final toast = AppToast.of(context);
     try {
       final saved = _editing
           ? await widget.repository.update(widget.item!.id, name: _name.text, type: _type)
           : await widget.repository.create(name: _name.text, type: _type);
       if (!mounted) return;
+      toast.show('Item salvo', description: saved.name);
       Navigator.of(context).pop(saved);
     } on Exception catch (e) {
       if (!mounted) return;

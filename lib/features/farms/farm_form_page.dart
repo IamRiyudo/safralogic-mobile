@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../common/error_text.dart';
 import '../producers/producer_models.dart';
@@ -93,6 +94,7 @@ class _FarmFormPageState extends State<FarmFormPage> {
       _error = null;
     });
     final repo = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    final toast = AppToast.of(context);
     try {
       final saved = await repo.save(
         id: widget.farm?.id,
@@ -103,6 +105,7 @@ class _FarmFormPageState extends State<FarmFormPage> {
       );
       if (!mounted) return;
       setState(() => _saved = true);
+      toast.show('Fazenda salva', description: saved.name);
       Navigator.of(context).pop(saved);
     } on Exception catch (e) {
       if (!mounted) return;
