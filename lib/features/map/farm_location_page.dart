@@ -1,31 +1,59 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../common/error_text.dart';
 import '../farms/farm_models.dart';
 import '../farms/farms_repository.dart';
 import '../registers/register_form_layout.dart';
+import 'coordinate_format.dart';
+import 'device_location.dart';
 import 'farm_map.dart';
 
-/// "-13,452134" -> -13.452134; aceita vírgula ou ponto. Nulo se não for número.
-double? parseCoordinate(String raw) => double.tryParse(raw.trim().replaceAll(',', '.'));
+export 'coordinate_format.dart';
 
-String formatCoordinate(double v) => v.toStringAsFixed(6).replaceAll('.', ',');
+/// Texto de cada problema: o que houve e o que a pessoa pode fazer. Digitar
+/// a coordenada é sempre uma saída.
+String locationProblemMessage(LocationProblem p) => switch (p) {
+      LocationProblem.permissionDenied =>
+        'O app não tem permissão para ver sua posição. Toque em "Tentar de novo" e permita, ou digite a latitude e a longitude.',
+      LocationProblem.permissionDeniedForever =>
+        'A permissão de localização foi bloqueada. Libere nos ajustes do aparelho, ou digite a latitude e a longitude.',
+      LocationProblem.serviceOff =>
+        'O GPS do aparelho está desligado. Ligue a localização, ou digite a latitude e a longitude.',
+      LocationProblem.timeout =>
+        'Não deu para achar sua posição a tempo. Vá para um lugar aberto e tente de novo, ou digite a latitude e a longitude.',
+      LocationProblem.failed =>
+        'Não foi possível obter sua posição. Tente de novo, ou digite a latitude e a longitude.',
+    };
+
+String locationProblemAction(LocationProblem p) => switch (p) {
+      LocationProblem.permissionDeniedForever => 'Abrir ajustes do app',
+      LocationProblem.serviceOff => 'Ligar a localização',
+      _ => 'Tentar de novo',
+    };
 
 /// Marcar a localização da fazenda (`LocalizacaoDialog` do web): toque no mapa
-/// ou digite a latitude e a longitude. Só salva ao tocar em "Salvar localização".
-/// Devolve a [FarmDetails] atualizada.
-///
-/// "Usar minha posição" não entrou: pede o pacote `geolocator`, que ainda não
-/// está no `pubspec.yaml`.
+/// ou digite a latitude e a longitude, ou "Usar minha localização" (GPS do
+/// aparelho, que funciona sem sinal de internet). Só salva ao tocar em
+/// "Salvar localização". Devolve a [FarmDetails] atualizada.
 class FarmLocationPage extends StatefulWidget {
-  const FarmLocationPage({super.key, required this.farm, this.repository});
+  const FarmLocationPage({
+    super.key,
+    required this.farm,
+    this.repository,
+    this.location = const GeolocatorDeviceLocation(),
+  });
 
   final FarmDetails farm;
   final FarmsRepository? repository;
+
+  /// Troca nos testes; em produção é o GPS do aparelho.
+  final DeviceLocation location;
 
   @override
   State<FarmLocationPage> createState() => _FarmLocationPageState();
@@ -42,6 +70,8 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
 
   bool _saving = false;
   bool _saved = false;
+  bool _locating = false;
+  LocationProblem? _locationProblem;
   String? _error;
 
   @override
@@ -80,6 +110,37 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
         _lat.text = formatCoordinate(p.latitude);
         _lon.text = formatCoordinate(p.longitude);
       });
+
+  Future<void> _useMyLocation() async {
+    if (_locating) return;
+    setState(() {
+      _locating = true;
+      _locationProblem = null;
+    });
+    final result = await widget.location.locate();
+    if (!mounted) return;
+    switch (result) {
+      case LocationFound(:final latitude, :final longitude):
+        setState(() {
+          _locating = false;
+          _pick(LatLng(latitude, longitude));
+        });
+      case LocationFailure(:final problem):
+        setState(() {
+          _locating = false;
+          _locationProblem = problem;
+        });
+    }
+  }
+
+  Future<void> _locationAction(LocationProblem problem) async {
+    switch (problem) {
+      case LocationProblem.permissionDeniedForever || LocationProblem.serviceOff:
+        await widget.location.openSettings(problem);
+      case LocationProblem.permissionDenied || LocationProblem.timeout || LocationProblem.failed:
+        await _useMyLocation();
+    }
+  }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
@@ -133,6 +194,21 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
               height: 300,
               onPick: _pick,
             ),
+            OutlinedButton.icon(
+              onPressed: _locating ? null : _useMyLocation,
+              icon: _locating
+                  ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(LucideIcons.locateFixed, size: 18),
+              label: Text(_locating ? 'Buscando sua posição...' : 'Usar minha localização'),
+            ),
+            if (_locationProblem case final problem?)
+              AppAlert(
+                kind: AlertKind.warning,
+                icon: LucideIcons.mapPinOff,
+                message: locationProblemMessage(problem),
+                actionLabel: locationProblemAction(problem),
+                onAction: () => _locationAction(problem),
+              ),
             labeled(
               'Latitude',
               AppTextField(

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:safralogic_mobile/features/farms/farm_form_page.dart';
 import 'package:safralogic_mobile/core/brazilian_states.dart';
 import 'package:safralogic_mobile/features/farms/farm_models.dart';
@@ -196,8 +197,12 @@ void main() {
       await tester.pumpWidget(farmPage(tiles: _BrokenTiles()));
       await tester.pumpAndSettle();
 
-      // Tiles que não chegam: é o caso "sem sinal".
-      expect(find.textContaining('O mapa não carregou'), findsOneWidget);
+      // Tiles que não chegam: é o caso "sem sinal" e "mapa não baixado".
+      expect(find.textContaining('O mapa desta região não foi baixado'), findsOneWidget);
+      // O ponto e as coordenadas ficam dentro do próprio mapa, sem fundo de tile.
+      expect(find.byKey(const ValueKey('map-fallback-coordinates')), findsOneWidget);
+      expect(find.text('Latitude -17,800000, longitude -50,900000'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.mapPin), findsOneWidget);
       expect(find.text('Boa Vista'), findsWidgets);
       expect(find.text('Editar localização'), findsOneWidget);
     });
