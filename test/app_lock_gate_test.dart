@@ -81,6 +81,17 @@ void main() {
     expect(find.text('App bloqueado'), findsNothing);
   });
 
+  testWidgets('a biometria falhou: dá para entrar com a senha da conta, sem apagar nada', (tester) async {
+    await open(tester, results: [DeviceAuthResult.denied]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Entrar com a senha da conta'));
+    await tester.pumpAndSettle();
+
+    expect(auth.status, AuthStatus.loggedOut);
+    expect(auth.notice, contains('senha'));
+  });
+
   testWidgets('sem sessão (tela de login): não tranca nem pergunta', (tester) async {
     await open(tester, results: [], signedIn: false);
 

@@ -69,7 +69,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
               excluding: covered,
               child: ExcludeSemantics(excluding: covered, child: widget.child),
             ),
-            if (covered) LockScreen(lock: widget.lock),
+            if (covered) LockScreen(lock: widget.lock, auth: widget.auth),
           ],
         );
       },
@@ -79,9 +79,10 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
 /// Tela de trava, no padrão visual do login.
 class LockScreen extends StatefulWidget {
-  const LockScreen({super.key, required this.lock});
+  const LockScreen({super.key, required this.lock, required this.auth});
 
   final AppLock lock;
+  final AuthController auth;
 
   @override
   State<LockScreen> createState() => _LockScreenState();
@@ -133,6 +134,13 @@ class _LockScreenState extends State<LockScreen> {
                               icon: LucideIcons.lockOpen,
                               onPressed: lock.unlock,
                             ),
+                            if (lock.lastAttemptFailed) ...[
+                              const SizedBox(height: 8),
+                              TextButton(
+                                onPressed: widget.auth.leaveLockedSession,
+                                child: const Text('Entrar com a senha da conta'),
+                              ),
+                            ],
                           ],
                         ),
                       ),
