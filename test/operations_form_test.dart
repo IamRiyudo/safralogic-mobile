@@ -345,6 +345,17 @@ void main() {
     expect(find.text('Data fora da janela de previsão.'), findsOneWidget);
   });
 
+  testWidgets('motivo do servidor com data ISO aparece no formato do app (02/11/2026)', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20), handler: (r) {
+      if (r.path == '/weather/operation-risk') {
+        return FakeReply(200, {'availability': 'NO_FORECAST', 'safe': false, 'reason': 'Sem previsão disponível para 2026-11-02', 'risks': []});
+      }
+      return FakeReply(404);
+    });
+    expect(find.text('Sem previsão disponível para 02/11/2026'), findsOneWidget);
+    expect(find.textContaining('2026-11-02'), findsNothing);
+  });
+
   testWidgets('editar manda PUT com o ciclo da operação e sem clientRequestId', (tester) async {
     final existing = Operation(
       id: 55,

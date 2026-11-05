@@ -112,14 +112,14 @@ class _WeatherRiskPanelState extends State<WeatherRiskPanel> {
       lines.add(line(LucideIcons.cloudOff, AppColors.textoSecundario, 'Não foi possível consultar a previsão agora. Você pode salvar mesmo assim.'));
     } else if (risk != null) {
       if (risk.availability != ForecastAvailability.available) {
-        lines.add(line(LucideIcons.cloudOff, AppColors.textoSecundario, risk.reason ?? 'Sem previsão para esta data.'));
+        lines.add(line(LucideIcons.cloudOff, AppColors.textoSecundario, localizeDates(risk.reason ?? 'Sem previsão para esta data.')));
       } else if (risk.safe) {
         lines.add(line(LucideIcons.circleCheck, AppColors.sucessoForte, 'Condições favoráveis para esta operação.'));
       } else {
         for (final r in risk.risks) {
           lines.add(r.high
-              ? line(LucideIcons.triangleAlert, AppColors.erroForte, 'Risco alto: ${r.message}')
-              : line(LucideIcons.circleAlert, AppColors.alertaForte, 'Risco médio: ${r.message}'));
+              ? line(LucideIcons.triangleAlert, AppColors.erroForte, 'Risco alto: ${localizeDates(r.message)}')
+              : line(LucideIcons.circleAlert, AppColors.alertaForte, 'Risco médio: ${localizeDates(r.message)}'));
         }
       }
       final f = risk.forecast;
