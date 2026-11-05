@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -23,6 +25,8 @@ import 'send_report_page.dart';
 
 /// Documentação e relatórios (`RelatoriosPage` do web): histórico paginado,
 /// do mais recente ao mais antigo, com gerar, ver o PDF e enviar ao produtor.
+/// A lista vem do aparelho: o pedido sem sinal aparece como "Na fila" e o PDF
+/// já baixado abre sem sinal.
 /// Ligue na aba "Mais" com `Navigator.push(MaterialPageRoute(builder: (_) => const ReportsPage()))`.
 class ReportsPage extends StatefulWidget {
   const ReportsPage({
@@ -49,19 +53,24 @@ class _ReportsPageState extends State<ReportsPage> {
   /// Nome da safra por id, carregado sob demanda por talhão.
   final Map<int, String> _cycleNames = {};
   final Set<int> _cycleFieldsAsked = {};
+  StreamSubscription<void>? _changes;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
-    _repo = widget.repository ?? ReportsRepository(dio: AppScope.of(context).api.dio);
+    final scope = AppScope.of(context);
+    _repo = widget.repository ?? ReportsRepository.of(scope);
     _list = PagedList(_repo.listPage)..addListener(_askCycleNames);
     _list.refresh();
+    // Relatório que acabou de subir, ou que desceu do servidor, relê a lista.
+    _changes = scope.local.changes.listen((_) => _list.refresh());
   }
 
   @override
   void dispose() {
+    _changes?.cancel();
     _list.dispose();
     super.dispose();
   }
@@ -76,8 +85,6 @@ class _ReportsPageState extends State<ReportsPage> {
             _cycleNames[c.id] = c.name;
           }
         });
-      }).catchError((_) {
-        // Sem o nome da safra a linha só não mostra o selo.
       });
     }
   }
@@ -92,8 +99,11 @@ class _ReportsPageState extends State<ReportsPage> {
       MaterialPageRoute(builder: (_) => GenerateReportPage(repository: _repo)),
     );
     if (report == null || !mounted) return;
-    showToast(context, 'Relatório gerado', description: report.type.label);
-    await _list.refresh();
+    showToast(
+      context,
+      'Pedido de relatório guardado',
+      description: '${report.type.label}. O PDF é gerado no servidor quando houver sinal.',
+    );
   }
 
   Future<void> _open(Report report) async {
@@ -226,12 +236,13 @@ class _ReportsPageState extends State<ReportsPage> {
       title: r.type.label,
       subtitle: '${_fieldName(r.fieldId)}${farm == null ? '' : ', $farm'}\n'
           '${formatDate(d)}, $hour${r.generatedByName == null ? '' : ', ${r.generatedByName}'}',
-      meta: (safra == null && !r.useAi)
+      meta: (safra == null && !r.useAi && !r.pending)
           ? null
           : Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
+                if (r.pending) const StatusBadge('Na fila', icon: LucideIcons.clock),
                 if (safra != null) StatusBadge(safra),
                 if (r.useAi) const StatusBadge('Com síntese da IA', icon: LucideIcons.sparkles),
               ],

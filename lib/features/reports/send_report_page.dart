@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../app_scope.dart';
+import '../../core/sync/engine/sync_coordinator.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
@@ -14,7 +16,8 @@ import 'reports_repository.dart';
 /// Enviar o relatório ao produtor (`EnviarRelatorioDialog` do web). O web abre
 /// `wa.me` ou `mailto:`; no celular a saída é a folha de compartilhar do
 /// sistema, que leva o PDF junto (o link `wa.me` não anexa arquivo). O contato
-/// do produtor aparece como lembrete e a mensagem sai pronta para editar.
+/// do produtor (do aparelho) aparece como lembrete e a mensagem sai pronta para
+/// editar. Quem envia é outro aplicativo, então enviar exige sinal.
 class SendReportPage extends StatefulWidget {
   const SendReportPage({
     super.key,
@@ -52,6 +55,9 @@ class _SendReportPageState extends State<SendReportPage> {
       'Olá${name == null || name.isEmpty ? '' : ', $name'}! Segue o $_kind do talhão '
       '${widget.fieldName}. Qualquer dúvida, estou à disposição.';
 
+  static const _noSignal = 'Sem sinal. Para enviar por WhatsApp ou e-mail é preciso '
+      'estar conectado, porque quem envia é o outro aplicativo. Conecte-se e tente de novo.';
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +85,16 @@ class _SendReportPageState extends State<SendReportPage> {
 
   Future<void> _send(BuildContext buttonContext) async {
     if (_sending) return;
+    final report = widget.report;
+    if (report.pending) {
+      setState(() => _error = 'Este relatório ainda está na fila. Envie depois que o PDF '
+          'for gerado no servidor, com sinal.');
+      return;
+    }
+    if (AppScope.of(buttonContext).coordinator?.activity == SyncActivity.offline) {
+      setState(() => _error = _noSignal);
+      return;
+    }
     final box = buttonContext.findRenderObject() as RenderBox?;
     final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
     setState(() {
@@ -93,6 +109,8 @@ class _SendReportPageState extends State<SendReportPage> {
         subject: _subject.text.trim(),
         origin: origin,
       );
+    } on ReportNotCachedException {
+      if (mounted) setState(() => _error = _noSignal);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = errorText(e, 'Não deu para preparar o PDF.'));
     } finally {
@@ -196,7 +214,7 @@ class _SendReportPageState extends State<SendReportPage> {
                   const SizedBox(height: 8),
                   Text(
                     'Abre a folha de compartilhar do celular com o PDF anexado. '
-                    'Escolha o WhatsApp ou o e-mail e o contato lá.',
+                    'Escolha o WhatsApp ou o e-mail e o contato lá. Precisa de sinal.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

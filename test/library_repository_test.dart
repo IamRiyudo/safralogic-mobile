@@ -137,7 +137,7 @@ void main() {
     final onlineRepo = LibraryRepository(local: online.data);
 
     final created = await onlineRepo.create(name: 'Mosca-branca', type: LibraryType.pest, clientRequestId: 'k');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await settleOutbox(online, expectEmpty: true);
 
     expect(backend.requests.single.path, '/agricultural-libraries');
     expect(backend.requests.single.body, {'name': 'Mosca-branca', 'type': 'PEST', 'clientRequestId': 'k'});
@@ -155,7 +155,7 @@ void main() {
 
     await LibraryRepository(local: online.data)
         .create(name: 'Lagarta', type: LibraryType.pest, clientRequestId: 'k');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await settleOutbox(online, expectEmpty: false);
 
     final entry = (await online.outbox()).single;
     expect(entry.state, OutboxStates.blocked);

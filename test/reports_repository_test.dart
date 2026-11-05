@@ -1,12 +1,20 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
+import 'package:safralogic_mobile/core/sync/engine/record_store.dart';
 import 'package:safralogic_mobile/features/reports/report_models.dart';
 import 'package:safralogic_mobile/features/reports/reports_repository.dart';
 
+import 'support/biblioteca_support.dart';
 import 'support/fake_backend.dart';
-import 'support/onda7_support.dart';
+import 'support/local_support.dart';
+import 'support/onda4_support.dart';
+import 'support/onda7_support.dart' show dioFor;
 
 Map<String, dynamic> reportJson(
   int id, {
@@ -29,173 +37,245 @@ Map<String, dynamic> reportJson(
   'createdAt': at,
 };
 
-Map<String, dynamic> pageJson(List<Map<String, dynamic>> items, {int page = 0, int? total, bool? last}) => {
-  'content': items,
-  'number': page,
-  'totalElements': total ?? items.length,
-  'totalPages': 1,
-  'last': last ?? true,
-};
+Map<String, dynamic> _payload(OutboxEntry e) => jsonDecode(e.payloadJson) as Map<String, dynamic>;
 
 void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  late TestLocal local;
+  late Directory tmp;
+  late ReportsRepository repo;
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('relatorios_test');
+    local = TestLocal();
+    await seedFarmTree(local);
+    repo = ReportsRepository(local: local.data, dio: Dio(), cacheDir: () async => tmp);
+  });
+  tearDown(() async {
+    await local.close();
+    await tmp.delete(recursive: true);
+  });
+
   group('lista de relatórios', () {
-    test('usa GET /reports/paged com página e tamanho 20', () async {
-      final backend = QueryBackend(
-        (r) => FakeReply(200, pageJson([reportJson(1)], total: 1)),
-      );
-      final repo = ReportsRepository(dio: dioFor(backend));
-
-      final page = await repo.listPage(0);
-
-      expect(backend.last.path, '/reports/paged');
-      expect(backend.last.query, {'page': 0, 'size': 20});
-      expect(page.items.single.id, 1);
-      expect(page.items.single.type, ReportType.visit);
-      expect(page.totalElements, 1);
-    });
-
-    test('rota paginada ainda fora do ar: cai para GET /reports e pagina no aparelho', () async {
-      final all = [
-        for (var i = 1; i <= 45; i++)
-          reportJson(i, at: '2026-10-${(i % 28 + 1).toString().padLeft(2, '0')}T10:00:00'),
-      ];
-      final backend = QueryBackend((r) {
-        if (r.path == '/reports/paged') return FakeReply(404, {'message': 'Not found'});
-        return FakeReply(200, all);
-      });
-      final repo = ReportsRepository(dio: dioFor(backend));
+    test('vem do aparelho, do mais recente ao mais antigo, 20 por página', () async {
+      for (var i = 1; i <= 25; i++) {
+        await seedIndexed(local, 'reports', reportJson(i, at: '2026-10-${i.toString().padLeft(2, '0')}T10:00:00'));
+      }
 
       final first = await repo.listPage(0);
-      final third = await repo.listPage(2);
-
       expect(first.items, hasLength(20));
-      expect(first.totalElements, 45);
+      expect(first.totalElements, 25);
+      expect(first.items.first.id, 25);
       expect(first.isLast, isFalse);
-      expect(third.items, hasLength(5));
-      expect(third.isLast, isTrue);
-      // Do mais recente ao mais antigo, mesmo que o servidor mande fora de ordem.
-      final dates = first.items.map((r) => r.createdAt).toList();
-      expect(dates, [...dates]..sort((a, b) => b.compareTo(a)));
-      // A rota que não existe é tentada uma vez só.
-      expect(backend.where('GET', '/reports/paged'), hasLength(1));
-      expect(backend.where('GET', '/reports'), hasLength(1));
-    });
 
-    test('GET /reports que já devolve uma Page também é aceito', () async {
-      final backend = QueryBackend((r) {
-        if (r.path == '/reports/paged') return FakeReply(404);
-        return FakeReply(200, pageJson([reportJson(9)], total: 60, last: false));
-      });
-      final repo = ReportsRepository(dio: dioFor(backend));
-
-      final page = await repo.listPage(0);
-
-      expect(page.items.single.id, 9);
-      expect(page.totalElements, 60);
-      expect(page.isLast, isFalse);
-    });
-
-    test('erro que não é 404 sobe para a tela, sem cair para a lista inteira', () async {
-      final backend = QueryBackend((r) => FakeReply(500, {'message': 'falhou'}));
-      final repo = ReportsRepository(dio: dioFor(backend));
-
-      await expectLater(repo.listPage(0), throwsA(isA<DioException>()));
-      expect(backend.requests, hasLength(1));
+      final second = await repo.listPage(1);
+      expect(second.items.map((r) => r.id), [5, 4, 3, 2, 1]);
+      expect(second.isLast, isTrue);
     });
   });
 
-  group('gerar', () {
-    test('manda um talhão só, tipo da API, IA e observação; omite observação vazia', () async {
-      final backend = QueryBackend((r) => FakeReply(201, reportJson(7, type: 'full-season', useAi: true)));
-      final repo = ReportsRepository(dio: dioFor(backend));
-
-      final report = await repo.generate(
+  group('pedir a geração', () {
+    test('aparece na hora como pendente e sobe um talhão só, com a chave e os ids do servidor', () async {
+      final report = await repo.requestGeneration(
         farmId: 1,
         fieldId: 3,
         cycleId: 11,
-        type: ReportType.fullSeason,
+        type: ReportType.management,
         useAi: true,
-        observation: '  Voltar em 15 dias  ',
+        observation: '  Voltar em 15 dias ',
+        clientRequestId: 'chave-1',
+        now: DateTime(2026, 11, 5, 9),
       );
-      expect(backend.last.path, '/reports/generate');
-      expect(backend.last.body, {
+
+      expect(report.id, isNegative);
+      expect(report.pending, isTrue);
+      expect(report.fileName, 'relatorio-management-20261105.pdf');
+      expect((await repo.listPage(0)).items.single.id, report.id);
+
+      final request = _payload((await local.outbox()).single);
+      expect(request['method'], 'POST');
+      expect(request['path'], '/reports/generate');
+      expect(request['body'], {
         'farmId': 1,
         'fieldIds': [3],
         'cycleId': 11,
-        'type': 'full-season',
+        'type': 'management',
         'useAi': true,
         'observation': 'Voltar em 15 dias',
-      });
-      expect(report.useAi, isTrue);
-
-      await repo.generate(farmId: 1, fieldId: 3, type: ReportType.visit, observation: '   ');
-      expect(backend.last.body, {
-        'farmId': 1,
-        'fieldIds': [3],
-        'cycleId': null,
-        'type': 'visit',
-        'useAi': false,
+        'clientRequestId': 'chave-1',
       });
     });
 
-    test('a espera de rede passa dos 300 s do servidor', () {
-      expect(reportGenerationTimeout, greaterThan(const Duration(seconds: 300)));
+    test('sem safra e sem observação, não manda observação e a safra vai nula', () async {
+      await repo.requestGeneration(
+        farmId: 1,
+        fieldId: 3,
+        type: ReportType.visit,
+        observation: '   ',
+        clientRequestId: 'k',
+      );
+
+      final body = _payload((await local.outbox()).single)['body'] as Map<String, dynamic>;
+      expect(body.containsKey('observation'), isFalse);
+      expect(body['cycleId'], isNull);
+      expect(body['useAi'], isFalse);
+    });
+
+    test('talhão criado sem sinal vai como referência, que o motor troca no envio', () async {
+      final field = await local.data.create(
+        'fields',
+        parentId: 1,
+        data: {'farmId': 1, 'identification': 'Talhão novo'},
+        request: const SyncRequest(method: 'POST', path: '/fields', body: {}),
+      );
+
+      await repo.requestGeneration(
+        farmId: 1,
+        fieldId: field['id'] as int,
+        type: ReportType.visit,
+        clientRequestId: 'k',
+      );
+
+      final entries = await local.outbox();
+      final body = _payload(entries.last)['body'] as Map<String, dynamic>;
+      expect((body['fieldIds'] as List).single, startsWith('@local:'));
+    });
+
+    test('com sinal, o motor sobe o pedido e o relatório vira o oficial, no mesmo id de tela', () async {
+      final backend = FakeBackend((r) => FakeReply(201, reportJson(88, type: 'management')));
+      final dio = Dio(BaseOptions(baseUrl: 'http://fake.test'))..httpClientAdapter = backend;
+      final online = TestLocal(dio: dio);
+      addTearDown(online.close);
+      await seedFarmTree(online);
+      final onlineRepo = ReportsRepository(local: online.data, dio: dio, cacheDir: () async => tmp);
+
+      final pending = await onlineRepo.requestGeneration(
+        farmId: 1,
+        fieldId: 3,
+        type: ReportType.management,
+        clientRequestId: 'k',
+      );
+      await settleOutbox(online, expectEmpty: true);
+
+      expect(backend.requests.single.path, '/reports/generate');
+      expect(await online.outbox(), isEmpty);
+      final items = (await onlineRepo.listPage(0)).items;
+      expect(items.single.id, 88);
+      expect(items.single.pending, isFalse);
+      expect((await online.data.byId('reports', pending.id))?['id'], 88);
+    });
+
+    test('recusa do servidor fica parada na fila, com o motivo', () async {
+      final backend = FakeBackend((r) => FakeReply(422, {'messages': ['Talhão sem dados no período.']}));
+      final dio = Dio(BaseOptions(baseUrl: 'http://fake.test'))..httpClientAdapter = backend;
+      final online = TestLocal(dio: dio);
+      addTearDown(online.close);
+      await seedFarmTree(online);
+
+      await ReportsRepository(local: online.data, dio: dio, cacheDir: () async => tmp)
+          .requestGeneration(farmId: 1, fieldId: 3, type: ReportType.visit, clientRequestId: 'k');
+      await settleOutbox(online, expectEmpty: false);
+
+      final entry = (await online.outbox()).single;
+      expect(entry.state, OutboxStates.blocked);
+      expect(entry.lastError, 'Talhão sem dados no período.');
     });
   });
 
   group('PDF', () {
-    late Directory tmp;
+    Future<ReportsRepository> online(SpyBackend backend) async =>
+        ReportsRepository(local: local.data, dio: dioOn(backend), cacheDir: () async => tmp);
 
-    setUp(() async => tmp = await Directory.systemTemp.createTemp('relatorios_test'));
-    tearDown(() async => tmp.delete(recursive: true));
-
-    test('baixa uma vez e reaproveita o arquivo', () async {
-      final backend = QueryBackend((r) => FakeReply(200, {'pdf': true}));
-      final repo = ReportsRepository(dio: dioFor(backend), tempDir: () async => tmp);
+    test('baixa uma vez, guarda e reaproveita o arquivo', () async {
+      final backend = SpyBackend((r) => FakeReply(404), bytesFor: (r) => Uint8List.fromList(utf8.encode('%PDF-1.4')));
+      final repository = await online(backend);
       final report = Report.fromJson(reportJson(5));
 
-      final first = await repo.downloadPdf(report);
-      final second = await repo.downloadPdf(report);
+      final first = await repository.downloadPdf(report);
+      final second = await repository.downloadPdf(report);
 
       expect(first.path, second.path);
+      expect(first.path, endsWith('/relatorios/5.pdf'));
       expect(await first.length(), greaterThan(0));
       expect(backend.where('GET', '/reports/5/pdf'), hasLength(1));
     });
 
-    test('falha de rede não deixa arquivo vazio para trás', () async {
-      final repo = ReportsRepository(
+    test('já baixado abre sem sinal, sem pedido nenhum', () async {
+      final file = File('${tmp.path}/relatorios/5.pdf')..createSync(recursive: true);
+      file.writeAsStringSync('%PDF-1.4');
+      final repository = ReportsRepository(
+        local: local.data,
         dio: dioFor(FakeBackend.offline()),
-        tempDir: () async => tmp,
+        cacheDir: () async => tmp,
+      );
+
+      final opened = await repository.downloadPdf(Report.fromJson(reportJson(5)));
+
+      expect(opened.path, file.path);
+      expect(await repository.cachedPdf(Report.fromJson(reportJson(5))), isNotNull);
+    });
+
+    test('sem arquivo e sem sinal: erro claro e nada de arquivo vazio', () async {
+      final repository = ReportsRepository(
+        local: local.data,
+        dio: dioFor(FakeBackend.offline()),
+        cacheDir: () async => tmp,
       );
       final report = Report.fromJson(reportJson(5));
 
-      await expectLater(repo.downloadPdf(report), throwsA(isA<DioException>()));
+      await expectLater(repository.downloadPdf(report), throwsA(isA<ReportNotCachedException>()));
       expect(File('${tmp.path}/relatorios/5.pdf').existsSync(), isFalse);
+      expect(await repository.cachedPdf(report), isNull);
+    });
+
+    test('erro do servidor sobe como é, sem virar "sem sinal"', () async {
+      final repository = await online(SpyBackend((r) => FakeReply(404, {'message': 'Relatório não encontrado'})));
+
+      await expectLater(
+        repository.downloadPdf(Report.fromJson(reportJson(5))),
+        throwsA(isA<DioException>()),
+      );
+    });
+
+    test('relatório ainda na fila não tem PDF', () async {
+      final pending = await repo.requestGeneration(farmId: 1, fieldId: 3, type: ReportType.visit, clientRequestId: 'k');
+
+      await expectLater(repo.downloadPdf(pending), throwsA(isA<ReportNotReadyException>()));
+    });
+
+    test('tela aberta com o id do pedido acha o PDF depois que o servidor confirma', () async {
+      final pending = await repo.requestGeneration(farmId: 1, fieldId: 3, type: ReportType.visit, clientRequestId: 'k');
+      // O motor confirmou: a linha passa a guardar o dado oficial.
+      final row = await (local.db.select(local.db.localRecords)..where((r) => r.tempId.equals(pending.id))).getSingle();
+      await (local.db.update(local.db.localRecords)..where((r) => r.localId.equals(row.localId))).write(
+        LocalRecordsCompanion(serverId: const Value(88), dataJson: Value(jsonEncode(reportJson(88)))),
+      );
+      File('${tmp.path}/relatorios/88.pdf')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('%PDF-1.4');
+
+      final file = await repo.downloadPdf(pending);
+
+      expect(file.path, endsWith('/relatorios/88.pdf'));
     });
   });
 
-  group('contato do produtor', () {
-    test('segue fazenda e produtor', () async {
-      final backend = QueryBackend((r) {
-        if (r.path == '/farms/1') return FakeReply(200, {'id': 1, 'producerId': 8});
-        if (r.path == '/producers/8') {
-          return FakeReply(200, {'id': 8, 'name': 'João', 'whatsapp': '62999990000', 'email': 'j@x.com'});
-        }
-        return FakeReply(404);
-      });
-      final repo = ReportsRepository(dio: dioFor(backend));
+  group('dados do aparelho para as telas', () {
+    test('safras do talhão, da mais recente à mais antiga', () async {
+      final cycles = await repo.cyclesOf(3);
+      expect(cycles.map((c) => c.name), ['Soja 2025/26', 'Milho 2025']);
+      expect(cycles.first.active, isTrue);
+      expect(await repo.cyclesOf(4), isEmpty);
+    });
 
+    test('contato do produtor segue fazenda e produtor', () async {
       final producer = await repo.producerOfFarm(1);
-
-      expect(producer?.name, 'João');
+      expect(producer?.name, 'João Pereira');
       expect(producer?.whatsapp, '62999990000');
     });
 
-    test('sem acesso ao produtor devolve nulo, sem quebrar o envio', () async {
-      final backend = QueryBackend((r) => FakeReply(404));
-      final repo = ReportsRepository(dio: dioFor(backend));
-
-      expect(await repo.producerOfFarm(1), isNull);
+    test('fazenda sem produtor no aparelho devolve nulo, sem quebrar o envio', () async {
+      expect(await repo.producerOfFarm(99), isNull);
     });
   });
 }

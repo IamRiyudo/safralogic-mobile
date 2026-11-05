@@ -61,6 +61,8 @@ class StubAuth extends Fake implements AuthController {
   @override
   AuthUser? get user => _user;
   @override
+  String? get accountId => _user?.id;
+  @override
   Future<void> passwordChanged() async => passwordChangedCalled = true;
 }
 
@@ -125,4 +127,43 @@ Future<StubAuth> pumpWithLocal(
   );
   await tester.pump();
   return auth;
+}
+
+/// Produtor, fazendas, talhões e safras do retrato de exemplo, no banco do aparelho.
+Future<void> seedFarmTree(TestLocal local) async {
+  await seedIndexed(local, 'producers', {
+    'id': 9,
+    'name': 'João Pereira',
+    'whatsapp': '62999990000',
+    'email': 'joao@exemplo.com',
+  });
+  for (final (id, name) in [(1, 'Fazenda Boa Vista'), (2, 'Fazenda Santa Maria')]) {
+    await seedIndexed(local, 'farms', {'id': id, 'name': name, 'producerId': 9},
+        parentEntity: 'producers', parentId: 9);
+  }
+  for (final (id, farmId, name) in [(3, 1, 'Talhão 1'), (4, 1, 'Talhão 2'), (5, 2, 'Talhão da Várzea')]) {
+    await seedIndexed(local, 'fields', {'id': id, 'farmId': farmId, 'identification': name},
+        parentEntity: 'farms', parentId: farmId);
+  }
+  await seedIndexed(
+      local,
+      'cycles',
+      {'id': 11, 'fieldId': 3, 'name': 'Soja 2025/26', 'status': 'ACTIVE', 'startDate': '2025-09-01'},
+      parentEntity: 'fields',
+      parentId: 3);
+  await seedIndexed(
+      local,
+      'cycles',
+      {'id': 10, 'fieldId': 3, 'name': 'Milho 2025', 'status': 'COMPLETED', 'startDate': '2025-02-01'},
+      parentEntity: 'fields',
+      parentId: 3);
+}
+
+/// Espera o motor esvaziar a fila (ou parar o pedido recusado), até 3 s.
+Future<void> settleOutbox(TestLocal local, {bool expectEmpty = true}) async {
+  for (var i = 0; i < 60; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final entries = await local.outbox();
+    if (expectEmpty ? entries.isEmpty : entries.any((e) => e.state != OutboxStates.pending)) return;
+  }
 }

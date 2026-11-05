@@ -108,7 +108,7 @@ void main() {
 
   group('relatório', () {
     testWidgets('gerar: observação digitada pede confirmação ao voltar', (tester) async {
-      await _openOver(tester, () => GenerateReportPage(repository: ReportsRepository(dio: dioFor(backend))));
+      await _openOver(tester, () => GenerateReportPage(repository: ReportsRepository(local: local.data, dio: dioFor(backend))));
       await goBack(tester);
       expect(find.text('abrir'), findsOneWidget);
 
@@ -124,7 +124,7 @@ void main() {
       final report = Report.fromJson(reportJson(7));
       await _openOver(
         tester,
-        () => SendReportPage(report: report, repository: ReportsRepository(dio: dioFor(backend)), fieldName: 'Talhão 1'),
+        () => SendReportPage(report: report, repository: ReportsRepository(local: local.data, dio: dioFor(backend)), fieldName: 'Talhão 1'),
       );
       await goBack(tester);
       expect(find.text('abrir'), findsOneWidget);
