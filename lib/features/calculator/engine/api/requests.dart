@@ -12,7 +12,9 @@ import '../core/java_decimal.dart';
 import '../enums/liming_crop.dart';
 import '../enums/simple_enums.dart';
 import '../enums/units.dart';
+import '../enums/soil_region.dart';
 import '../model/domain_requests.dart';
+import '../model/interpretation_models.dart';
 import '../model/inputs.dart';
 import '../model/soil_sample.dart';
 import 'request_reader.dart';
@@ -303,3 +305,62 @@ ReadRequest<AluminumCalciumMagnesiumLimingDomainRequest> readAluminumCalciumMagn
 typedef Reader<T> = ReadRequest<T> Function(Object? body, RequestViolations violations);
 
 JavaDecimal? decimalOrNull(Object? value) => value == null ? null : JavaDecimal.fromJson(value);
+
+/// Entrada da interpretação de uma camada (no servidor, `InterpretSoilLayerService`
+/// monta o `SoilInterpretationRequest` a partir do laudo gravado; offline, quem
+/// chama passa os mesmos dados da camada). Formato: `uf`, `depthFromCm`, `crop`,
+/// os teores em cmolc/dm³ (`calcium`, `magnesium`, `potassium`, `sodium`,
+/// `aluminum`, `potentialAcidity`), `printed` (teor impresso por atributo, com
+/// `value` e `unit`) e `extended` (argila, extratores, P, MO, S e micros).
+SoilInterpretationRequest readInterpretationInput(Object? body) {
+  final r = ObjectReader(body, RequestViolations());
+  JavaDecimal? dec(ObjectReader reader, String key) => decimalOrNull(reader.raw(key));
+  ReportedExtractor? extractor(ObjectReader reader, String key) {
+    final value = reader.raw(key);
+    return value == null ? null : ReportedExtractor.fromCode(value as String);
+  }
+
+  final printed = <InterpretedAttribute, PrintedContent>{};
+  final printedJson = r.raw('printed');
+  if (printedJson is Map) {
+    for (final entry in printedJson.entries) {
+      final item = ObjectReader(entry.value, r.violations);
+      printed[InterpretedAttribute.fromCode(entry.key as String)] = PrintedContent(
+        dec(item, 'value'),
+        InterpretationUnit.fromCode(item.raw('unit') as String),
+      );
+    }
+  }
+  final e = ObjectReader(r.raw('extended'), r.violations);
+  final omUnit = e.raw('organicMatterUnit');
+  final extended = e.isPresent
+      ? SoilExtendedContents(
+          clayPercent: dec(e, 'clayPercent'),
+          phosphorus: dec(e, 'phosphorus'),
+          phosphorusMethod: extractor(e, 'phosphorusMethod'),
+          potassiumMethod: extractor(e, 'potassiumMethod'),
+          organicMatter: dec(e, 'organicMatter'),
+          organicMatterUnit: omUnit == null ? null : InterpretationUnit.fromCode(omUnit as String),
+          sulfur: dec(e, 'sulfur'),
+          subsoilSulfur: dec(e, 'subsoilSulfur'),
+          boron: dec(e, 'boron'),
+          copper: dec(e, 'copper'),
+          iron: dec(e, 'iron'),
+          manganese: dec(e, 'manganese'),
+          zinc: dec(e, 'zinc'),
+        )
+      : SoilExtendedContents.none;
+  return SoilInterpretationRequest(
+    region: SoilRegion.ofUf(r.string('uf')),
+    depthFromCm: (r.raw('depthFromCm') as num?)?.toInt(),
+    crop: r.string('crop'),
+    calcium: dec(r, 'calcium'),
+    magnesium: dec(r, 'magnesium'),
+    potassium: dec(r, 'potassium'),
+    sodium: dec(r, 'sodium'),
+    aluminum: dec(r, 'aluminum'),
+    potentialAcidity: dec(r, 'potentialAcidity'),
+    printed: printed,
+    extended: extended,
+  );
+}

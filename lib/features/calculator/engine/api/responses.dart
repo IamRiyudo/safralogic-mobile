@@ -17,6 +17,7 @@ import '../enums/liming_crop.dart';
 import '../enums/simple_enums.dart';
 import '../enums/soil_region.dart';
 import '../model/inputs.dart';
+import '../model/interpretation_models.dart';
 import '../model/results.dart';
 import '../service/crop_defaults_resolver.dart';
 import 'wire.dart';
@@ -245,4 +246,27 @@ Json cropDefaultsJson(CropDefaults defaults) => {
           'boletim100Crop': defaults.gypsum!.boletim100Crop.code,
           'boletim100Source': GypsumCrop.boletim100Source,
         },
+};
+
+/// `SoilInterpretationResponse.from`: o `value` de cada atributo é número JSON.
+Json soilInterpretationJson(SoilInterpretation interpretation) => {
+  'region': interpretation.region.code,
+  'manual': interpretation.manual,
+  'attributes': [
+    for (final item in interpretation.attributes)
+      {
+        'attribute': item.attribute.code,
+        'label': item.attribute.label,
+        'status': item.status.code,
+        'value': item.value == null ? null : RawNumber(item.value!),
+        'unit': item.unit?.code,
+        'unitSymbol': item.unit?.symbol,
+        'className': item.className,
+        'position': item.position,
+        'scale': item.scale,
+        'source': item.source,
+        'assumptions': item.assumptions,
+        'reason': item.reason,
+      },
+  ],
 };

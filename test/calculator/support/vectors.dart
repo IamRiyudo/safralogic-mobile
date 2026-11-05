@@ -65,7 +65,7 @@ void runVectorFile(String file, {bool Function(Map<String, Object?> testCase)? w
 
 /// O pedido guardado no vetor traz os números como texto (escala preservada).
 Object? _plain(Object? node) {
-  if (node is RawNumber) return node.value.toString();
+  if (node is RawNumber) return node.value.scale == 0 ? int.parse(node.value.toString()) : node.value.toString();
   if (node is Map) return {for (final e in node.entries) e.key: _plain(e.value)};
   if (node is List) return [for (final i in node) _plain(i)];
   return node;
