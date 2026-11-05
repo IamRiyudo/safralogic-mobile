@@ -17,6 +17,7 @@ import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
+import 'support/text_fit.dart';
 
 /// Agenda sem rede nem disco, com o retrato e o estado de sincronização à mão.
 class _FakeAgenda extends AgendaController {
@@ -127,6 +128,25 @@ Future<void> _pump(
 }
 
 void main() {
+  setUpAll(loadInter);
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('fonte grande (1,6x) em ${width.toInt()} px: nenhuma palavra quebra no meio', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pump(
+        tester,
+        _FakeAgenda(
+          _snapshot([_op(1, OperationType.spraying, -2), _op(2, OperationType.planting, 0), _op(3, OperationType.liming, 3)]),
+          SyncState.idle,
+        ),
+        width: width,
+      );
+      expect(tester.takeException(), isNull);
+      expect(brokenWords(tester), isEmpty);
+    });
+  }
+
   testWidgets('pior caso: nomes longos, atraso, vários itens, sem estouro', (
     tester,
   ) async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
+import 'word_fit_text.dart';
 
 /// Marca na barra do topo das abas principais: a folha em traço e o nome em
 /// `text-destaque` (17/24, semibold), como o cabeçalho do sistema web.
@@ -39,7 +40,7 @@ class PageHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: texts.headlineMedium),
+        WordFitText(title, style: texts.headlineMedium),
         if (subtitle != null) ...[
           const SizedBox(height: 4),
           Text(subtitle!, style: texts.bodyLarge?.copyWith(color: AppColors.textoSecundario)),

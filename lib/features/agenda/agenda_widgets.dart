@@ -218,7 +218,11 @@ class OperationRow extends StatelessWidget {
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(width: 44, child: Text(when, style: secondary, maxLines: 1)),
+          // Largura mínima de 44: com fonte grande a data/hora cresce em vez de quebrar.
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44),
+            child: Text(when, style: secondary, maxLines: 1, softWrap: false),
+          ),
           const SizedBox(width: 12),
           Container(
             width: 10,
@@ -372,46 +376,90 @@ class AgendaSummary extends StatelessWidget {
               ),
             ),
             const Divider(),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _Cell(
-                      child: _Indicator(
-                        label: 'Próximos 7 dias',
-                        value: _n(next7Days),
-                        support: pluralize(next7Days ?? 0, 'operação', 'operações'),
-                      ),
-                    ),
-                  ),
-                  const VerticalDivider(),
-                  Expanded(
-                    child: _Cell(
-                      child: _Indicator(
-                        label: 'Atrasadas',
-                        value: _n(overdue),
-                        support: late > 0 ? 'precisam remarcar' : 'tudo em dia',
-                        danger: late > 0,
-                      ),
-                    ),
-                  ),
-                  const VerticalDivider(),
-                  Expanded(
-                    child: _Cell(
-                      child: _Indicator(
-                        label: 'A fazer',
-                        value: _n(pending),
-                        support: 'no total',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _OtherNumbers(indicators: [
+              (label: 'Próximos 7 dias', value: _n(next7Days), support: pluralize(next7Days ?? 0, 'operação', 'operações'), danger: false),
+              (label: 'Atrasadas', value: _n(overdue), support: late > 0 ? 'precisam remarcar' : 'tudo em dia', danger: late > 0),
+              (label: 'A fazer', value: _n(pending), support: 'no total', danger: false),
+            ]),
           ],
         ),
       ),
+    );
+  }
+}
+
+typedef _IndicatorData = ({String label, String value, String support, bool danger});
+
+/// Os três números de baixo do resumo: lado a lado enquanto a palavra mais
+/// larga cabe na coluna; com a fonte grande do sistema, um embaixo do outro,
+/// para nenhuma palavra quebrar no meio.
+class _OtherNumbers extends StatelessWidget {
+  const _OtherNumbers({required this.indicators});
+
+  final List<_IndicatorData> indicators;
+
+  /// Folga lateral da célula ([_Cell]) e filete entre as colunas.
+  static const _cellPadding = 32.0;
+  static const _divider = 1.0;
+
+  bool _fitsSideBySide(BuildContext context, double width) {
+    final texts = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final column = (width - _divider * (indicators.length - 1)) / indicators.length - _cellPadding;
+    double widest(String text, TextStyle? style) {
+      var max = 0.0;
+      for (final word in text.split(' ')) {
+        final painter = TextPainter(
+          text: TextSpan(text: word, style: style),
+          textScaler: scaler,
+          textDirection: TextDirection.ltr,
+        )..layout();
+        if (painter.width > max) max = painter.width;
+      }
+      return max;
+    }
+
+    for (final i in indicators) {
+      final widths = [
+        widest(i.label, texts.bodySmall?.copyWith(fontWeight: FontWeight.w500)),
+        widest(i.value, texts.headlineMedium),
+        widest(i.support, texts.bodySmall),
+      ];
+      if (widths.any((w) => w > column)) return false;
+    }
+    return true;
+  }
+
+  Widget _indicator(_IndicatorData i) =>
+      _Indicator(label: i.label, value: i.value, support: i.support, danger: i.danger);
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!_fitsSideBySide(context, constraints.maxWidth)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < indicators.length; i++) ...[
+                if (i > 0) const Divider(),
+                _Cell(child: _indicator(indicators[i])),
+              ],
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < indicators.length; i++) ...[
+                if (i > 0) const VerticalDivider(),
+                Expanded(child: _Cell(child: _indicator(indicators[i]))),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }
