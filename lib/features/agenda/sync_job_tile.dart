@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/db/app_database.dart';
+import '../../core/format.dart';
 import '../../core/sync/pending_sends.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
@@ -10,6 +11,7 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
 import '../producers/producer_form_page.dart';
+import '../sync/conflict_page.dart';
 import '../producers/producer_models.dart';
 import '../producers/producers_repository.dart';
 import 'agenda_widgets.dart' show pluralize;
@@ -94,9 +96,18 @@ class PendingLabel {
 /// servidor, escreve o motivo e oferece "Tentar de novo" e "Descartar" (esta
 /// com confirmação), como a visita nova.
 class SyncJobTile extends StatelessWidget {
-  const SyncJobTile({super.key, required this.item});
+  const SyncJobTile({super.key, required this.item, this.showRecordedAt = false});
 
   final PendingItem item;
+
+  /// A tela "Aguardando envio" mostra quando a pessoa fez o registro.
+  final bool showRecordedAt;
+
+  /// "05/11/2026 às 14:32"
+  static String recordedAtText(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${formatDate(d)} às ${two(d.hour)}:${two(d.minute)}';
+  }
 
   static String discardTitle(PendingItem item) => item.entity == 'visits' && item.kind == 'finalize'
       ? 'Descartar a finalização?'
@@ -173,16 +184,35 @@ class SyncJobTile extends StatelessWidget {
             size: 16,
             color: AppColors.textoSecundario,
           ),
-          meta: Align(
-            alignment: Alignment.centerLeft,
-            child: StatusBadge(
-              item.statusLabel,
-              tone: error == null ? BadgeTone.warning : BadgeTone.danger,
-            ),
+          meta: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              StatusBadge(
+                item.isConflict ? 'Conflito' : item.statusLabel,
+                tone: error == null ? BadgeTone.warning : BadgeTone.danger,
+              ),
+              if (showRecordedAt && item.createdAt != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Registrado em ${recordedAtText(item.createdAt!)}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                ),
+              ],
+              if (showRecordedAt && item.photoCount > 0)
+                Text(
+                  '${item.photoCount} ${pluralize(item.photoCount, 'foto', 'fotos')}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                ),
+            ],
           ),
         ),
         if (error != null)
           SyncJobActions(
+            onResolve: item.conflict == null
+                ? null
+                : () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => ConflictPage(item: item)),
+                  ),
             message: waiting == 0
                 ? error
                 : '$error ${pluralize(waiting, '1 envio depende', '$waiting envios dependem')} deste.',
@@ -204,6 +234,7 @@ class SyncJobActions extends StatelessWidget {
     required this.onRetry,
     required this.onDiscard,
     this.onFix,
+    this.onResolve,
     this.padding = const EdgeInsets.fromLTRB(16, 0, 16, 16),
   });
 
@@ -214,6 +245,10 @@ class SyncJobActions extends StatelessWidget {
   final VoidCallback onDiscard;
   final VoidCallback? onFix;
 
+  /// Conflito: abre as duas versões. No lugar de "Tentar de novo", que voltaria a
+  /// bater no mesmo conflito.
+  final VoidCallback? onResolve;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -223,6 +258,13 @@ class SyncJobActions extends StatelessWidget {
         children: [
           AppAlert(message: message),
           const SizedBox(height: 12),
+          if (onResolve != null)
+            FilledButton.icon(
+              onPressed: onResolve,
+              icon: const Icon(LucideIcons.gitCompare, size: 16),
+              label: const Text('Resolver conflito'),
+            )
+          else ...[
           if (onFix != null) ...[
             FilledButton.icon(
               onPressed: onFix,
@@ -254,6 +296,7 @@ class SyncJobActions extends StatelessWidget {
               ),
             ],
           ),
+          ],
         ],
       ),
     );

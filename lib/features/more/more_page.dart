@@ -13,6 +13,7 @@ import '../library/library_page.dart';
 import '../profile/profile_page.dart';
 import '../reports/reports_page.dart';
 import '../settings/settings_page.dart';
+import '../sync/pending_sends_page.dart';
 
 /// Aba Mais: o que se usa de vez em quando.
 class MorePage extends StatelessWidget {
@@ -54,6 +55,7 @@ class MorePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pending = AppScope.of(context).pending;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -62,6 +64,20 @@ class MorePage extends StatelessWidget {
         Surface(
           child: RowList(
             children: [
+              ListenableBuilder(
+                listenable: pending,
+                builder: (context, _) {
+                  final total = pending.all.length;
+                  return ListRow(
+                    title: 'Aguardando envio',
+                    subtitle: total == 0 ? 'Nada na fila' : '$total ${pluralize(total, 'envio', 'envios')}',
+                    leading: const Icon(LucideIcons.cloudUpload, size: 20),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(builder: (_) => const PendingSendsPage()),
+                    ),
+                  );
+                },
+              ),
               ListRow(
                 title: 'Relatórios',
                 leading: const Icon(LucideIcons.fileText, size: 20),
