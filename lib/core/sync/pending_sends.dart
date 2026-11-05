@@ -167,7 +167,8 @@ class PendingSends extends ChangeNotifier implements AccountBound {
             );
   }
 
-  /// Dá outra chance a um pedido parado. O envio de criação leva uma chave nova.
+  /// Dá outra chance a um pedido parado, com a mesma chave: trocar duplicaria um
+  /// registro que o servidor pode já ter criado. Só o 409 de chave gasta troca, no motor.
   Future<void> retry(PendingItem item) async {
     final db = await _db();
     await db.transaction(() async {
