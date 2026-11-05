@@ -48,6 +48,7 @@ dependencies:
   file_picker: ^13.3.2
   drift: ^2.35.3
   sqlite3: ^3.9.0
+  local_auth: ^3.0.2
 
 dev_dependencies:
   flutter_test:
