@@ -48,6 +48,37 @@ void main() {
       );
     });
 
+    test('tabela vira linhas com colunas, sem as barras', () {
+      final blocks = parseMarkdown(
+        '| Área | O que faço |\n|---|---|\n| Agronomia | Diagnóstico |',
+      );
+      final table = blocks.single as MdTable;
+      expect(table.headers[1].single.text, 'O que faço');
+      expect(table.rows.single[0].single.text, 'Agronomia');
+      expect(table.rows.single[1].single.text, 'Diagnóstico');
+    });
+
+    test('tabela ainda no stream fica oculta, sem barras cruas', () {
+      expect(parseMarkdown('Veja:\n\n| Área | O que'), hasLength(1));
+    });
+
+    test('filete vira bloco e emoji do modelo sai', () {
+      final blocks = parseMarkdown('Texto\n\n---\n\n🌱 Agronomia');
+      expect(blocks[1], isA<MdRule>());
+      expect((blocks[2] as MdParagraph).spans.single.text, 'Agronomia');
+    });
+
+    test('quebra de linha simples não corta a frase', () {
+      final p = parseMarkdown('primeira parte\nsegunda parte').single;
+      expect((p as MdParagraph).spans.single.text, 'primeira parte segunda parte');
+    });
+
+    test('itálico sem confundir com lista nem negrito', () {
+      final spans = parseInline('*nota* e **forte**');
+      expect(spans.first, const MdSpan('nota', italic: true));
+      expect(spans.last, const MdSpan('forte', bold: true));
+    });
+
     testWidgets(
       'HTML e link do modelo aparecem como texto, sem gesto de toque',
       (tester) async {

@@ -1,24 +1,32 @@
 /// Trecho de texto de uma linha, com o estilo que o markdown pediu.
 class MdSpan {
-  const MdSpan(this.text, {this.bold = false, this.code = false});
+  const MdSpan(
+    this.text, {
+    this.bold = false,
+    this.code = false,
+    this.italic = false,
+  });
 
   final String text;
   final bool bold;
   final bool code;
+  final bool italic;
 
   @override
   bool operator ==(Object other) =>
       other is MdSpan &&
       other.text == text &&
       other.bold == bold &&
-      other.code == code;
+      other.code == code &&
+      other.italic == italic;
 
   @override
-  int get hashCode => Object.hash(text, bold, code);
+  int get hashCode => Object.hash(text, bold, code, italic);
 
   @override
   String toString() =>
-      'MdSpan($text${bold ? ', bold' : ''}${code ? ', code' : ''})';
+      'MdSpan($text${bold ? ', bold' : ''}${code ? ', code' : ''}'
+      '${italic ? ', italic' : ''})';
 }
 
 sealed class MdBlock {
@@ -51,17 +59,57 @@ class MdCode extends MdBlock {
   final String text;
 }
 
-final _inline = RegExp(r'\*\*(.+?)\*\*|__(.+?)__|`([^`\n]+)`');
+/// Filete entre partes da resposta.
+class MdRule extends MdBlock {
+  const MdRule();
+}
+
+/// Citação.
+class MdQuote extends MdBlock {
+  const MdQuote(this.spans);
+
+  final List<MdSpan> spans;
+}
+
+/// Tabela: no celular cada linha vira um bloco, com o nome de cada coluna.
+class MdTable extends MdBlock {
+  const MdTable({required this.headers, required this.rows});
+
+  final List<List<MdSpan>> headers;
+  final List<List<List<MdSpan>>> rows;
+}
+
+final _inline = RegExp(
+  r'\*\*(.+?)\*\*|__(.+?)__|`([^`\n]+)`|(?<![*\w])\*([^*\n]+)\*(?!\*)',
+);
+final _emoji = RegExp(
+  r'(?:\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}])\uFE0F?\u200D?\s*',
+  unicode: true,
+);
+final _rule = RegExp(r'^\s*([-*_])(\s*\1){2,}\s*$');
+final _quote = RegExp(r'^\s*>\s?(.*)$');
+final _tableDivider = RegExp(r'^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$');
 final _link = RegExp(r'\[([^\]\n]+)\]\(([^)\s]+)\)');
 final _heading = RegExp(r'^\s{0,3}(#{1,6})\s+(.*)$');
 final _bullet = RegExp(r'^\s*[-*•]\s+(.*)$');
 final _numbered = RegExp(r'^\s*\d+[.)]\s+(.*)$');
 final _fence = RegExp(r'^\s*```');
 
-/// Negrito e código em linha. Link vira "texto (endereço)": o app só mostra o
+/// Divide uma linha de tabela nas colunas, sem as barras das pontas.
+List<String> _tableCells(String line) {
+  var text = line.trim();
+  if (text.startsWith('|')) text = text.substring(1);
+  if (text.endsWith('|')) text = text.substring(0, text.length - 1);
+  return text.split('|').map((c) => c.trim()).toList();
+}
+
+/// Negrito, itálico e código em linha. Emoji do modelo sai: na tela do produto
+/// ícone é da biblioteca, nunca emoji. Link vira "texto (endereço)": o app só mostra o
 /// endereço, nunca o abre (o que vem do modelo é texto).
 List<MdSpan> parseInline(String text) {
-  final plain = text.replaceAllMapped(_link, (m) => '${m[1]} (${m[2]})');
+  final plain = text
+      .replaceAll(_emoji, '')
+      .replaceAllMapped(_link, (m) => '${m[1]} (${m[2]})');
   final spans = <MdSpan>[];
   var cursor = 0;
   for (final m in _inline.allMatches(plain)) {
@@ -69,6 +117,8 @@ List<MdSpan> parseInline(String text) {
     final bold = m[1] ?? m[2];
     if (bold != null) {
       spans.add(MdSpan(bold, bold: true));
+    } else if (m[4] != null) {
+      spans.add(MdSpan(m[4]!, italic: true));
     } else {
       spans.add(MdSpan(m[3]!, code: true));
     }
@@ -78,10 +128,10 @@ List<MdSpan> parseInline(String text) {
   return spans;
 }
 
-/// Subconjunto de markdown da resposta do assistente: parágrafo, título, lista
-/// (com marcador ou numerada), bloco de código e, em linha, negrito e código.
-/// Não há pacote de markdown no app; tabela e itálico aparecem como texto.
-/// Tolera o texto pela metade, como chega no meio do stream.
+/// Subconjunto de markdown da resposta do assistente: parágrafo, título, lista,
+/// citação, filete, tabela, bloco de código e, em linha, negrito, itálico e
+/// código. Tolera o texto pela metade, como chega no meio do stream: tabela que
+/// ainda não recebeu a linha de separação fica oculta até completar.
 List<MdBlock> parseMarkdown(String source) {
   final blocks = <MdBlock>[];
   final lines = source.replaceAll('\r\n', '\n').split('\n');
@@ -92,7 +142,8 @@ List<MdBlock> parseMarkdown(String source) {
 
   void flushParagraph() {
     if (paragraph.isEmpty) return;
-    blocks.add(MdParagraph(parseInline(paragraph.join('\n'))));
+    // Quebra de linha do markdown é só espaço: a tela decide onde quebrar.
+    blocks.add(MdParagraph(parseInline(paragraph.join(' '))));
     paragraph.clear();
   }
 
@@ -102,7 +153,8 @@ List<MdBlock> parseMarkdown(String source) {
     list = null;
   }
 
-  for (final line in lines) {
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
     if (code != null) {
       if (_fence.hasMatch(line)) {
         blocks.add(MdCode(code.join('\n')));
@@ -121,6 +173,41 @@ List<MdBlock> parseMarkdown(String source) {
     if (line.trim().isEmpty) {
       flushParagraph();
       flushList();
+      continue;
+    }
+    if (line.contains('|')) {
+      final isLast = i == lines.length - 1;
+      final divides = !isLast &&
+          lines[i + 1].contains('-') &&
+          _tableDivider.hasMatch(lines[i + 1]);
+      if (divides) {
+        flushParagraph();
+        flushList();
+        final headers = _tableCells(line).map(parseInline).toList();
+        final rows = <List<List<MdSpan>>>[];
+        i += 2;
+        while (i < lines.length && lines[i].contains('|')) {
+          rows.add(_tableCells(lines[i]).map(parseInline).toList());
+          i++;
+        }
+        i--;
+        blocks.add(MdTable(headers: headers, rows: rows));
+        continue;
+      }
+      // Início de tabela ainda no stream: espera a próxima linha chegar.
+      if (isLast && line.trimLeft().startsWith('|')) continue;
+    }
+    if (_rule.hasMatch(line)) {
+      flushParagraph();
+      flushList();
+      blocks.add(const MdRule());
+      continue;
+    }
+    final quote = _quote.firstMatch(line);
+    if (quote != null) {
+      flushParagraph();
+      flushList();
+      blocks.add(MdQuote(parseInline(quote[1]!.trim())));
       continue;
     }
     final heading = _heading.firstMatch(line);

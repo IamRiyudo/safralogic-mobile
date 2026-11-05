@@ -141,17 +141,25 @@ class MessageBubble extends StatelessWidget {
         error == null) {
       return const SizedBox.shrink();
     }
-    final maxWidth = MediaQuery.sizeOf(context).width * 0.85;
+    // Só a fala da pessoa é balão: a resposta ocupa a largura toda, para listas e
+    // tabelas respirarem, e não vira um bloco cinza.
+    final maxWidth = isUser
+        ? MediaQuery.sizeOf(context).width * 0.85
+        : double.infinity;
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: isUser ? AppColors.marca : AppColors.apoio,
-            borderRadius: BorderRadius.circular(AppRadii.surface),
-          ),
+          padding: isUser
+              ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+              : EdgeInsets.zero,
+          decoration: isUser
+              ? BoxDecoration(
+                  color: AppColors.marca,
+                  borderRadius: BorderRadius.circular(AppRadii.field),
+                )
+              : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
