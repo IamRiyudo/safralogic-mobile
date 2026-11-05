@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/widgets/page_header.dart';
+import '../assistant/assistant_page.dart';
 import '../field/fields_page.dart';
 import '../more/more_page.dart';
 import 'home_page.dart';
 
-/// Abas principais do app. Cadastros e Assistente entram com as telas deles.
+/// Abas principais do app. Cadastros entra com as telas dele.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -43,7 +45,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return Scaffold(
       body: IndexedStack(
         index: _aba,
-        children: const [HomePage(), FieldsPage(), MorePage()],
+        children: const [
+          HomePage(),
+          FieldsPage(),
+          _TabPage(child: AssistantPage()),
+          _TabPage(child: MorePage()),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _aba,
@@ -60,11 +67,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             label: 'Talhões',
           ),
           NavigationDestination(
+            icon: Icon(LucideIcons.messageCircle),
+            label: 'Assistente',
+          ),
+          NavigationDestination(
             icon: Icon(LucideIcons.ellipsis),
             label: 'Mais',
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Aba sem cabeçalho próprio: recebe o mesmo cabeçalho das outras.
+class _TabPage extends StatelessWidget {
+  const _TabPage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const BrandTitle()),
+      body: child,
     );
   }
 }
