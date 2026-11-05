@@ -11,6 +11,7 @@ class AgendaSnapshot {
     required this.fields,
     required this.operations,
     required this.visits,
+    this.library = const [],
   });
 
   final DateTime syncedAt;
@@ -19,12 +20,16 @@ class AgendaSnapshot {
   final List<Operation> operations;
   final List<Visit> visits;
 
+  /// Biblioteca Agrícola do usuário, para escolher itens diagnósticos sem sinal.
+  final List<LibraryItem> library;
+
   Map<String, dynamic> toJson() => {
         'syncedAt': syncedAt.toIso8601String(),
         'farms': farms.map((e) => e.toJson()).toList(),
         'fields': fields.map((e) => e.toJson()).toList(),
         'operations': operations.map((e) => e.toJson()).toList(),
         'visits': visits.map((e) => e.toJson()).toList(),
+        'library': library.map((e) => e.toJson()).toList(),
       };
 
   static AgendaSnapshot? fromJson(Object? json) {
@@ -40,6 +45,7 @@ class AgendaSnapshot {
       fields: list('fields', Field.fromJson),
       operations: list('operations', Operation.fromJson),
       visits: list('visits', Visit.fromJson),
+      library: list('library', LibraryItem.fromJson),
     );
   }
 }
@@ -66,10 +72,12 @@ class AgendaRepository {
       _page('/farms', {'size': 200}),
       _page('/fields', {'size': 500}),
       _page('/operations', {'size': 500, 'sort': 'date,asc'}),
+      _page('/agricultural-libraries', {'size': 500, 'sort': 'name,asc'}),
     ]);
     final farms = results[0].map(Farm.fromJson).toList();
     final fields = results[1].map(Field.fromJson).toList();
     final operations = results[2].map(Operation.fromJson).toList();
+    final library = results[3].map(LibraryItem.fromJson).toList();
 
     // O backend ainda não tem a lista de visitas de todos os talhões
     // (card WEB-02), então busca talhão por talhão.
@@ -82,6 +90,7 @@ class AgendaRepository {
       fields: fields,
       operations: operations,
       visits: visits,
+      library: library,
     );
     await _store.write(_file, snapshot.toJson());
     return snapshot;

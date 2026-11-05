@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import '../agenda/models.dart';
+
 /// Visita registrada no aparelho e ainda não enviada (toda ou em parte).
 ///
 /// O envio acontece em etapas, e cada etapa fica gravada aqui, para que
@@ -17,6 +19,7 @@ class PendingVisit {
     this.atividades,
     this.proximasEtapas,
     this.photos = const [],
+    this.diagnosticItems = const [],
     this.serverId,
     this.uploadedPhotos = 0,
     this.createAttempted = false,
@@ -35,6 +38,8 @@ class PendingVisit {
 
   /// Caminhos das fotos copiadas para a pasta do app.
   final List<String> photos;
+
+  final List<DiagnosticItem> diagnosticItems;
 
   int? serverId;
   int uploadedPhotos;
@@ -64,6 +69,10 @@ class PendingVisit {
         if (_has(diagnostico)) 'diagnostico': diagnostico,
         if (_has(atividades)) 'atividades': atividades,
         if (_has(proximasEtapas)) 'proximasEtapas': proximasEtapas,
+        if (diagnosticItems.isNotEmpty)
+          'diagnosticItems': [
+            for (final d in diagnosticItems) {'name': d.name, 'nivel': d.nivel},
+          ],
       };
 
   static bool _has(String? s) => s != null && s.trim().isNotEmpty;
@@ -78,6 +87,7 @@ class PendingVisit {
         'atividades': atividades,
         'proximasEtapas': proximasEtapas,
         'photos': photos,
+        'diagnosticItems': diagnosticItems.map((d) => d.toJson()).toList(),
         'serverId': serverId,
         'uploadedPhotos': uploadedPhotos,
         'createAttempted': createAttempted,
@@ -94,6 +104,10 @@ class PendingVisit {
         atividades: j['atividades'] as String?,
         proximasEtapas: j['proximasEtapas'] as String?,
         photos: List<String>.from(j['photos'] as List? ?? const []),
+        diagnosticItems: (j['diagnosticItems'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(DiagnosticItem.fromJson)
+            .toList(),
         serverId: j['serverId'] as int?,
         uploadedPhotos: j['uploadedPhotos'] as int? ?? 0,
         createAttempted: j['createAttempted'] as bool? ?? false,

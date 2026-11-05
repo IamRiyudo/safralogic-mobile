@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/storage/json_store.dart';
+import '../agenda/models.dart';
 import 'pending_visit.dart';
 
 /// Fila de visitas feitas no aparelho, à espera de envio.
@@ -73,6 +74,7 @@ class VisitQueue extends ChangeNotifier {
     String? atividades,
     String? proximasEtapas,
     List<String> photoPaths = const [],
+    List<DiagnosticItem> diagnosticItems = const [],
   }) async {
     final localId = PendingVisit.newLocalId();
     final dir = Directory('${(await _baseDir()).path}/visitas');
@@ -96,6 +98,7 @@ class VisitQueue extends ChangeNotifier {
       atividades: atividades,
       proximasEtapas: proximasEtapas,
       photos: saved,
+      diagnosticItems: diagnosticItems,
     ));
     await _persist();
     notifyListeners();
@@ -224,6 +227,26 @@ class VisitQueue extends ChangeNotifier {
   }
 
   Future<void> _persist() => _store.write(_file, _items.map((v) => v.toJson()).toList());
+
+  /// Tenta de novo uma visita que o servidor recusou.
+  Future<void> retry(String localId) async {
+    for (final v in _items.where((v) => v.localId == localId)) {
+      v.lastError = null;
+    }
+    await _persist();
+    notifyListeners();
+    await sync();
+  }
+
+  /// Descarta uma visita da fila (e as fotos guardadas dela).
+  Future<void> discard(String localId) async {
+    final item = _items.where((v) => v.localId == localId).firstOrNull;
+    if (item == null) return;
+    _items.remove(item);
+    await _persist();
+    await _deletePhotos(item);
+    notifyListeners();
+  }
 
   /// Ao sair da conta. As fotos ainda não enviadas são apagadas junto.
   Future<void> clear() async {

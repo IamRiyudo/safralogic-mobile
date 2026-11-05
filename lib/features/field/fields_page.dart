@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/page_header.dart';
 import '../agenda/agenda_widgets.dart';
 import 'field_page.dart';
 
@@ -16,7 +17,7 @@ class FieldsPage extends StatelessWidget {
     final agenda = scope.agenda;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Talhões')),
+      appBar: AppBar(title: const BrandTitle()),
       body: ListenableBuilder(
         listenable: Listenable.merge([agenda, scope.visits]),
         builder: (context, _) {
@@ -28,6 +29,8 @@ class FieldsPage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
+                const PageHeader(title: 'Talhões', subtitle: 'Todos os talhões, separados por fazenda.'),
+                const SizedBox(height: 16),
                 SyncBanner(agenda: agenda),
                 if (snap != null && snap.fields.isEmpty)
                   const Padding(

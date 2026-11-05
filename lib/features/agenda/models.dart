@@ -89,11 +89,19 @@ class Operation {
     this.operator,
     this.productDescription,
     this.dosage,
+    this.cropVariety,
+    this.estimatedYield,
+    this.grainMoisture,
+    this.destination,
   });
 
   final int id;
   final int fieldId;
   final OperationType type;
+  final String? cropVariety;
+  final double? estimatedYield;
+  final double? grainMoisture;
+  final String? destination;
   final bool pending;
   final DateTime date;
   final String? time;
@@ -115,6 +123,10 @@ class Operation {
         operator: j['operator'] as String?,
         productDescription: j['productDescription'] as String?,
         dosage: j['dosage'] as String?,
+        cropVariety: j['cropVariety'] as String?,
+        estimatedYield: _num(j['estimatedYield']),
+        grainMoisture: _num(j['grainMoisture']),
+        destination: j['destination'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -129,6 +141,10 @@ class Operation {
         'operator': operator,
         'productDescription': productDescription,
         'dosage': dosage,
+        'cropVariety': cropVariety,
+        'estimatedYield': estimatedYield,
+        'grainMoisture': grainMoisture,
+        'destination': destination,
       };
 }
 
@@ -143,6 +159,7 @@ class Visit {
     this.atividades,
     this.proximasEtapas,
     this.photoKeys = const [],
+    this.diagnosticItems = const [],
   });
 
   final int id;
@@ -159,6 +176,8 @@ class Visit {
 
   int get photoCount => photoKeys.length;
 
+  final List<DiagnosticItem> diagnosticItems;
+
   factory Visit.fromJson(Map<String, dynamic> j) => Visit(
         id: j['id'] as int,
         fieldId: j['fieldId'] as int,
@@ -169,6 +188,10 @@ class Visit {
         atividades: j['atividades'] as String?,
         proximasEtapas: j['proximasEtapas'] as String?,
         photoKeys: List<String>.from(j['fotos'] as List? ?? const []),
+        diagnosticItems: (j['diagnosticItems'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(DiagnosticItem.fromJson)
+            .toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -181,5 +204,58 @@ class Visit {
         'atividades': atividades,
         'proximasEtapas': proximasEtapas,
         'fotos': photoKeys,
+        'diagnosticItems': diagnosticItems.map((d) => d.toJson()).toList(),
       };
+}
+
+/// Tipo de item da Biblioteca Agrícola (mesmos rótulos do sistema web).
+String libraryTypeLabel(String? type) => switch (type) {
+      'PEST' => 'Praga',
+      'DISEASE' => 'Doença',
+      'DEFICIENCY' => 'Deficiência',
+      _ => '',
+    };
+
+/// Níveis de severidade de um item diagnóstico.
+const severityLevels = ['LEVE', 'MODERADO', 'SEVERO'];
+
+String severityLabel(String nivel) => switch (nivel) {
+      'MODERADO' => 'Moderado',
+      'SEVERO' => 'Severo',
+      _ => 'Leve',
+    };
+
+/// Praga, doença ou deficiência cadastrada na Biblioteca Agrícola do usuário.
+class LibraryItem {
+  const LibraryItem({required this.id, required this.name, this.type});
+
+  final int id;
+  final String name;
+  final String? type;
+
+  factory LibraryItem.fromJson(Map<String, dynamic> j) => LibraryItem(
+        id: j['id'] as int,
+        name: (j['name'] ?? '') as String,
+        type: j['type'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'type': type};
+}
+
+/// Item diagnóstico de uma visita: item da biblioteca + severidade.
+/// O backend liga o item à biblioteca pelo nome.
+class DiagnosticItem {
+  const DiagnosticItem({required this.name, required this.nivel, this.type});
+
+  final String name;
+  final String nivel;
+  final String? type;
+
+  factory DiagnosticItem.fromJson(Map<String, dynamic> j) => DiagnosticItem(
+        name: (j['name'] ?? '') as String,
+        nivel: (j['nivel'] ?? 'LEVE') as String,
+        type: j['type'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {'name': name, 'nivel': nivel, 'type': type};
 }

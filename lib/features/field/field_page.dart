@@ -75,6 +75,7 @@ class FieldPage extends StatelessWidget {
                         SectionTitle('Aguardando envio', count: pendentes.length),
                         for (final p in pendentes) ...[
                           PendingVisitTile(
+                            localId: p.localId,
                             title: p.title,
                             subtitle: '${formatDate(p.date)} · ${p.photos.length} foto(s)',
                             status: p.statusLabel,

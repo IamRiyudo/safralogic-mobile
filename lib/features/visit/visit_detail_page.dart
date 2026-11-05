@@ -35,9 +35,29 @@ class VisitDetailPage extends StatelessWidget {
             DetailRow('Situação', v.open ? 'Em aberto' : 'Finalizada'),
             DetailRow('Talhão', field?.identification),
             DetailRow('Fazenda', farm?.name),
-            DetailBlock('Diagnóstico', v.diagnostico),
+            DetailBlock('Diagnóstico geral', v.diagnostico),
+            if (v.diagnosticItems.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('Itens diagnósticos',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              for (final d in v.diagnosticItems)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          libraryTypeLabel(d.type).isEmpty ? d.name : '${d.name} (${libraryTypeLabel(d.type)})',
+                        ),
+                      ),
+                      _Severidade(d.nivel),
+                    ],
+                  ),
+                ),
+            ],
             DetailBlock('Atividades realizadas', v.atividades),
-            DetailBlock('Recomendações e próximas etapas', v.proximasEtapas),
+            DetailBlock('Próximas etapas', v.proximasEtapas),
           ]),
           if (showFieldButton && field != null) ...[
             const SizedBox(height: 16),
@@ -125,6 +145,26 @@ class _RemotePhotoState extends State<_RemotePhoto> {
           },
         ),
       ),
+    );
+  }
+}
+
+class _Severidade extends StatelessWidget {
+  const _Severidade(this.nivel);
+
+  final String nivel;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fg, bg) = switch (nivel) {
+      'SEVERO' => (AppColors.erro, AppColors.erroClaro),
+      'MODERADO' => (AppColors.alerta, AppColors.alertaClaro),
+      _ => (AppColors.sucesso, AppColors.marcaClara),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Text(severityLabel(nivel), style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
     );
   }
 }

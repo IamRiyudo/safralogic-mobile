@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
 import '../../core/format.dart';
+import '../../core/widgets/page_header.dart';
 import '../agenda/agenda_controller.dart';
 import '../agenda/agenda_widgets.dart';
 import '../agenda/models.dart';
@@ -70,11 +71,10 @@ class _HomePageState extends State<HomePage> {
     final scope = AppScope.of(context);
     final user = scope.auth.user;
     final agenda = scope.agenda;
-    final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Agenda do dia'),
+        title: const BrandTitle(),
         actions: [
           IconButton(tooltip: 'Sair', icon: const Icon(Icons.logout), onPressed: _sair),
         ],
@@ -104,12 +104,10 @@ class _HomePageState extends State<HomePage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                Text(
-                  'Olá, ${user?.firstName ?? ''}',
-                  style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+                PageHeader(
+                  title: 'Agenda do dia',
+                  subtitle: 'Olá, ${user?.firstName ?? ''} · ${formatDayLabel(DateTime.now())}',
                 ),
-                const SizedBox(height: 2),
-                Text(formatDayLabel(DateTime.now()), style: textTheme.bodyMedium),
                 const SizedBox(height: 16),
                 SyncBanner(agenda: agenda),
                 if (!agenda.hasData && agenda.sync == SyncState.syncing)
@@ -121,6 +119,7 @@ class _HomePageState extends State<HomePage> {
                   SectionTitle('Aguardando envio', count: pendentes.length),
                   for (final p in pendentes) ...[
                     PendingVisitTile(
+                      localId: p.localId,
                       title: p.title,
                       subtitle: '${_ondeFica(agenda, p.fieldId)} · ${p.photos.length} foto(s)',
                       status: p.statusLabel,
