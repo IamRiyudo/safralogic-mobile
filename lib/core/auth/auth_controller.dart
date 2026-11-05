@@ -7,7 +7,11 @@ enum AuthStatus { checking, loggedOut, loggedIn }
 
 /// Estado do login, observado pelas telas.
 class AuthController extends ChangeNotifier {
-  AuthController(this._service);
+  AuthController(this._service, {this.onPasswordLogin});
+
+  /// Chamado quando a pessoa acaba de entrar com usuário e senha, antes de o app
+  /// abrir: ela já se identificou, então a trava do aparelho não pergunta de novo.
+  final VoidCallback? onPasswordLogin;
 
   final AuthService _service;
 
@@ -63,6 +67,7 @@ class AuthController extends ChangeNotifier {
     _user = AuthUser.fromTokens(
       accessToken: (await _service.storage.accessToken)!,
     );
+    onPasswordLogin?.call();
     _set(AuthStatus.loggedIn);
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/db/account_database.dart';
+import 'core/security/app_lock.dart';
 import 'core/storage/account_wiper.dart';
 import 'core/storage/json_store.dart';
 import 'core/sync/engine/local_data.dart';
@@ -27,6 +28,7 @@ class AppScope extends InheritedWidget {
     this.database,
     this.folder,
     this._wiper,
+    this.appLock,
     required super.child,
   }) : pending = pending ?? PendingSends.none();
 
@@ -44,6 +46,9 @@ class AppScope extends InheritedWidget {
 
   /// Pasta da conta aberta: fotos que esperam envio e rascunhos de formulário.
   final AccountFolder? folder;
+
+  /// Trava do app (biometria ou senha do aparelho); teste que não a exercita omite.
+  final AppLock? appLock;
 
   final LocalData? _local;
   final AccountWiper? _wiper;

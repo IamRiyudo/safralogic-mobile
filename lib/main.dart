@@ -8,6 +8,8 @@ import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/auth/auth_service.dart';
 import 'core/db/account_database.dart';
+import 'core/security/app_lock.dart';
+import 'core/security/local_auth_authenticator.dart';
 import 'core/storage/account_session.dart';
 import 'core/storage/account_wiper.dart';
 import 'core/storage/remote_wipe_handler.dart';
@@ -26,7 +28,9 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final authService = AuthService();
-  final auth = AuthController(authService);
+  // O app abre trancado; entrar com usuário e senha já é a identificação.
+  final appLock = AppLock(authenticator: LocalAuthAuthenticator());
+  final auth = AuthController(authService, onPasswordLogin: appLock.markUnlocked);
   // A API nasce antes do motor e do banco, que dependem dela: o apagador só
   // existe depois, e a limpeza remota o alcança por aqui.
   late final AccountWiper wiper;
@@ -99,6 +103,7 @@ Future<void> main() async {
     database: database,
     folder: folder,
     wiper: wiper,
+    appLock: appLock,
     settings: settings,
     child: const SafraLogicApp(),
   ));
