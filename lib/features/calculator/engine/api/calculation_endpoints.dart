@@ -80,6 +80,11 @@ class CalculationEndpoints {
       return CalculationBusinessError(e.errorCode, e.message);
     } on RequestViolations catch (e) {
       return CalculationInvalid([...e.messages]..sort());
+    } on FormatException {
+      // Número ou código ilegível: o servidor responde 400 antes de validar.
+      return const CalculationInvalid(['Corpo da requisição ilegível.']);
+    } on TypeError {
+      return const CalculationInvalid(['Corpo da requisição ilegível.']);
     }
   }
 
