@@ -297,6 +297,22 @@ void main() {
       expect(find.text('Salvar item'), findsOneWidget);
     });
 
+    testWidgets('nome vazio é recusado mesmo com o campo fora da tela (letra grande, tela baixa)', (tester) async {
+      final backend = await _open(tester, width: 320);
+      await tester.tap(find.widgetWithText(FilledButton, 'Cadastrar item'));
+      await _settle(tester);
+      tester.view.physicalSize = const Size(320, 330);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _settle(tester);
+
+      await tester.tap(find.text('Salvar item'));
+      await _settle(tester);
+
+      expect(find.text('Digite o nome da praga, doença ou deficiência.'), findsOneWidget);
+      expect(backend.where('POST', '/agricultural-libraries'), isEmpty);
+    });
+
     testWidgets('formulário cabe em 320 px com o teclado de pior caso', (tester) async {
       await _open(tester, width: 320);
       await tester.tap(find.widgetWithText(FilledButton, 'Cadastrar item'));

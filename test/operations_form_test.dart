@@ -173,7 +173,7 @@ void main() {
       // Faltam talhão, horário e área.
       expect(find.text('Faltam 3 itens para agendar a operação.'), findsOneWidget);
       expect(find.text('Agendar operação'), findsOneWidget);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -3000));
       await tester.pump();
       expect(find.text('Execução'), findsOneWidget);
       expect(find.text('Resumo da operação'), findsOneWidget);
@@ -183,16 +183,16 @@ void main() {
 
   testWidgets('cada tipo mostra só os campos dele', (tester) async {
     await open(tester, fieldId: 7);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('Produto (opcional)', findRichText: true), findsOneWidget);
     expect(find.text('Dosagem (opcional)', findRichText: true), findsOneWidget);
     expect(find.text('Variedade da cultura (opcional)', findRichText: true), findsNothing);
 
-    await tester.drag(find.byType(ListView).first, const Offset(0, 1200));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 1200));
     await tester.pumpAndSettle();
     await pickOption(tester, 'Plantio', 'Colheita');
-    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(find.text('Variedade da cultura (opcional)', findRichText: true), findsOneWidget);
     expect(find.text('Estimativa (sc/ha) (opcional)', findRichText: true), findsOneWidget);
@@ -275,6 +275,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('A área supera a do talhão (12,5 ha).'), findsOneWidget);
     expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  testWidgets('campo fora da tela também é validado ao salvar (umidade acima de 100)', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20));
+    await pickOption(tester, 'Plantio', 'Colheita');
+    await pickTime(tester);
+    // Tela baixa: a umidade fica longe da dobra.
+    tester.view.physicalSize = const Size(390, 520);
+    await tester.pumpAndSettle();
+    final moisture = find.byType(TextField).at(5);
+    await tester.ensureVisible(moisture);
+    await tester.pumpAndSettle();
+    await tester.enterText(moisture, '150');
+    // Com foco, o campo se mantém vivo na lista; a pessoa já seguiu adiante.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    scroll.position.jumpTo(0);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+    expect(find.text('O valor máximo é 100.'), findsOneWidget);
   });
 
   testWidgets('risco climático aparece com data e talhão, e risco alto não bloqueia', (tester) async {

@@ -48,7 +48,12 @@ class _LibraryItemPageState extends State<LibraryItemPage> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving) return;
+    final invalid = _formKey.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      Scrollable.ensureVisible(invalid.first.context, duration: Duration.zero, alignment: 0.1);
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -76,69 +81,74 @@ class _LibraryItemPageState extends State<LibraryItemPage> {
       appBar: AppBar(title: Text(_editing ? 'Editar item' : 'Cadastrar item')),
       body: Form(
         key: _formKey,
-        child: ListView(
+        // Rolagem sem construção sob demanda: num ListView, o campo fora da
+        // tela sai da árvore e o Form deixa de validá-lo.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          children: [
-            if (_error != null) ...[
-              FormErrorAlert(message: _error!),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ...[
+                FormErrorAlert(message: _error!),
+                const SizedBox(height: 16),
+              ],
+              Surface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const FormSection(
+                      number: 1,
+                      title: 'O que é',
+                      description: 'O tipo define onde o item aparece no diagnóstico.',
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final t in LibraryType.values)
+                            TypeChoice(
+                              label: t.label,
+                              selected: t == _type,
+                              onTap: () => setState(() => _type = t),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 16),
-            ],
-            Surface(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const FormSection(
-                    number: 1,
-                    title: 'O que é',
-                    description: 'O tipo define onde o item aparece no diagnóstico.',
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final t in LibraryType.values)
-                          TypeChoice(
-                            label: t.label,
-                            selected: t == _type,
-                            onTap: () => setState(() => _type = t),
+              Surface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const FormSection(
+                      number: 2,
+                      title: 'Como se chama',
+                      description: 'O nome como o técnico procura o item em campo.',
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const FieldLabel('Nome'),
+                          AppTextField(
+                            controller: _name,
+                            validator: validateName,
+                            textCapitalization: TextCapitalization.sentences,
+                            textInputAction: TextInputAction.done,
                           ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Surface(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const FormSection(
-                    number: 2,
-                    title: 'Como se chama',
-                    description: 'O nome como o técnico procura o item em campo.',
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const FieldLabel('Nome'),
-                        AppTextField(
-                          controller: _name,
-                          validator: validateName,
-                          textCapitalization: TextCapitalization.sentences,
-                          textInputAction: TextInputAction.done,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: Material(

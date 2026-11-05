@@ -276,10 +276,14 @@ class _OperationFormPageState extends State<OperationFormPage> {
 
   Future<void> _save() async {
     setState(() => _attempted = true);
-    final valid = _form.currentState!.validate();
+    final invalid = _form.currentState!.validateGranularly();
     if (_fieldId == null) return _scrollTo(_fieldKey);
     if (_date == null || _time == null) return _scrollTo(_whenKey);
-    if (!valid) return;
+    if (invalid.isNotEmpty) {
+      // Leva a tela até o primeiro campo com erro, na ordem do formulário.
+      Scrollable.ensureVisible(invalid.first.context, duration: Duration.zero, alignment: 0.1);
+      return;
+    }
 
     final scope = AppScope.of(context);
     final toast = AppToast.of(context);
@@ -379,18 +383,23 @@ class _OperationFormPageState extends State<OperationFormPage> {
             Expanded(
               child: Form(
                 key: _form,
-                child: ListView(
+                // Rolagem sem construção sob demanda: num ListView, o campo fora
+                // da tela sai da árvore e o Form deixa de validá-lo.
+                child: SingleChildScrollView(
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.all(16),
-                  children: [
-                    _typeAndField(),
-                    const SizedBox(height: 24),
-                    _when(),
-                    const SizedBox(height: 24),
-                    _execution(),
-                    const SizedBox(height: 24),
-                    _summary(),
-                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _typeAndField(),
+                      const SizedBox(height: 24),
+                      _when(),
+                      const SizedBox(height: 24),
+                      _execution(),
+                      const SizedBox(height: 24),
+                      _summary(),
+                    ],
+                  ),
                 ),
               ),
             ),
