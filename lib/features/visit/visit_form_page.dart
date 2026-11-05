@@ -1009,36 +1009,34 @@ class PendingVisitTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final erro = item.stopped ? item.error : null;
     final pending = AppScope.of(context).pending;
-    return Surface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListRow(
-            title: (item.data['title'] as String?) ?? 'Visita',
-            subtitle: subtitle,
-            leading: Icon(
-              erro == null
-                  ? LucideIcons.cloudUpload
-                  : LucideIcons.triangleAlert,
-              size: 16,
-              color: AppColors.textoSecundario,
-            ),
-            meta: Align(
-              alignment: Alignment.centerLeft,
-              child: StatusBadge(
-                item.statusLabel,
-                tone: erro == null ? BadgeTone.warning : BadgeTone.danger,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListRow(
+          title: (item.data['title'] as String?) ?? 'Visita',
+          subtitle: subtitle,
+          leading: Icon(
+            erro == null
+                ? LucideIcons.cloudUpload
+                : LucideIcons.triangleAlert,
+            size: 16,
+            color: AppColors.textoSecundario,
+          ),
+          meta: Align(
+            alignment: Alignment.centerLeft,
+            child: StatusBadge(
+              item.statusLabel,
+              tone: erro == null ? BadgeTone.warning : BadgeTone.danger,
             ),
           ),
-          if (erro != null)
-            SyncJobActions(
-              message: erro,
-              onRetry: () => pending.retry(item),
-              onDiscard: () => _descartar(context),
-            ),
-        ],
-      ),
+        ),
+        if (erro != null)
+          SyncJobActions(
+            message: erro,
+            onRetry: () => pending.retry(item),
+            onDiscard: () => _descartar(context),
+          ),
+      ],
     );
   }
 }

@@ -536,17 +536,17 @@ class _VisitsTab extends StatelessWidget {
           const Divider(),
           RowList(children: [for (final p in pending) _PendingRow(visit: p)]),
         ],
-        const Divider(),
-        if (visits.isEmpty)
+        if (visits.isNotEmpty || pending.isEmpty) const Divider(),
+        if (visits.isNotEmpty)
+          _Paged(
+            count: visits.length,
+            itemBuilder: (i) => _VisitRow(visit: visits[i]),
+          )
+        else if (pending.isEmpty)
           const EmptyState(
             icon: LucideIcons.clipboardList,
             title: 'Nenhuma visita neste talhão',
             message: 'As visitas registradas aqui e no sistema aparecem nesta lista, da mais recente para a mais antiga.',
-          )
-        else
-          _Paged(
-            count: visits.length,
-            itemBuilder: (i) => _VisitRow(visit: visits[i]),
           ),
       ],
     );

@@ -364,6 +364,7 @@ void main() {
       });
       await _pump(tester, const FieldPage(fieldId: 3), _snap(), pending: stack.pending);
       expect(find.text('Aguardando envio'), findsOneWidget);
+      expect(find.text('Nenhuma visita neste talhão'), findsNothing, reason: 'a lista não está vazia');
       expect(find.text('Envio parado'), findsOneWidget);
       expect(find.text('Foto grande demais.'), findsOneWidget);
       await tester.ensureVisible(find.text('Descartar visita'));
