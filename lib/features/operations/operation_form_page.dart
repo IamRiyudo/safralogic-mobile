@@ -129,12 +129,12 @@ class _OperationFormPageState extends State<OperationFormPage> {
 
   Field? get _field => _fieldId == null ? null : AppScope.of(context).agenda.field(_fieldId!);
 
-  int get _missing => [
-    _fieldId != null,
-    _date != null,
-    _time != null,
-    (_parse(_area.text) ?? 0) > 0,
-  ].where((ok) => !ok).length;
+  List<String> get _missing => [
+    if (_fieldId == null) 'o talhão',
+    if (_date == null) 'a data',
+    if (_time == null) 'o horário',
+    if ((_parse(_area.text) ?? 0) <= 0) 'a área',
+  ];
 
   /// Algo foi mexido: sair pede confirmação (o "oQueSePerde" do web).
   bool get _changed => _editing ? _dirtyEdit : _dirtyCreate;
@@ -627,11 +627,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
     final texts = Theme.of(context).textTheme;
     final missing = _missing;
     final what = _editing ? 'salvar a operação' : 'agendar a operação';
-    final text = missing == 0
-        ? 'Tudo pronto para $what.'
-        : missing == 1
-        ? 'Falta 1 item para $what.'
-        : 'Faltam $missing itens para $what.';
+    final text = missingStatus(missing, what);
     return Material(
       color: AppColors.cartao,
       shape: const Border(top: BorderSide(color: AppColors.divisoria)),
@@ -657,8 +653,8 @@ class _OperationFormPageState extends State<OperationFormPage> {
                 child: Text(
                   text,
                   style: texts.bodySmall?.copyWith(
-                    color: missing == 0 ? AppColors.sucessoForte : AppColors.textoSecundario,
-                    fontWeight: missing == 0 ? FontWeight.w500 : FontWeight.w400,
+                    color: missing.isEmpty ? AppColors.sucessoForte : AppColors.textoSecundario,
+                    fontWeight: missing.isEmpty ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),

@@ -30,7 +30,7 @@ void main() {
       repository: FieldRepository(dio: b.dio),
     )));
 
-    expect(find.text('Faltam 3 itens para salvar o talhão.'), findsOneWidget);
+    expect(find.text('Faltam 3 itens para salvar o talhão: o nome, a área e o tipo de solo.'), findsOneWidget);
     await tester.tap(find.text('Salvar talhão'));
     await tester.pump();
 

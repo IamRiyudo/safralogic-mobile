@@ -64,7 +64,7 @@ class RegisterFormLayout extends StatelessWidget {
     required this.title,
     required this.formKey,
     required this.sections,
-    required this.missing,
+    required this.missingItems,
     required this.purpose,
     required this.saveLabel,
     required this.onSave,
@@ -78,8 +78,8 @@ class RegisterFormLayout extends StatelessWidget {
   final GlobalKey<FormState> formKey;
   final List<Widget> sections;
 
-  /// Itens obrigatórios ainda vazios.
-  final int missing;
+  /// Nome de cada item obrigatório ainda vazio ("o nome", "a UF").
+  final List<String> missingItems;
 
   /// Complemento de "Tudo pronto para ...", por exemplo "salvar o produtor".
   final String purpose;
@@ -110,11 +110,8 @@ class RegisterFormLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final texts = Theme.of(context).textTheme;
-    final status = missing == 0
-        ? 'Tudo pronto para $purpose.'
-        : missing == 1
-            ? 'Falta 1 item para $purpose.'
-            : 'Faltam $missing itens para $purpose.';
+    final missing = missingItems.length;
+    final status = missingStatus(missingItems, purpose);
 
     return PopScope(
       canPop: saving || !dirty,

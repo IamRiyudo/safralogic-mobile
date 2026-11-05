@@ -66,7 +66,7 @@ void main() {
       final backend = RegisterBackend((r) => (201, farmJson(9, 'X')));
       await tester.pumpWidget(_host(FarmFormPage(farms: FarmsRepository(dio: backend.dio))));
 
-      expect(find.text('Faltam 4 itens para salvar a fazenda.'), findsOneWidget);
+      expect(find.text('Faltam 4 itens para salvar a fazenda: o produtor, o nome, a cidade e a UF.'), findsOneWidget);
       await tester.tap(find.text('Salvar fazenda'));
       await tester.pump();
 
@@ -214,7 +214,7 @@ void main() {
       final b = RegisterBackend((r) => (200, farmJson(1, 'Boa Vista', lat: 1, lon: 1)));
       await tester.pumpWidget(_host(FarmLocationPage(farm: farm, repository: FarmsRepository(dio: b.dio))));
 
-      expect(find.text('Falta 1 item para salvar a localização.'), findsOneWidget);
+      expect(find.text('Faltam 2 itens para salvar a localização: a latitude e a longitude.'), findsOneWidget);
       await tester.enterText(find.byType(TextField).at(0), '95');
       await tester.enterText(find.byType(TextField).at(1), '-50,9');
       await tester.tap(find.text('Salvar localização'));

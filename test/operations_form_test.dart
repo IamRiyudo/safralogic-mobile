@@ -171,7 +171,7 @@ void main() {
       expect(find.text('Tipo e talhão'), findsOneWidget);
       expect(find.text('Quando'), findsOneWidget);
       // Faltam talhão, horário e área.
-      expect(find.text('Faltam 3 itens para agendar a operação.'), findsOneWidget);
+      expect(find.text('Faltam 3 itens para agendar a operação: o talhão, o horário e a área.'), findsOneWidget);
       expect(find.text('Agendar operação'), findsOneWidget);
       await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -3000));
       await tester.pump();

@@ -61,11 +61,12 @@ class _FarmFormPageState extends State<FarmFormPage> {
           _state.text.trim() != (widget.farm?.state ?? '') ||
           (_needsProducer && _producer != null));
 
-  int get _missing =>
-      (_name.text.trim().length >= 2 ? 0 : 1) +
-      (_city.text.trim().length >= 2 ? 0 : 1) +
-      (_stateOk ? 0 : 1) +
-      (_needsProducer && _producer == null ? 1 : 0);
+  List<String> get _missing => [
+        if (_needsProducer && _producer == null) 'o produtor',
+        if (_name.text.trim().length < 2) 'o nome',
+        if (_city.text.trim().length < 2) 'a cidade',
+        if (!_stateOk) 'a UF',
+      ];
 
   Future<void> _pickProducer() async {
     final repo = widget.producers ?? ProducersRepository(dio: AppScope.of(context).api.dio);
@@ -121,7 +122,7 @@ class _FarmFormPageState extends State<FarmFormPage> {
     return RegisterFormLayout(
       title: _editing ? 'Editar fazenda' : 'Cadastrar fazenda',
       formKey: _form,
-      missing: _missing,
+      missingItems: _missing,
       purpose: 'salvar a fazenda',
       saveLabel: 'Salvar fazenda',
       onSave: _save,

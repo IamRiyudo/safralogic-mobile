@@ -75,11 +75,12 @@ class _FieldFormPageState extends State<FieldFormPage> {
         (_needsFarm && _farm != null);
   }
 
-  int get _missing =>
-      (_name.text.trim().isNotEmpty ? 0 : 1) +
-      (_areaOk ? 0 : 1) +
-      (_soil.text.trim().isNotEmpty ? 0 : 1) +
-      (_needsFarm && _farm == null ? 1 : 0);
+  List<String> get _missing => [
+        if (_needsFarm && _farm == null) 'a fazenda',
+        if (_name.text.trim().isEmpty) 'o nome',
+        if (!_areaOk) 'a área',
+        if (_soil.text.trim().isEmpty) 'o tipo de solo',
+      ];
 
   Future<void> _pickFarm() async {
     final repo = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
@@ -135,7 +136,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
     return RegisterFormLayout(
       title: _editing ? 'Editar talhão' : 'Cadastrar talhão',
       formKey: _form,
-      missing: _missing,
+      missingItems: _missing,
       purpose: 'salvar o talhão',
       saveLabel: 'Salvar talhão',
       onSave: _save,
