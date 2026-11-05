@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/auth/auth_service.dart';
 
+import 'package:safralogic_mobile/core/auth/auth_controller.dart';
+
 import 'support/fake_backend.dart';
 
 void main() {
@@ -329,5 +331,18 @@ void main() {
         'O código de recuperação informado é inválido ou expirado.',
       )),
     );
+  });
+
+  test('senha trocada volta ao login com o aviso e sem sessão', () async {
+    final service = buildAuthService(FakeBackend((_) => FakeReply(200)));
+    await service.storage.save(accessToken: sampleAccessToken, refreshToken: 'r');
+    final auth = AuthController(service);
+    await auth.restore();
+
+    await auth.passwordChanged();
+
+    expect(auth.status, AuthStatus.loggedOut);
+    expect(auth.notice, 'Senha trocada. Entre com a nova senha.');
+    expect(await service.storage.refreshToken, isNull);
   });
 }

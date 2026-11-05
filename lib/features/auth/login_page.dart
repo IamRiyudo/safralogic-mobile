@@ -81,7 +81,9 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final message = _failure ?? AppScope.of(context).auth.error;
+    final auth = AppScope.of(context).auth;
+    final message = _failure ?? auth.error;
+    final notice = _failure == null ? auth.notice : null;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: authOverlayStyle(AppColors.fundoAbertura),
@@ -102,7 +104,7 @@ class _LoginPageState extends State<LoginPage> {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: _loginCard(message)),
+                      child: Center(child: _loginCard(message, notice)),
                     ),
                   ),
                   AuthFooter(color: Colors.white.withValues(alpha: 0.6)),
@@ -115,7 +117,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-  Widget _loginCard(String? message) {
+  Widget _loginCard(String? message, String? notice) {
     return AuthCard(
       title: 'Entrar no SafraLogic',
       subtitle: 'Use o usuário e a senha que você recebeu.',
@@ -127,6 +129,9 @@ class _LoginPageState extends State<LoginPage> {
             children: [
               if (message != null) ...[
                 AuthAlert(message: message),
+                const SizedBox(height: 20),
+              ] else if (notice != null) ...[
+                AuthAlert(message: notice, kind: AuthAlertKind.success),
                 const SizedBox(height: 20),
               ],
               const SizedBox(height: 4),

@@ -14,12 +14,16 @@ class AuthController extends ChangeNotifier {
   AuthStatus _status = AuthStatus.checking;
   AuthUser? _user;
   String? _error;
+  String? _notice;
 
   AuthStatus get status => _status;
   AuthUser? get user => _user;
 
   /// Aviso que vem de fora do formulário: a sessão que expirou.
   String? get error => _error;
+
+  /// Aviso positivo mostrado no login, como o da senha trocada.
+  String? get notice => _notice;
 
   /// As telas de senha falam direto com o serviço: não mudam a sessão.
   AuthService get service => _service;
@@ -50,6 +54,7 @@ class AuthController extends ChangeNotifier {
     required String password,
   }) async {
     _error = null;
+    _notice = null;
     await _service.login(username: username, password: password);
     _user = AuthUser.fromTokens(
       accessToken: (await _service.storage.accessToken)!,
@@ -61,6 +66,15 @@ class AuthController extends ChangeNotifier {
     await _service.logout();
     _user = null;
     _error = null;
+    _set(AuthStatus.loggedOut);
+  }
+
+  /// A troca de senha encerra as sessões no servidor: volta ao login agora.
+  Future<void> passwordChanged() async {
+    await _service.storage.clear();
+    _user = null;
+    _error = null;
+    _notice = 'Senha trocada. Entre com a nova senha.';
     _set(AuthStatus.loggedOut);
   }
 
