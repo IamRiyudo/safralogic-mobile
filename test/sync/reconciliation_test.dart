@@ -162,4 +162,137 @@ void main() {
       expect(gate.seen.last, 'PUT /visits/7/finalize v2');
     });
   });
+
+  group('descartar', () {
+    test('conflito: o descarte mostra a versão do servidor e guarda o ETag novo', () async {
+      final id = await seeded('operations', 7, {'id': 7, 'date': 'a'}, etag: 'v1');
+      await store.update(
+        localId: id,
+        data: {'id': 7, 'date': 'b'},
+        request: const SyncRequest(method: 'PUT', path: '/operations/7', body: {'date': 'b'}),
+      );
+      gate.handler = (o) {
+        if (o.path.contains('/sync/changes')) {
+          return Reply(200, {
+            'items': [
+              {'id': 7, 'date': 'servidor'},
+            ],
+            'etags': {'7': 'v2'},
+            'deletedIds': [],
+            'nextCursor': 'c1',
+            'hasMore': false,
+          });
+        }
+        return o.method == 'GET'
+            ? Reply(200, {'id': 7, 'date': 'servidor'}, 'v2')
+            : Reply(412);
+      };
+      await engine.upload();
+      expect((await outbox()).single.state, OutboxStates.conflict);
+      await puller.pullAll();
+      await settle();
+      await pending.discard(pending.all.single);
+      gate.handler = emptyPage;
+      await puller.pullAll();
+      final r = (await rec(id))!;
+      expect(jsonDecode(r.dataJson)['date'], 'servidor');
+      expect(r.etag, 'v2');
+    });
+
+    test('lápide pulada: descartar não deixa registro fantasma', () async {
+      final id = await seeded('operations', 7, {'id': 7, 'date': 'a'}, etag: 'v1');
+      await store.update(
+        localId: id,
+        data: {'id': 7, 'date': 'b'},
+        request: const SyncRequest(method: 'PUT', path: '/operations/7', body: {'date': 'b'}),
+      );
+      gate.handler = (o) => o.path.contains('/sync/changes')
+          ? Reply(200, {
+              'items': [],
+              'etags': {},
+              'deletedIds': o.path.endsWith('operations') ? [7] : [],
+              'nextCursor': 'c1',
+              'hasMore': false,
+            })
+          : Reply(404, {'message': 'nao encontrada'});
+      await engine.upload();
+      await puller.pullAll();
+      await settle();
+      await pending.discard(pending.all.single);
+      gate.handler = emptyPage;
+      await puller.pullAll();
+      expect(await rec(id), isNull);
+    });
+
+    test('exclusão em árvore descartada devolve os filhos e a edição deles', () async {
+      final farm = await seeded('farms', 1, {'id': 1}, etag: 'v1');
+      final field = await seeded('fields', 2, {'id': 2, 'farmId': 1}, etag: 'v1', parent: farm);
+      await store.update(
+        localId: field,
+        data: {'id': 2, 'farmId': 1, 'identification': 'novo'},
+        request: const SyncRequest(method: 'PUT', path: '/fields/2', body: {'identification': 'novo'}),
+      );
+      await store.deleteTree(
+        localId: farm,
+        request: const SyncRequest(method: 'DELETE', path: '/farms/1'),
+      );
+      expect((await rec(field))!.deleted, isTrue);
+      await settle();
+      final root = pending.all.firstWhere((i) => i.kind == OutboxKinds.delete);
+      await pending.discard(root);
+      expect((await rec(farm))!.deleted, isFalse);
+      expect((await rec(field))!.deleted, isFalse);
+      expect(
+        (await outbox()).where((e) => e.localId == field && e.kind == OutboxKinds.update),
+        hasLength(1),
+      );
+    });
+
+    test('exclusão em árvore confirmada leva os filhos e a fila deles', () async {
+      final farm = await seeded('farms', 1, {'id': 1}, etag: 'v1');
+      final field = await seeded('fields', 2, {'id': 2, 'farmId': 1}, etag: 'v1', parent: farm);
+      await store.update(
+        localId: field,
+        data: {'id': 2, 'farmId': 1, 'identification': 'novo'},
+        request: const SyncRequest(method: 'PUT', path: '/fields/2', body: {'identification': 'novo'}),
+      );
+      await store.deleteTree(
+        localId: farm,
+        request: const SyncRequest(method: 'DELETE', path: '/farms/1'),
+      );
+      gate.handler = (o) => o.path == '/farms/1' ? Reply(204) : Reply(200, {'id': 2});
+      await engine.upload();
+      expect(await outbox(), isEmpty);
+      expect(await rec(farm), isNull);
+      expect((await rec(field))?.deleted ?? true, isTrue);
+    });
+
+    test('descartar a criação do pai não leva a edição independente já confirmada', () async {
+      final parent = await store.create(
+        entity: 'farms',
+        data: {'name': 'Nova'},
+        request: const SyncRequest(method: 'POST', path: '/farms', body: {'name': 'Nova', 'clientRequestId': 'k'}),
+      );
+      final field = await seeded('fields', 2, {'id': 2, 'area': 1}, etag: 'v1');
+      await store.update(
+        localId: field,
+        data: {'id': 2, 'area': 9},
+        request: const SyncRequest(method: 'PUT', path: '/fields/2', body: {'area': 9}),
+      );
+      await store.update(
+        localId: field,
+        kind: 'location',
+        data: {'id': 2, 'area': 9, 'farmId': -1},
+        request: SyncRequest(method: 'PUT', path: '/fields/2/move', body: {'farmId': '@local:$parent'}),
+      );
+      await settle();
+      final root = pending.all.firstWhere((i) => i.localId == parent);
+      expect(pending.dependentsOf(root), hasLength(1));
+      await pending.discard(root);
+      expect(jsonDecode((await rec(field))!.dataJson)['area'], 9);
+      final left = await outbox();
+      expect(left, hasLength(1));
+      expect(left.single.kind, OutboxKinds.update);
+    });
+  });
 }

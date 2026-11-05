@@ -62,6 +62,11 @@ class SyncEngine {
           ..where((e) => e.seq.equals(listed.seq)))
         .getSingleOrNull();
     if (entry == null) return _Step.sent;
+    if (entry.kind != OutboxKinds.delete && await _isHidden(entry.localId)) {
+      // Registro escondido por uma exclusão que espera envio: o pedido fica guardado,
+      // para voltar se a exclusão for descartada, e sai quando o servidor confirmar.
+      return _Step.held;
+    }
     if (entry.state != OutboxStates.pending) return _Step.held;
     final request = SyncRequest.fromJson(
       jsonDecode(entry.payloadJson) as Map<String, dynamic>,
@@ -71,7 +76,18 @@ class SyncEngine {
     }
     final resolved = await _resolve(request);
     if (resolved == null) return _Step.held;
-    return _send(entry, request, resolved);
+    final step = await _send(entry, request, resolved);
+    if (step == _Step.sent && entry.kind == OutboxKinds.delete) {
+      await dropDeleted(_db, entry.localId);
+    }
+    return step;
+  }
+
+  Future<bool> _isHidden(String localId) async {
+    final row = await (_db.select(_db.localRecords)
+          ..where((r) => r.localId.equals(localId)))
+        .getSingleOrNull();
+    return row?.deleted ?? false;
   }
 
   Future<_Step> _send(

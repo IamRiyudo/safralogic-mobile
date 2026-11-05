@@ -103,10 +103,16 @@ class PendingSends extends ChangeNotifier implements AccountBound {
   bool get isEmpty => _shown.isEmpty;
 
   /// Linhas que só podem subir depois de [item], na ordem da fila, netos inclusive.
-  List<PendingItem> dependentsOf(PendingItem item) => [
-    for (final other in _behind({item.localId}, _all))
-      if (other.localId != item.localId) other,
+  List<PendingItem> dependentsOf(PendingItem item) => _dependentsIn(item, _all);
+
+  static List<PendingItem> _dependentsIn(PendingItem item, List<PendingItem> items) => [
+    for (final other in _behind({_lineOf(item)}, items))
+      if (_lineOf(other) != _lineOf(item)) other,
   ];
+
+  /// Cada linha da lista é identificada pelo primeiro pedido dela: o registro pode
+  /// ter várias linhas, e uma não é a outra.
+  static int _lineOf(PendingItem item) => item.seqs.first;
 
   /// Pedidos de um registro que ainda esperam, pelo id das telas.
   List<PendingItem> of(String entity, int id) => [
@@ -178,23 +184,39 @@ class PendingSends extends ChangeNotifier implements AccountBound {
   /// era; exclusão devolve o registro.
   Future<void> discard(PendingItem item) async {
     final db = await _db();
-    final targets = [
-      item,
-      if (item.kind == OutboxKinds.create) ...dependentsOf(item),
-    ];
-    _discarded.addAll(targets.expand((t) => t.seqs));
     final files = <String>[];
+    final refetch = <String>{};
     await db.transaction(() async {
+      // O estado é relido aqui: o que subiu ou mudou desde que a tela desenhou a
+      // lista não pode ser levado junto.
+      final fresh = await _group(db, await db.select(db.outboxEntries).get());
+      final current = fresh.where((i) => _lineOf(i) == _lineOf(item)).firstOrNull;
+      if (current == null) return;
+      final targets = [
+        current,
+        if (current.kind == OutboxKinds.create) ..._dependentsIn(current, fresh),
+      ];
+      _discarded.addAll(targets.expand((t) => t.seqs));
       // Do fim para o começo: quem depende sai antes daquilo de que depende.
       for (final target in targets.reversed) {
-        files.addAll(await _drop(db, target));
+        files.addAll(await _drop(db, target, refetch));
+      }
+      for (final entity in refetch) {
+        await db.into(db.syncCursors).insertOnConflictUpdate(
+          SyncCursorsCompanion.insert(entity: entity, cursor: const Value(null)),
+        );
       }
     });
     await _deleteFiles(files);
+    if (refetch.isNotEmpty) unawaited(_coordinator?.sync());
   }
 
   /// Tira uma linha da fila e devolve os arquivos que ela deixou sem dono.
-  Future<List<String>> _drop(AppDatabase db, PendingItem item) async {
+  Future<List<String>> _drop(
+    AppDatabase db,
+    PendingItem item,
+    Set<String> refetch,
+  ) async {
     final entries =
         await (db.select(db.outboxEntries)
               ..where((e) => e.seq.isIn(item.seqs))
@@ -210,7 +232,7 @@ class PendingSends extends ChangeNotifier implements AccountBound {
       return _filesOf(entries);
     }
     for (final entry in entries) {
-      await _undo(db, entry);
+      await _undo(db, entry, refetch);
       await (db.delete(
         db.outboxEntries,
       )..where((e) => e.seq.equals(entry.seq))).go();
@@ -302,7 +324,7 @@ class PendingSends extends ChangeNotifier implements AccountBound {
         activity == SyncActivity.offline || activity == SyncActivity.error;
     final held = _behind({
       for (final item in groups)
-        if (item.stopped) item.localId,
+        if (item.stopped) _lineOf(item),
     }, groups).toSet();
     return [
       for (final item in groups)
@@ -310,22 +332,31 @@ class PendingSends extends ChangeNotifier implements AccountBound {
     ];
   }
 
-  /// As linhas de [roots] e tudo o que depende delas, na ordem de [items].
-  static List<PendingItem> _behind(Set<String> roots, List<PendingItem> items) {
+  /// As linhas de [roots] (pelo primeiro pedido de cada uma) e tudo o que depende
+  /// delas, na ordem de [items]: as linhas seguintes do mesmo registro, e as de
+  /// quem cita um registro cuja criação está entre elas.
+  static List<PendingItem> _behind(Set<int> roots, List<PendingItem> items) {
     final reached = {...roots};
     var grew = true;
     while (grew) {
       grew = false;
       for (final item in items) {
-        if (!reached.contains(item.localId) && item.dependsOn.any(reached.contains)) {
-          reached.add(item.localId);
+        if (reached.contains(_lineOf(item))) continue;
+        final blocked = items.any(
+          (r) =>
+              reached.contains(_lineOf(r)) &&
+              ((r.localId == item.localId && _lineOf(r) < _lineOf(item)) ||
+                  (r.kind == OutboxKinds.create && item.dependsOn.contains(r.localId))),
+        );
+        if (blocked) {
+          reached.add(_lineOf(item));
           grew = true;
         }
       }
     }
     return [
       for (final item in items)
-        if (reached.contains(item.localId)) item,
+        if (reached.contains(_lineOf(item))) item,
     ];
   }
 
@@ -376,6 +407,11 @@ class PendingSends extends ChangeNotifier implements AccountBound {
     final groups = <PendingItem>[];
     for (final group in byRecord.entries) {
       final record = records[group.key];
+      // Escondido por exclusão em árvore: o pedido só espera a decisão sobre a raiz.
+      if (record != null && record.deleted) {
+        group.value.removeWhere((e) => e.kind != OutboxKinds.delete);
+        if (group.value.isEmpty) continue;
+      }
       final data = record == null
           ? const <String, dynamic>{}
           : jsonDecode(record.dataJson) as Map<String, dynamic>;
@@ -438,17 +474,51 @@ class PendingSends extends ChangeNotifier implements AccountBound {
   static const _conflictText =
       'Este registro mudou no servidor antes do envio. Descarte a sua alteração para ver a versão do servidor.';
 
-  /// Volta o registro ao que era antes do pedido descartado.
-  Future<void> _undo(AppDatabase db, OutboxEntry entry) async {
+  /// Volta o registro ao que o servidor tem. Com a versão dele guardada (conflito),
+  /// usa essa e o ETag dela. Sem ela, a descida pode ter pulado o registro enquanto
+  /// o pedido esperava (mudança ou exclusão), e o cursor já passou: a entidade
+  /// recomeça do zero na próxima rodada, e o que o servidor não tem mais sai daqui.
+  Future<void> _undo(AppDatabase db, OutboxEntry entry, Set<String> refetch) async {
     final where = db.update(db.localRecords)
       ..where((r) => r.localId.equals(entry.localId));
-    if (entry.kind == OutboxKinds.delete) {
+    final isDelete = entry.kind == OutboxKinds.delete;
+    if (isDelete) {
       await where.write(const LocalRecordsCompanion(deleted: Value(false)));
-    } else if (entry.kind != OutboxKinds.photo && entry.baseJson != null) {
+      await _restoreTree(db, entry.localId);
+    }
+    if (entry.kind == OutboxKinds.photo) return;
+    final server = entry.serverJson;
+    if (server != null) {
+      await where.write(
+        LocalRecordsCompanion(
+          dataJson: Value(server),
+          etag: Value(entry.baseEtag),
+        ),
+      );
+      return;
+    }
+    refetch.add(entry.entity);
+    if (!isDelete && entry.baseJson != null) {
       await where.write(
         LocalRecordsCompanion(dataJson: Value(entry.baseJson!)),
       );
     }
+  }
+
+  /// Exclusão em árvore descartada: os filhos que ela escondeu voltam, menos os que
+  /// a pessoa excluiu por conta própria.
+  Future<void> _restoreTree(AppDatabase db, String rootLocalId) async {
+    final below = await descendantsOf(db, rootLocalId);
+    if (below.isEmpty) return;
+    final deleting = {
+      for (final e in await (db.select(db.outboxEntries)
+            ..where((e) => e.localId.isIn(below) & e.kind.equals(OutboxKinds.delete)))
+          .get())
+        e.localId,
+    };
+    await (db.update(db.localRecords)
+          ..where((r) => r.localId.isIn(below) & r.localId.isNotIn(deleting)))
+        .write(const LocalRecordsCompanion(deleted: Value(false)));
   }
 
   static SyncRequest _requestOf(OutboxEntry entry) => SyncRequest.fromJson(

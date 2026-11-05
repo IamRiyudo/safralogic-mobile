@@ -178,7 +178,7 @@ void main() {
       expect(jsonDecode(entries.single.payloadJson)['path'], '/farms/1');
     });
 
-    test('filho que nunca subiu some com a fila dele', () async {
+    test('filho que nunca subiu fica escondido, com a fila guardada, até o servidor confirmar', () async {
       await tree();
       final field = await local.byId('fields', 2);
       await local.create(
@@ -191,11 +191,11 @@ void main() {
       await local.deleteTree('farms', 1, request: remove);
 
       final entries = await db.select(db.outboxEntries).get();
-      expect(entries, hasLength(1));
+      expect(entries, hasLength(2));
       expect(await local.all('operations'), isEmpty);
     });
 
-    test('edição pendente de um filho não sobe depois da exclusão', () async {
+    test('edição pendente de um filho fica guardada, sem subir, enquanto a exclusão espera', () async {
       await tree();
       await local.update(
         'fields',
@@ -206,7 +206,8 @@ void main() {
 
       await local.deleteTree('farms', 1, request: remove);
 
-      expect((await db.select(db.outboxEntries).get()).single.kind, OutboxKinds.delete);
+      final kinds = (await db.select(db.outboxEntries).get()).map((e) => e.kind);
+      expect(kinds, [OutboxKinds.update, OutboxKinds.delete]);
     });
 
     test('raiz que nunca subiu não chama o servidor', () async {

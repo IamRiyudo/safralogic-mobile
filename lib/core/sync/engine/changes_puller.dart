@@ -42,7 +42,8 @@ class ChangesPuller {
 
   Future<void> _pull(SyncEntity entity) async {
     var hasMore = true;
-    Set<int>? fullReload;
+    // Sem cursor, a entidade vem inteira: o que não vier foi excluído no servidor.
+    Set<int>? fullReload = await _cursorOf(entity.path) == null ? {} : null;
     while (hasMore) {
       final cursor = await _cursorOf(entity.path);
       final Response<Map<String, dynamic>> response;
