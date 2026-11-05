@@ -55,7 +55,13 @@ class SyncEngine {
     return UploadOutcome.finished;
   }
 
-  Future<_Step> _process(OutboxEntry entry, Set<String> held) async {
+  Future<_Step> _process(OutboxEntry listed, Set<String> held) async {
+    // A lista foi lida antes da rodada: o pedido pode ter ganho o ETag novo de um
+    // pedido anterior do mesmo registro, ou ter saído da fila.
+    final entry = await (_db.select(_db.outboxEntries)
+          ..where((e) => e.seq.equals(listed.seq)))
+        .getSingleOrNull();
+    if (entry == null) return _Step.sent;
     if (entry.state != OutboxStates.pending) return _Step.held;
     final request = SyncRequest.fromJson(
       jsonDecode(entry.payloadJson) as Map<String, dynamic>,
@@ -105,7 +111,9 @@ class SyncEngine {
     }
   }
 
-  /// Outra pessoa mudou o registro: junta o que der; o resto vira conflito.
+  /// Outra pessoa mudou o registro: junta o que der; o resto vira conflito. Uma
+  /// ação (finalizar, reagendar, mover) não leva o registro no corpo: nada a juntar,
+  /// só o ETag novo e o reenvio.
   Future<_Step> _reconcile(
     OutboxEntry entry,
     SyncRequest request,
@@ -114,14 +122,19 @@ class SyncEngine {
   ) async {
     final Response<dynamic> current;
     try {
-      current = await _dio.get<dynamic>(resolved.path);
+      current = await _readRecord(entry, resolved);
     } on DioException catch (e) {
       if (isNetworkError(e)) return _Step.offline;
       await _hold(entry, OutboxStates.blocked, serverMessage(e));
       return _Step.held;
     }
-    final server = current.data as Map<String, dynamic>;
     final etag = current.headers.value('etag');
+    if (_isAction(entry)) {
+      final change = OutboxEntriesCompanion(baseEtag: Value(etag));
+      await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).write(change);
+      return _send(entry.copyWithCompanion(change), request, resolved, attempt: attempt + 1);
+    }
+    final server = current.data as Map<String, dynamic>;
     final base = entry.baseJson == null
         ? const <String, dynamic>{}
         : jsonDecode(entry.baseJson!) as Map<String, dynamic>;
@@ -145,6 +158,37 @@ class SyncEngine {
     if (again == null) return _Step.held;
     return _send(entry.copyWithCompanion(change), merged, again, attempt: attempt + 1);
   }
+
+  /// Pedido que age sobre o registro sem trazer os campos dele.
+  static bool _isAction(OutboxEntry entry) =>
+      entry.kind != OutboxKinds.update && entry.kind != OutboxKinds.delete;
+
+  /// O registro como o servidor tem agora, pela leitura dele: o caminho do pedido
+  /// pode ser de uma ação, que não aceita GET. Camada de solo só tem a lista da análise.
+  Future<Response<dynamic>> _readRecord(OutboxEntry entry, SyncRequest resolved) async {
+    final record = await (_db.select(_db.localRecords)
+          ..where((r) => r.localId.equals(entry.localId)))
+        .getSingleOrNull();
+    final id = record?.serverId;
+    if (record == null || id == null) return _dio.get<dynamic>(resolved.path);
+    if (record.entity != 'soil-analysis-layers') {
+      return _dio.get<dynamic>('${_readPath[record.entity] ?? '/${record.entity}'}/$id');
+    }
+    final data = jsonDecode(record.dataJson) as Map<String, dynamic>;
+    final list = await _dio.get<dynamic>('/soil-analyses/${data['analysisId']}/layers');
+    final layer = (list.data as List?)?.cast<Map<String, dynamic>>().where((l) => l['id'] == id).firstOrNull;
+    if (layer == null) {
+      throw DioException(
+        requestOptions: list.requestOptions,
+        response: Response<dynamic>(requestOptions: list.requestOptions, statusCode: 404),
+      );
+    }
+    // A lista não traz ETag por item; sem ele não há como refazer o If-Match.
+    return Response<dynamic>(requestOptions: list.requestOptions, data: layer, headers: list.headers);
+  }
+
+  /// Entidades cuja leitura por id não está em `/<entidade>/{id}`.
+  static const _readPath = {'library': '/agricultural-libraries'};
 
   /// Troca as referências locais pelo id do servidor. Devolve nada se alguma
   /// ainda não tiver id: o pedido espera.
@@ -180,6 +224,12 @@ class SyncEngine {
       if (entry.kind == OutboxKinds.delete) {
         await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).go();
         return;
+      }
+      // O que ainda espera deste registro parte do ETag novo, não do de quando nasceu.
+      if (etag != null) {
+        await (_db.update(_db.outboxEntries)
+              ..where((e) => e.localId.equals(entry.localId) & e.seq.isBiggerThanValue(entry.seq)))
+            .write(OutboxEntriesCompanion(baseEtag: Value(etag)));
       }
       // Nem toda resposta é o registro: gerar diagnóstico devolve um resumo. Só o
       // que traz o id do próprio registro pode substituir o dado guardado.
