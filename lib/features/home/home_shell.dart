@@ -45,15 +45,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  /// Ao voltar para o app (ex.: depois de sair da área sem sinal), envia o que
-  /// está pendente e atualiza a agenda.
+  /// Ao voltar para o app (ex.: depois de sair da área sem sinal), o motor envia o
+  /// que está pendente e baixa o que mudou.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    final scope = AppScope.of(context);
-    scope.visits.sync().then((_) => scope.agenda.refresh());
-    scope.syncQueue.sync();
-    scope.coordinator?.sync();
+    AppScope.of(context).coordinator?.sync();
   }
 
   @override

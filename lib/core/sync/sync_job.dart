@@ -1,12 +1,14 @@
 import '../../features/visit/pending_visit.dart';
 
-/// Tipos de envio que a [SyncQueue] conhece (só para a tela reconhecer o que é).
+/// Tipos de envio da fila antiga em JSON (`fila_envios`). Só a migração lê.
 abstract final class SyncKinds {
   static const createOperation = 'operation.create';
   static const finalizeVisit = 'visit.finalize';
 }
 
-/// Um pedido ao servidor feito sem sinal, guardado no aparelho até subir.
+/// Um pedido da fila antiga em JSON (`fila_envios.json`), guardado no aparelho até
+/// subir. O app não grava mais nele: a fila agora é a do banco. Esta classe fica só
+/// para a migração (`LegacyQueueImport`) ler o que uma versão anterior deixou.
 ///
 /// O pedido é gravado inteiro (método, caminho, corpo) e a chave de
 /// idempotência nasce uma vez, na criação: todo reenvio é o mesmo pedido, então

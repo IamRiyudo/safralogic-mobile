@@ -11,7 +11,6 @@ import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/agenda/operation_detail_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
 import 'support/local_support.dart';
@@ -19,8 +18,6 @@ import 'support/local_support.dart';
 class _FakeAuth extends Fake implements AuthController {}
 
 class _FakeSettings extends Fake implements AppSettings {}
-
-class _FakeQueue extends Fake implements VisitQueue {}
 
 class _FakeApi extends Fake implements ApiClient {
   _FakeApi(this.dio);
@@ -79,7 +76,6 @@ void main() {
         auth: _FakeAuth(),
         api: _FakeApi(dio),
         agenda: agenda,
-        visits: _FakeQueue(),
         settings: _FakeSettings(),
         child: MaterialApp(
           theme: AppTheme.light(),

@@ -1,13 +1,16 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/visit/visit_detail_page.dart';
+import 'package:safralogic_mobile/features/visit/visit_draft.dart';
 import 'package:safralogic_mobile/features/visit/visit_form_page.dart';
-import 'package:safralogic_mobile/features/visit/visit_repository.dart';
 
 import 'support/fake_backend.dart';
-import 'support/onda4_support.dart';
+import 'support/visit_support.dart';
 
 Visit _visit({bool open = true, List<String> photos = const []}) => Visit(
   id: 7,
@@ -21,16 +24,6 @@ Visit _visit({bool open = true, List<String> photos = const []}) => Visit(
   photoKeys: photos,
   diagnosticItems: const [DiagnosticItem(name: 'Lagarta', nivel: 'MODERADO', type: 'PEST')],
 );
-
-AgendaSnapshot get _snap => AgendaSnapshot(
-  syncedAt: DateTime(2026, 11, 5),
-  farms: const [Farm(id: 1, name: 'Fazenda Boa Vista')],
-  fields: const [Field(id: 3, farmId: 1, identification: 'Talhão 1')],
-  operations: const [],
-  visits: const [],
-);
-
-Map<String, Object?> _json(Visit v) => v.toJson();
 
 /// Tela com um botão que abre [builder], para a ação poder fechar a página.
 class _Host extends StatelessWidget {
@@ -60,88 +53,148 @@ Future<void> _open(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// A pilha com a visita 7 no aparelho, como se tivesse descido do servidor.
+Future<VisitStack> _stack(WidgetTester tester, Visit visit, {FakeHandler? handler, OfflineCoordinator? coordinator}) async {
+  final stack = VisitStack(handler: handler, coordinator: coordinator);
+  await tester.runAsync(() async {
+    await stack.local.seed('farms', {'id': 1, 'name': 'Fazenda Boa Vista'});
+    await stack.local.seed('fields', {'id': 3, 'farmId': 1, 'identification': 'Talhão 1'}, parentEntity: 'farms', parentId: 1);
+    await stack.local.seed('visits', visit.toJson(), parentEntity: 'fields', parentId: 3);
+  });
+  return stack;
+}
+
+Future<List<OutboxEntry>> _outbox(WidgetTester tester, VisitStack stack) async => (await tester.runAsync(stack.local.outbox))!;
+
 void main() {
   group('ações na ficha da visita', () {
-    Future<(SpyBackend, int Function())> pump(WidgetTester tester, Visit visit, SpyHandler handler, {double width = 390}) async {
-      final backend = SpyBackend(handler);
-      final ctx = await pumpScoped(
-        tester,
-        _Host(builder: (_) => VisitDetailPage(visit: visit, repository: VisitRepository(dioOn(backend)))),
-        _snap,
-        width: width,
-      );
+    Future<VisitStack> pump(WidgetTester tester, Visit visit, {double width = 390, OfflineCoordinator? coordinator, FakeHandler? handler}) async {
+      final stack = await _stack(tester, visit, coordinator: coordinator, handler: handler);
+      await stack.pump(tester, _Host(builder: (_) => VisitDetailPage(visit: visit)), width: width, coordinator: coordinator);
       await _open(tester);
-      return (backend, ctx.syncs);
+      return stack;
     }
 
     testWidgets('visita em aberto oferece finalizar, editar e excluir', (tester) async {
-      await pump(tester, _visit(), (_) => FakeReply(200, {}));
+      await pump(tester, _visit());
       expect(find.text('Finalizar visita'), findsOneWidget);
       expect(find.text('Editar visita'), findsOneWidget);
       expect(find.text('Excluir visita'), findsOneWidget);
     });
 
     testWidgets('visita finalizada só pode ser excluída', (tester) async {
-      await pump(tester, _visit(open: false), (_) => FakeReply(200, {}));
+      await pump(tester, _visit(open: false));
       expect(find.text('Finalizar visita'), findsNothing);
       expect(find.text('Editar visita'), findsNothing);
       expect(find.text('Excluir visita'), findsOneWidget);
     });
 
-    testWidgets('finalizar: recusar não chama a API; confirmar chama, atualiza a agenda e fecha', (tester) async {
-      final (backend, syncs) = await pump(tester, _visit(), (_) => FakeReply(200, _json(_visit(open: false))));
-      final before = syncs();
+    testWidgets('finalizar: recusar não grava nada; confirmar grava no aparelho na hora e fecha', (tester) async {
+      final stack = await pump(tester, _visit());
       await tester.tap(find.text('Finalizar visita'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
-      expect(backend.where('PUT', '/visits/7/finalize'), isEmpty);
+      expect(await _outbox(tester, stack), isEmpty);
 
       await tester.tap(find.text('Finalizar visita'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Finalizar visita').last);
       await tester.pumpAndSettle();
-      expect(backend.where('PUT', '/visits/7/finalize'), hasLength(1));
-      expect(syncs(), before + 1);
+
+      final entry = (await _outbox(tester, stack)).single;
+      expect(entry.kind, 'finalize');
+      expect(entry.payloadJson, contains('"path":"/visits/7/finalize"'));
+      expect(entry.payloadJson, contains('"finishedAt"'));
       expect(find.text('abrir'), findsOneWidget, reason: 'voltou para a lista');
     });
 
-    testWidgets('excluir: confirmar chama DELETE e fecha', (tester) async {
-      final (backend, _) = await pump(tester, _visit(), (_) => FakeReply(204));
+    testWidgets('excluir: confirmar apaga do aparelho, pede o DELETE e fecha', (tester) async {
+      final stack = await pump(tester, _visit());
       await tester.tap(find.text('Excluir visita'));
       await tester.pumpAndSettle();
       expect(find.textContaining('apaga também as fotos'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Excluir visita'));
       await tester.pumpAndSettle();
-      expect(backend.where('DELETE', '/visits/7'), hasLength(1));
+
+      final entry = (await _outbox(tester, stack)).single;
+      expect(entry.kind, OutboxKinds.delete);
+      expect(entry.payloadJson, contains('"path":"/visits/7"'));
+      expect(await tester.runAsync(() => stack.local.data.byId('visits', 7)), isNull);
       expect(find.text('abrir'), findsOneWidget);
     });
 
-    testWidgets('erro do servidor fica escrito na tela e a visita continua aberta', (tester) async {
-      await pump(tester, _visit(), (r) => serverError(409, 'Visita já finalizada não pode ser editada'));
+    testWidgets('sem sinal grava do mesmo jeito e avisa que vai subir depois', (tester) async {
+      final stack = await pump(tester, _visit(), coordinator: OfflineCoordinator());
+      await tester.tap(find.text('Excluir visita'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir visita'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(await _outbox(tester, stack), hasLength(1));
+      expect(find.text('Salvo no aparelho, será enviado quando houver sinal.'), findsOneWidget);
+    });
+
+    testWidgets('finalização recusada pelo servidor: a visita mostra o motivo, Tentar de novo e Descartar com confirmação', (tester) async {
+      final stack = await pump(tester, _visit(), handler: (_) => FakeReply(409, {'messages': ['Visita já finalizada não pode ser editada']}));
       await tester.tap(find.text('Finalizar visita'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Finalizar visita').last);
       await tester.pumpAndSettle();
+      await tester.runAsync(stack.upload); // a recusa chega depois
+      await stack.settle(tester);
+
+      await tester.pumpWidget(const SizedBox());
+      await stack.pump(tester, VisitDetailPage(visit: _visit()));
+      await stack.settle(tester);
+
+      expect(find.text('Finalização aguardando envio'), findsOneWidget);
       expect(find.text('Visita já finalizada não pode ser editada'), findsOneWidget);
-      expect(find.text('Visita técnica'), findsOneWidget);
+      expect(find.text('Tentar de novo'), findsOneWidget);
+
+      await tester.tap(find.text('Descartar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descartar a finalização?'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(await _outbox(tester, stack), hasLength(1)); // cancelar não descarta
+
+      await tester.tap(find.text('Descartar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Descartar'));
+      await tester.pumpAndSettle();
+      await stack.settle(tester);
+      expect(await _outbox(tester, stack), isEmpty);
+      expect(find.text('Em aberto'), findsOneWidget); // voltou ao normal
     });
 
-    testWidgets('sem sinal diz que falta conexão', (tester) async {
-      await pump(tester, _visit(), (_) => throw StateError('offline'));
-      await tester.tap(find.text('Excluir visita'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Excluir visita'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Sem sinal'), findsOneWidget);
+    testWidgets('fotos que ainda não subiram aparecem como aguardando envio', (tester) async {
+      final stack = await pump(tester, _visit());
+      final dir = await tester.runAsync(stack.accountDir);
+      final photo = await tester.runAsync(() async => (await File('${dir!.path}/f.jpg').create())..writeAsBytesSync([1]));
+      await tester.runAsync(() => stack.repository().update(
+        7,
+        title: 'Vistoria de pragas',
+        diagnostico: 'Lagarta no V4',
+        atividades: 'Caminhada em X',
+        proximasEtapas: 'Pulverizar em 5 dias',
+        items: const [],
+        keptPhotoKeys: const [],
+        newPhotoPaths: [photo!.path],
+      ));
+      await stack.settle(tester);
+      await tester.scrollUntilVisible(find.text('1 foto aguardando envio'), 300, scrollable: find.byType(Scrollable).first);
+
+      expect(find.text('1 foto aguardando envio'), findsOneWidget);
     });
   });
 
   group('edição da visita', () {
-    Future<(SpyBackend, List<Object?>)> pump(WidgetTester tester, Visit visit, SpyHandler handler, {double width = 390}) async {
-      final backend = SpyBackend(handler);
+    Future<(VisitStack, List<Object?>)> pump(WidgetTester tester, Visit visit, {double width = 390}) async {
+      final stack = await _stack(tester, visit);
       final results = <Object?>[];
-      await pumpScoped(
+      await stack.pump(
         tester,
         _Host(
           onResult: results.add,
@@ -149,18 +202,17 @@ void main() {
             fieldId: 3,
             fieldName: 'Talhão 1',
             existing: visit,
-            repository: VisitRepository(dioOn(backend)),
+            drafts: VisitDraftStore(stack.drafts),
           ),
         ),
-        _snap,
         width: width,
       );
       await _open(tester);
-      return (backend, results);
+      return (stack, results);
     }
 
     testWidgets('abre preenchida, com a data fixa e botão de salvar alterações', (tester) async {
-      await pump(tester, _visit(), (_) => FakeReply(200, {}));
+      await pump(tester, _visit());
       expect(find.text('Editar visita'), findsOneWidget);
       expect(find.text('Vistoria de pragas'), findsWidgets);
       expect(find.text('Lagarta no V4'), findsOneWidget);
@@ -168,12 +220,8 @@ void main() {
       expect(find.text('Salvar alterações'), findsOneWidget);
     });
 
-    testWidgets('salvar manda o objeto inteiro e as fotos que ficam; remover uma tira a chave', (tester) async {
-      final (backend, results) = await pump(
-        tester,
-        _visit(photos: ['a.jpg', 'b.jpg']),
-        (_) => FakeReply(200, _json(_visit(photos: ['b.jpg']))),
-      );
+    testWidgets('salvar grava o objeto inteiro e as fotos que ficam; remover uma tira a chave', (tester) async {
+      final (stack, results) = await pump(tester, _visit(photos: ['a.jpg', 'b.jpg']));
       await tester.enterText(_field('Vistoria de pragas'), 'Vistoria de pragas V5');
       // Arrastar a tela tira o foco no app; aqui o teclado de teste seguraria a rolagem.
       FocusManager.instance.primaryFocus?.unfocus();
@@ -187,8 +235,11 @@ void main() {
       await tester.tap(find.text('Salvar alterações'));
       await tester.pumpAndSettle();
 
-      final put = backend.where('PUT', '/visits/7').single;
-      final body = put.body as Map<String, dynamic>;
+      final entry = (await _outbox(tester, stack)).single;
+      final request = jsonDecode(entry.payloadJson) as Map<String, dynamic>;
+      expect(request['method'], 'PUT');
+      expect(request['path'], '/visits/7');
+      final body = request['body'] as Map<String, dynamic>;
       expect(body['title'], 'Vistoria de pragas V5');
       expect(body['diagnostico'], 'Lagarta no V4');
       expect(body['atividades'], 'Caminhada em X');
@@ -201,35 +252,21 @@ void main() {
       expect(results, [true]);
     });
 
-    testWidgets('campo obrigatório vazio bloqueia o envio e diz qual é', (tester) async {
-      final (backend, results) = await pump(tester, _visit(), (_) => FakeReply(200, {}));
+    testWidgets('campo obrigatório vazio bloqueia o salvamento e diz qual é', (tester) async {
+      final (stack, results) = await pump(tester, _visit());
       await tester.enterText(_field('Caminhada em X'), '');
       await tester.pump();
       expect(find.text('Falta 1 item para salvar a visita: as atividades.'), findsOneWidget);
       await tester.ensureVisible(find.text('Salvar alterações'));
       await tester.tap(find.text('Salvar alterações'));
       await tester.pumpAndSettle();
-      expect(backend.where('PUT', '/visits/7'), isEmpty);
+      expect(await _outbox(tester, stack), isEmpty);
       expect(find.textContaining('Atividades realizadas é obrigatório'), findsOneWidget);
       expect(results, isEmpty);
     });
 
-    testWidgets('erro do servidor fica na tela e a edição continua aberta', (tester) async {
-      final (_, results) = await pump(
-        tester,
-        _visit(),
-        (_) => serverError(409, 'Visita já finalizada não pode ser editada'),
-      );
-      await tester.ensureVisible(find.text('Salvar alterações'));
-      await tester.tap(find.text('Salvar alterações'));
-      await tester.pumpAndSettle();
-      expect(find.text('Visita já finalizada não pode ser editada'), findsOneWidget);
-      expect(find.text('Editar visita'), findsOneWidget);
-      expect(results, isEmpty);
-    });
-
     testWidgets('sair com alteração pede confirmação', (tester) async {
-      await pump(tester, _visit(), (_) => FakeReply(200, {}));
+      await pump(tester, _visit());
       await tester.enterText(_field('Vistoria de pragas'), 'Outro título');
       await tester.pump();
       final state = tester.state<NavigatorState>(find.byType(Navigator).first);
@@ -251,7 +288,7 @@ void main() {
           proximasEtapas: 'z',
           photoKeys: const ['a.jpg'],
         );
-        await pump(tester, v, (_) => FakeReply(200, {}), width: w);
+        await pump(tester, v, width: w);
         expect(tester.takeException(), isNull);
       });
     }

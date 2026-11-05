@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../app_scope.dart';
 import 'app_toast.dart';
 
-/// Avisa uma vez, em um toast, o que a fila de envios mandou sozinha ao
+/// Avisa uma vez, em um toast, o que o motor de envio mandou sozinho ao
 /// servidor (registros feitos sem sinal que subiram quando a conexão voltou).
 /// Envio que a tela esperou e já contou não aparece aqui (`SentNotices`).
 class SentToastListener extends StatefulWidget {
@@ -23,10 +23,10 @@ class _SentToastListenerState extends State<SentToastListener> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = AppScope.of(context);
-    if (identical(scope.visits, _scope?.visits) && identical(scope.syncQueue, _scope?.syncQueue)) return;
+    if (identical(scope.pending, _scope?.pending)) return;
     _listenable?.removeListener(_announce);
     _scope = scope;
-    _listenable = Listenable.merge([scope.visits.notices, scope.syncQueue.notices])..addListener(_announce);
+    _listenable = scope.pending.notices..addListener(_announce);
   }
 
   @override
@@ -38,7 +38,7 @@ class _SentToastListenerState extends State<SentToastListener> {
   void _announce() {
     final scope = _scope;
     if (scope == null || !mounted) return;
-    final titles = [...scope.visits.notices.take(), ...scope.syncQueue.notices.take()];
+    final titles = scope.pending.notices.take();
     if (titles.isEmpty) return;
     if (titles.length == 1) {
       showToast(context, 'Enviado ao servidor', description: titles.first);

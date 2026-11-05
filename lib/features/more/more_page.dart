@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
-import '../../core/sync/sync_job.dart';
+import '../../core/db/app_database.dart' show OutboxKinds;
+import '../../core/sync/pending_sends.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
@@ -17,42 +18,44 @@ import '../settings/settings_page.dart';
 class MorePage extends StatelessWidget {
   const MorePage({super.key});
 
-  static String _unsentMessage(int visits, List<SyncJob> jobs) {
-    if (jobs.isEmpty) {
-      return visits == 0
-          ? 'Os dados guardados neste aparelho serão apagados.'
-          : visits == 1
-              ? 'Há 1 visita ainda não enviada. Se sair agora, ela será perdida.'
-              : 'Há $visits visitas ainda não enviadas. Se sair agora, elas serão perdidas.';
-    }
-    final operations = jobs.where((j) => j.kind == SyncKinds.createOperation).length;
-    final finalizations = jobs.length - operations;
+  /// O que ainda não subiu, escrito por tipo. Sair apagando perde tudo isso.
+  static String _unsentMessage(List<PendingItem> pending) {
+    if (pending.isEmpty) return 'Os dados guardados neste aparelho serão apagados.';
+    int count(bool Function(PendingItem) test) => pending.where(test).length;
+    final visits = count((i) => i.entity == 'visits' && i.kind == OutboxKinds.create);
+    final operations = count((i) => i.entity == 'operations' && i.kind == OutboxKinds.create);
+    final finalizations = count((i) => i.entity == 'visits' && i.kind == 'finalize');
+    final others = pending.length - visits - operations - finalizations;
     final parts = [
       if (visits > 0) '$visits ${pluralize(visits, 'visita', 'visitas')}',
       if (operations > 0) '$operations ${pluralize(operations, 'operação agendada', 'operações agendadas')}',
       if (finalizations > 0) '$finalizations ${pluralize(finalizations, 'finalização de visita', 'finalizações de visita')}',
+      if (others > 0) '$others ${pluralize(others, 'alteração', 'alterações')}',
     ];
-    final total = visits + jobs.length;
+    final total = pending.length;
     return 'Há ${parts.join(', ')} ainda não ${total == 1 ? 'enviada' : 'enviadas'}. '
         'Se sair agora, ${total == 1 ? 'ela será perdida' : 'elas serão perdidas'}.';
   }
 
-  /// Único "Sair" do app. Avisa das visitas ainda não enviadas.
+  /// Único "Sair" do app. Avisa do que ainda não foi enviado.
   Future<void> _signOut(BuildContext context) async {
     final scope = AppScope.of(context);
-    final unsent = scope.visits.items.length;
-    final jobs = scope.syncQueue.items;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Sair do app?',
-      message: _unsentMessage(unsent, jobs),
+      message: _unsentMessage(scope.pending.all),
       confirmLabel: 'Sair',
       destructive: true,
     );
     if (!confirmed) return;
-    await scope.visits.clear();
-    await scope.syncQueue.clear();
-    await scope.agenda.clear();
+    await scope.pending.deleteUnsentFiles();
+    // Para o motor antes de apagar o banco: uma rodada no meio reabriria um banco vazio.
+    scope.coordinator?.closeAccount();
+    scope.pending.closeAccount();
+    scope.agenda.closeAccount();
+    await scope.database?.destroy();
+    final folder = await scope.folder?.current();
+    if (folder != null && await folder.exists()) await folder.delete(recursive: true);
     await scope.auth.logout();
   }
 

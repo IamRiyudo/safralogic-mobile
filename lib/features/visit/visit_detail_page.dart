@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
-import '../../core/api/api_client.dart';
 import '../../core/format.dart';
-import '../../core/sync/sync_job.dart';
+import '../../core/sync/engine/sync_coordinator.dart';
+import '../../core/sync/pending_sends.dart';
+import '../../core/db/app_database.dart' show OutboxKinds;
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
@@ -12,6 +13,7 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
+import '../agenda/agenda_widgets.dart' show pluralize;
 import '../agenda/detail_widgets.dart';
 import '../agenda/models.dart';
 import '../agenda/sync_job_tile.dart';
@@ -24,9 +26,9 @@ import 'visit_repository.dart';
 /// Visita (`VisitaFormDialog` do web): as partes respondem "qual visita", "o
 /// que foi visto", "próximas etapas" e "fotos", cada uma numa [Surface] com
 /// título; nada solto no fundo. Visita em aberto pode ser editada e finalizada;
-/// qualquer uma pode ser excluída. Editar e excluir pedem sinal (o servidor
-/// confere as regras). Finalizar sem sinal vai para a `SyncQueue` e a tela
-/// mostra "Finalização aguardando envio" até subir.
+/// qualquer uma pode ser excluída. Tudo grava no aparelho na hora e sobe quando
+/// houver sinal (o servidor confere as regras no envio): a tela mostra
+/// "Finalização aguardando envio" até subir, e a recusa fica escrita com as saídas.
 class VisitDetailPage extends StatefulWidget {
   const VisitDetailPage({
     super.key,
@@ -38,7 +40,7 @@ class VisitDetailPage extends StatefulWidget {
   final Visit visit;
   final bool showFieldButton;
 
-  /// Troca nos testes; por padrão usa a API do app.
+  /// Troca nos testes; por padrão grava no banco do aparelho.
   final VisitRepository? repository;
 
   @override
@@ -49,7 +51,7 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
   bool _busy = false;
   String? _error;
 
-  VisitRepository get _repository => widget.repository ?? VisitRepository(AppScope.of(context).api.dio);
+  VisitRepository get _repository => widget.repository ?? VisitRepository.fromScope(AppScope.of(context));
 
   Future<void> _edit() async {
     final field = AppScope.of(context).agenda.field(widget.visit.fieldId);
@@ -78,20 +80,6 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
       () => _repository.finalize(widget.visit.id),
       'Não foi possível finalizar a visita.',
       done: 'Visita finalizada',
-      onNoSignal: _queueFinalize,
-    );
-  }
-
-  /// `PUT /visits/{id}/finalize` é idempotente (200 também para visita já
-  /// finalizada), então o reenvio é seguro.
-  Future<void> _queueFinalize() async {
-    await AppScope.of(context).syncQueue.enqueue(
-      kind: SyncKinds.finalizeVisit,
-      method: 'PUT',
-      path: '/visits/${widget.visit.id}/finalize',
-      title: 'Finalizar visita',
-      subtitle: widget.visit.title,
-      targetId: widget.visit.id,
     );
   }
 
@@ -115,7 +103,6 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
     Future<Object?> Function() action,
     String fallback, {
     required String done,
-    Future<void> Function()? onNoSignal,
   }) async {
     final scope = AppScope.of(context);
     final navigator = Navigator.of(context);
@@ -126,16 +113,13 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
     });
     try {
       await action();
-      await scope.agenda.refresh();
-      toast.show(done, description: widget.visit.title);
+      if (scope.coordinator?.activity == SyncActivity.offline) {
+        toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
+      } else {
+        toast.show(done, description: widget.visit.title);
+      }
       if (mounted) navigator.pop();
     } on Exception catch (e) {
-      if (onNoSignal != null && isNetworkError(e)) {
-        await onNoSignal();
-        toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
-        if (mounted) setState(() => _busy = false);
-        return;
-      }
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -151,22 +135,22 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([scope.agenda, scope.syncQueue]),
+      listenable: Listenable.merge([scope.agenda, scope.pending]),
       builder: (context, _) {
         // Depois que a finalização sobe, a agenda atualizada diz que fechou.
         final fresh = scope.agenda.snapshot?.visits
             .where((x) => x.id == visit.id)
             .firstOrNull;
         final open = visit.open && fresh?.open != false;
-        final queued = open
-            ? scope.syncQueue.pendingFor(SyncKinds.finalizeVisit, visit.id)
-            : null;
-        return _page(context, open: open, queued: queued);
+        final waiting = scope.pending.of('visits', visit.id);
+        final queued = waiting.where((i) => i.kind == 'finalize').firstOrNull;
+        final photos = waiting.where((i) => i.kind == OutboxKinds.photo || i.kind == OutboxKinds.create).fold(0, (n, i) => n + i.photoCount);
+        return _page(context, open: open, queued: queued, waitingPhotos: photos);
       },
     );
   }
 
-  Widget _page(BuildContext context, {required bool open, SyncJob? queued}) {
+  Widget _page(BuildContext context, {required bool open, PendingItem? queued, int waitingPhotos = 0}) {
     final scope = AppScope.of(context);
     final agenda = scope.agenda;
     final field = agenda.field(visit.fieldId);
@@ -221,11 +205,11 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
                         tone: BadgeTone.success,
                         icon: LucideIcons.circleCheck,
                       ),
-                if (queued != null && queued.blocked && queued.lastError != null)
+                if (queued != null && queued.stopped && queued.error != null)
                   SyncJobActions(
-                    message: queued.lastError!,
+                    message: queued.error!,
                     padding: const EdgeInsets.only(top: 12),
-                    onRetry: () => scope.syncQueue.retry(queued.localId),
+                    onRetry: () => scope.pending.retry(queued),
                     onDiscard: () => SyncJobTile.confirmDiscard(context, queued),
                   ),
               ],
@@ -317,14 +301,26 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
           DetailGroup(
             title: 'Fotos',
             trailing: DetailCount(v.photoCount),
-            padded: v.photoKeys.isNotEmpty,
+            padded: v.photoKeys.isNotEmpty || waitingPhotos > 0,
             children: [
-              if (v.photoKeys.isEmpty)
+              if (waitingPhotos > 0)
+                Padding(
+                  padding: EdgeInsets.only(bottom: v.photoKeys.isEmpty ? 0 : 12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: StatusBadge(
+                      '$waitingPhotos ${pluralize(waitingPhotos, 'foto aguardando envio', 'fotos aguardando envio')}',
+                      tone: BadgeTone.warning,
+                      icon: LucideIcons.cloudUpload,
+                    ),
+                  ),
+                ),
+              if (v.photoKeys.isEmpty && waitingPhotos == 0)
                 const EmptyState(
                   icon: LucideIcons.imageOff,
                   title: 'Nenhuma foto nesta visita',
                 )
-              else
+              else if (v.photoKeys.isNotEmpty)
                 GridView.count(
                   crossAxisCount: 3,
                   mainAxisSpacing: 8,

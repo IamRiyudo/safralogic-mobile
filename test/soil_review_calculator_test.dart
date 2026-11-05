@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
@@ -12,7 +11,6 @@ import 'package:safralogic_mobile/features/calculator/calculator_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/soil/review/calculator_layer_picker.dart';
 import 'package:safralogic_mobile/features/soil/review/review_models.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
 import 'support/onda4_support.dart';
@@ -69,14 +67,11 @@ Future<SpyBackend> _pump(WidgetTester tester, SpyHandler handler) async {
   await service.storage.save(accessToken: sampleAccessToken);
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired)..dio.httpClientAdapter = backend;
-  final visits = VisitQueue(dio: Dio());
-  addTearDown(visits.dispose);
   await tester.pumpWidget(
     AppScope(
       auth: auth,
       api: api,
       agenda: _FakeAgenda(AgendaRepository()),
-      visits: visits,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: const CalculatorPage(fieldId: 1)),
     ),

@@ -1,10 +1,12 @@
-import 'package:dio/dio.dart';
+import 'package:dio/dio.dart' show DioException, DioExceptionType, RequestOptions;
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
-import 'package:safralogic_mobile/core/storage/json_store.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
+import 'package:safralogic_mobile/core/sync/pending_sends.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/core/widgets/app_alert.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
@@ -14,24 +16,9 @@ import 'package:safralogic_mobile/features/field/field_page.dart';
 import 'package:safralogic_mobile/features/field/field_situation.dart';
 import 'package:safralogic_mobile/features/field/fields_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/pending_visit.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
-
-/// Guarda em memória: arquivo de verdade trava o relógio falso do teste.
-class _MemStore extends JsonStore {
-  final data = <String, Object>{};
-
-  @override
-  Future<Object?> read(String name) async => data[name];
-
-  @override
-  Future<void> write(String name, Object value) async => data[name] = value;
-
-  @override
-  Future<void> delete(String name) async => data.remove(name);
-}
+import 'support/visit_support.dart';
 
 class _FakeRepo extends AgendaRepository {
   _FakeRepo(this.local, {this.fail = false}) : super();
@@ -100,23 +87,17 @@ Future<void> _pump(
   AgendaSnapshot? snap, {
   double width = 390,
   bool fail = false,
-  List<PendingVisit> pending = const [],
+  PendingSends? pending,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-
-  final store = _MemStore()
-    ..data['fila_visitas'] = pending.map((v) => v.toJson()).toList();
 
   final backend = FakeBackend((_) => FakeReply(200, {}));
   final service = buildAuthService(backend);
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
   final agenda = AgendaController(_FakeRepo(snap, fail: fail));
-  final visits = VisitQueue(dio: Dio(), store: store);
-  _queue = visits;
-  await visits.start();
   await agenda.start();
 
   await tester.pumpWidget(
@@ -124,7 +105,7 @@ Future<void> _pump(
       auth: auth,
       api: api,
       agenda: agenda,
-      visits: visits,
+      pending: pending,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: page),
     ),
@@ -132,16 +113,7 @@ Future<void> _pump(
   await tester.pump();
 }
 
-late VisitQueue _queue;
-
-/// Como testWidgets, mas encerra a fila (e o relógio de 30 s dela) antes de o
-/// teste terminar, pois o framework confere timers pendentes dentro do corpo.
-void testPage(String name, Future<void> Function(WidgetTester tester) body) {
-  testWidgets(name, (tester) async {
-    await body(tester);
-    _queue.dispose();
-  });
-}
+void testPage(String name, Future<void> Function(WidgetTester tester) body) => testWidgets(name, body);
 
 void main() {
   const widths = [320.0, 390.0, 1024.0];
@@ -354,7 +326,7 @@ void main() {
     expect(find.text('Nenhuma agendada'), findsOneWidget);
     expect(find.text('Não informada'), findsOneWidget);
     expect(find.text('Solo: não informado'), findsOneWidget);
-    expect(find.text('Nenhuma visita nesta safra'), findsOneWidget);
+    expect(find.text('Nenhuma visita neste talhão'), findsOneWidget);
     await tester.tap(find.textContaining('Operações').last);
     await tester.pump();
     expect(find.text('Nenhuma operação nesta safra'), findsOneWidget);
@@ -366,24 +338,31 @@ void main() {
     expect(find.text('Voltar para talhões'), findsOneWidget);
   });
 
-  testPage(
+  testWidgets(
     'visita com erro de envio: motivo escrito, tentar de novo e descartar com confirmação',
     (tester) async {
-      final pending = PendingVisit(
-        localId: 'x1',
-        fieldId: 3,
-        title: 'Visita offline',
-        date: DateTime(2026, 11, 4),
-        createdAt: DateTime(2026, 11, 4),
-        lastError: 'Foto grande demais.',
-        blocked: true,
-      );
-      await _pump(
-        tester,
-        const FieldPage(fieldId: 3),
-        _snap(),
-        pending: [pending],
-      );
+      final stack = VisitStack();
+      addTearDown(() async {
+        stack.pending.closeAccount();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        stack.pending.dispose();
+        await stack.local.close();
+      });
+      await tester.runAsync(() async {
+        await stack.local.seed('fields', {'id': 3, 'farmId': 1, 'identification': 'Talhão 1'});
+        await stack.repository().create(
+          fieldId: 3,
+          title: 'Visita offline',
+          date: DateTime(2026, 11, 4),
+          clientRequestId: 'k',
+        );
+        await stack.local.db.update(stack.local.db.outboxEntries).write(
+          const OutboxEntriesCompanion(state: Value(OutboxStates.blocked), lastError: Value('Foto grande demais.')),
+        );
+        await stack.pending.start();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      });
+      await _pump(tester, const FieldPage(fieldId: 3), _snap(), pending: stack.pending);
       expect(find.text('Aguardando envio'), findsOneWidget);
       expect(find.text('Envio parado'), findsOneWidget);
       expect(find.text('Foto grande demais.'), findsOneWidget);
@@ -395,6 +374,11 @@ void main() {
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(find.text('Visita offline'), findsOneWidget);
+
+      await tester.tap(find.text('Tentar enviar de novo'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+      expect((await tester.runAsync(stack.local.outbox))!.single.state, OutboxStates.pending);
     },
   );
 }

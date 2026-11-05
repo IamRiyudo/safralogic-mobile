@@ -13,7 +13,6 @@ import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'fake_backend.dart';
 
@@ -159,8 +158,6 @@ Future<ScopeHandles> pumpInScope(
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
   final repo = FakeAgendaRepo(snapshot ?? sampleSnapshot());
   final agenda = AgendaController(repo);
-  final visits = VisitQueue(dio: Dio());
-  addTearDown(visits.dispose);
   await agenda.start();
 
   await tester.pumpWidget(
@@ -168,7 +165,6 @@ Future<ScopeHandles> pumpInScope(
       auth: auth,
       api: api,
       agenda: agenda,
-      visits: visits,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: page),
     ),

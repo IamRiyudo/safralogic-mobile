@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/format.dart';
+import '../../core/sync/engine/sync_coordinator.dart';
+import '../../core/uuid.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
@@ -15,18 +18,24 @@ import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
+import '../../core/db/app_database.dart' show OutboxKinds;
+import '../../core/sync/pending_sends.dart';
 import '../agenda/models.dart';
-import '../common/error_text.dart';
+import '../agenda/sync_job_tile.dart' show SyncJobActions;
 import 'remote_photo.dart';
+import 'visit_draft.dart';
 import 'visit_repository.dart';
 
 /// Registro de visita técnica, com fotos. Funciona sem sinal: a visita fica
 /// guardada no aparelho e sobe quando a conexão voltar.
 ///
-/// Com [existing], edita uma visita em aberto já enviada: isso é online (o
-/// servidor confere as regras), a data não muda e diagnóstico, atividades e
-/// próximas etapas passam a ser obrigatórios, como no backend. Ao salvar,
-/// devolve `true` ao fechar.
+/// Com [existing], edita uma visita em aberto: também grava no aparelho e sobe
+/// depois (o servidor confere as regras no envio e a recusa fica na fila), a data
+/// não muda e diagnóstico, atividades e próximas etapas passam a ser obrigatórios,
+/// como no backend. Ao salvar, devolve `true` ao fechar.
+///
+/// O que a pessoa digita vira rascunho no aparelho: se o Android encerrar o app,
+/// o texto volta ao reabrir o formulário.
 class VisitFormPage extends StatefulWidget {
   const VisitFormPage({
     super.key,
@@ -34,20 +43,24 @@ class VisitFormPage extends StatefulWidget {
     required this.fieldName,
     this.existing,
     this.repository,
+    this.drafts,
   });
 
   final int fieldId;
   final String fieldName;
   final Visit? existing;
 
-  /// Troca nos testes; por padrão usa a API do app.
+  /// Troca nos testes; por padrão grava no banco do aparelho.
   final VisitRepository? repository;
+
+  /// Troca nos testes; por padrão guarda na pasta da conta.
+  final VisitDraftStore? drafts;
 
   @override
   State<VisitFormPage> createState() => _VisitFormPageState();
 }
 
-class _VisitFormPageState extends State<VisitFormPage> {
+class _VisitFormPageState extends State<VisitFormPage> with WidgetsBindingObserver {
   final _form = GlobalKey<FormState>();
   final _titulo = TextEditingController();
   final _diagnostico = TextEditingController();
@@ -67,6 +80,15 @@ class _VisitFormPageState extends State<VisitFormPage> {
   /// Erro de câmera ou de gravação: fica no topo do corpo, não em aviso passageiro.
   String? _erro;
 
+  /// Chave de envio do formulário: nasce uma vez, então salvar de novo (ou reenviar)
+  /// nunca cria uma segunda visita.
+  final String _clientRequestId = newUuid();
+
+  VisitDraftStore? _rascunhos;
+  Timer? _gravarRascunho;
+  bool _rascunhoEncerrado = false;
+  bool _rascunhoLido = false;
+
   @override
   void initState() {
     super.initState();
@@ -80,10 +102,82 @@ class _VisitFormPageState extends State<VisitFormPage> {
       _itens.addAll(v.diagnosticItems);
       _fotosGravadas = List.of(v.photoKeys);
     }
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_rascunhoLido) return;
+    _rascunhoLido = true;
+    final store = AppScope.of(context).accountStore;
+    _rascunhos = widget.drafts ?? (store == null ? null : VisitDraftStore(store));
+    unawaited(_recuperarRascunho());
+  }
+
+  /// O Android pode encerrar o app em segundo plano: o que foi digitado volta.
+  Future<void> _recuperarRascunho() async {
+    final rascunhos = _rascunhos;
+    if (rascunhos == null) return;
+    final draft = await rascunhos.read(widget.fieldId, visitId: widget.existing?.id);
+    if (draft == null || !mounted || _rascunhoEncerrado) return;
+    setState(() {
+      _titulo.text = draft.title;
+      _diagnostico.text = draft.diagnostico;
+      _atividades.text = draft.atividades;
+      _proximasEtapas.text = draft.proximasEtapas;
+      if (!_edicao) _data = draft.date;
+      _itens
+        ..clear()
+        ..addAll(draft.items);
+    });
+    AppToast.of(context).show('Rascunho recuperado', description: 'O que você digitou antes foi mantido.');
+  }
+
+  /// Grava pouco depois da última digitação, e na hora se o app vai para segundo plano.
+  void _agendarRascunho() {
+    if (_rascunhos == null || _rascunhoEncerrado) return;
+    _gravarRascunho?.cancel();
+    _gravarRascunho = Timer(const Duration(milliseconds: 600), _gravarAgora);
+  }
+
+  Future<void> _gravarAgora() async {
+    _gravarRascunho?.cancel();
+    final rascunhos = _rascunhos;
+    if (rascunhos == null || _rascunhoEncerrado) return;
+    final id = widget.existing?.id;
+    if (!_alterado) return rascunhos.clear(widget.fieldId, visitId: id);
+    await rascunhos.write(
+      widget.fieldId,
+      VisitDraft(
+        title: _titulo.text,
+        diagnostico: _diagnostico.text,
+        atividades: _atividades.text,
+        proximasEtapas: _proximasEtapas.text,
+        date: _data,
+        items: List.of(_itens),
+      ),
+      visitId: id,
+    );
+  }
+
+  /// Salvou ou descartou: o rascunho não serve mais.
+  Future<void> _apagarRascunho() async {
+    _rascunhoEncerrado = true;
+    _gravarRascunho?.cancel();
+    await _rascunhos?.clear(widget.fieldId, visitId: widget.existing?.id);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) return;
+    if (_gravarRascunho?.isActive ?? false) unawaited(_gravarAgora());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _gravarRascunho?.cancel();
     _titulo.dispose();
     _diagnostico.dispose();
     _atividades.dispose();
@@ -98,7 +192,10 @@ class _VisitFormPageState extends State<VisitFormPage> {
       firstDate: DateTime.now().subtract(const Duration(days: 365)),
       lastDate: DateTime.now().add(const Duration(days: 30)),
     );
-    if (data != null) setState(() => _data = data);
+    if (data != null) {
+      setState(() => _data = data);
+      _agendarRascunho();
+    }
   }
 
   /// Fotos reduzidas (lado maior de 1600 px, qualidade 70): ficam bem abaixo
@@ -145,83 +242,51 @@ class _VisitFormPageState extends State<VisitFormPage> {
       _salvando = true;
       _erro = null;
     });
-    if (_edicao) return _salvarEdicao();
-    final queue = AppScope.of(context).visits;
+    final scope = AppScope.of(context);
+    final repository = widget.repository ?? VisitRepository.fromScope(scope);
+    final navigator = Navigator.of(context);
     final toast = AppToast.of(context);
+    _gravarRascunho?.cancel();
     try {
-      final localId = await queue.add(
-        fieldId: widget.fieldId,
-        title: _titulo.text.trim(),
-        date: _data,
-        diagnostico: _diagnostico.text.trim(),
-        atividades: _atividades.text.trim(),
-        proximasEtapas: _proximasEtapas.text.trim(),
-        photoPaths: _fotos.map((f) => f.path).toList(),
-        diagnosticItems: List.of(_itens),
-        announceWhenSent: false,
-      );
-      // Espera um pouco pelo envio, para dizer ao agrônomo o que aconteceu.
-      final limite = DateTime.now().add(const Duration(seconds: 10));
-      while (queue.isPending(localId) &&
-          queue.syncing &&
-          DateTime.now().isBefore(limite)) {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      }
-      if (!mounted) return;
-      final enviada = !queue.isPending(localId);
-      if (enviada) {
-        toast.show('Visita salva', description: _titulo.text.trim());
+      if (_edicao) {
+        await repository.update(
+          widget.existing!.id,
+          title: _titulo.text.trim(),
+          diagnostico: _diagnostico.text.trim(),
+          atividades: _atividades.text.trim(),
+          proximasEtapas: _proximasEtapas.text.trim(),
+          items: List.of(_itens),
+          keptPhotoKeys: List.of(_fotosGravadas),
+          newPhotoPaths: _fotos.map((f) => f.path).toList(),
+        );
       } else {
-        queue.announceWhenSent(localId);
+        await repository.create(
+          fieldId: widget.fieldId,
+          title: _titulo.text.trim(),
+          date: _data,
+          clientRequestId: _clientRequestId,
+          diagnostico: _diagnostico.text.trim(),
+          atividades: _atividades.text.trim(),
+          proximasEtapas: _proximasEtapas.text.trim(),
+          items: List.of(_itens),
+          photoPaths: _fotos.map((f) => f.path).toList(),
+        );
+      }
+      await _apagarRascunho();
+      if (!mounted) return;
+      if (scope.coordinator?.activity == SyncActivity.offline) {
         toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
+      } else {
+        toast.show('Visita salva', description: _titulo.text.trim());
       }
       _podeSair = true;
-      Navigator.of(context).pop();
+      navigator.pop(_edicao ? true : null);
     } catch (e) {
       debugPrint('Falha ao salvar visita: $e');
       if (!mounted) return;
       setState(() {
         _salvando = false;
         _erro = 'Não foi possível salvar a visita no aparelho.';
-      });
-    }
-  }
-
-  /// Edição online. Ordem: primeiro o `PUT` com as fotos que ficam, depois as
-  /// fotos novas, uma a uma. O inverso apagaria as novas, pois o servidor
-  /// remove da visita toda foto que não está na lista do `PUT`.
-  Future<void> _salvarEdicao() async {
-    final scope = AppScope.of(context);
-    final repository = widget.repository ?? VisitRepository(scope.api.dio);
-    final navigator = Navigator.of(context);
-    final toast = AppToast.of(context);
-    try {
-      await repository.update(
-        widget.existing!.id,
-        title: _titulo.text.trim(),
-        diagnostico: _diagnostico.text.trim(),
-        atividades: _atividades.text.trim(),
-        proximasEtapas: _proximasEtapas.text.trim(),
-        items: List.of(_itens),
-        keptPhotoKeys: List.of(_fotosGravadas),
-      );
-      while (_fotos.isNotEmpty) {
-        final updated = await repository.uploadPhoto(widget.existing!.id, _fotos.first.path);
-        _fotos.removeAt(0);
-        _fotosGravadas = List.of(updated.photoKeys);
-      }
-      await scope.agenda.refresh();
-      if (!mounted) return;
-      toast.show('Visita salva', description: _titulo.text.trim());
-      _podeSair = true;
-      navigator.pop(true);
-    } on Exception catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _salvando = false;
-        _erro = _fotos.isNotEmpty && _fotosGravadas.isNotEmpty
-            ? '${errorText(e, 'Não foi possível salvar a visita.')} Os dados já foram salvos; toque em Salvar para enviar as fotos que faltam.'
-            : errorText(e, 'Não foi possível salvar a visita.');
       });
     }
   }
@@ -246,9 +311,10 @@ class _VisitFormPageState extends State<VisitFormPage> {
     if (item != null) {
       setState(
         () => _itens.add(
-          DiagnosticItem(name: item.name, type: item.type, nivel: 'LEVE'),
+          DiagnosticItem(name: item.name, type: item.type, nivel: 'LEVE', libraryItemId: item.id),
         ),
       );
+      _agendarRascunho();
     }
   }
 
@@ -296,11 +362,16 @@ class _VisitFormPageState extends State<VisitFormPage> {
       destructive: true,
     );
     if (!sair || !mounted) return;
+    await _apagarRascunho();
+    if (!mounted) return;
     setState(() => _podeSair = true);
     Navigator.of(context).pop();
   }
 
-  void _mudou() => setState(() {});
+  void _mudou() {
+    setState(() {});
+    _agendarRascunho();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -514,7 +585,10 @@ class _VisitFormPageState extends State<VisitFormPage> {
                         tooltip: 'Remover ${item.name}',
                         icon: const Icon(LucideIcons.x, size: 20),
                         color: AppColors.textoSecundario,
-                        onPressed: () => setState(() => _itens.removeAt(i)),
+                        onPressed: () {
+                          setState(() => _itens.removeAt(i));
+                          _agendarRascunho();
+                        },
                       ),
                     ),
                   ],
@@ -523,13 +597,17 @@ class _VisitFormPageState extends State<VisitFormPage> {
                 _SeveritySelector(
                   itemName: item.name,
                   value: item.nivel,
-                  onChanged: (n) => setState(
-                    () => _itens[i] = DiagnosticItem(
-                      name: item.name,
-                      type: item.type,
-                      nivel: n,
-                    ),
-                  ),
+                  onChanged: (n) {
+                    setState(
+                      () => _itens[i] = DiagnosticItem(
+                        name: item.name,
+                        type: item.type,
+                        nivel: n,
+                        libraryItemId: item.libraryItemId,
+                      ),
+                    );
+                    _agendarRascunho();
+                  },
                 ),
               ],
             ),
@@ -724,7 +802,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
                 DetailLine(
                   label: 'Depois de salvar',
                   value: _edicao
-                      ? 'As alterações são enviadas agora; é preciso estar com sinal.'
+                      ? 'As alterações ficam guardadas no celular e sobem sozinhas quando houver sinal.'
                       : 'A visita fica guardada no celular e sobe sozinha quando houver sinal.',
                 ),
               ],
@@ -906,41 +984,37 @@ class _SeveritySelector extends StatelessWidget {
 class PendingVisitTile extends StatelessWidget {
   const PendingVisitTile({
     super.key,
-    required this.localId,
-    required this.title,
+    required this.item,
     required this.subtitle,
-    required this.status,
-    this.error,
   });
 
-  final String localId;
-  final String title;
+  final PendingItem item;
   final String subtitle;
-  final String status;
-  final String? error;
 
   Future<void> _descartar(BuildContext context) async {
-    final queue = AppScope.of(context).visits;
+    final pending = AppScope.of(context).pending;
     final confirmou = await showConfirmDialog(
       context,
       title: 'Descartar esta visita?',
-      message: 'Ela e as fotos serão apagadas do celular.',
+      message: item.kind == OutboxKinds.create
+          ? 'Ela e as fotos serão apagadas do celular.'
+          : 'As fotos que ainda não subiram serão apagadas do celular.',
       confirmLabel: 'Descartar',
       destructive: true,
     );
-    if (confirmou) await queue.discard(localId);
+    if (confirmou) await pending.discard(item);
   }
 
   @override
   Widget build(BuildContext context) {
-    final erro = error;
-    final queue = AppScope.of(context).visits;
+    final erro = item.stopped ? item.error : null;
+    final pending = AppScope.of(context).pending;
     return Surface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ListRow(
-            title: title,
+            title: (item.data['title'] as String?) ?? 'Visita',
             subtitle: subtitle,
             leading: Icon(
               erro == null
@@ -952,44 +1026,16 @@ class PendingVisitTile extends StatelessWidget {
             meta: Align(
               alignment: Alignment.centerLeft,
               child: StatusBadge(
-                status,
+                item.statusLabel,
                 tone: erro == null ? BadgeTone.warning : BadgeTone.danger,
               ),
             ),
           ),
           if (erro != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppAlert(message: erro),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => queue.retry(localId),
-                          icon: const Icon(LucideIcons.rotateCw, size: 16),
-                          label: const Text('Tentar de novo'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _descartar(context),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.erroForte,
-                            side: const BorderSide(color: AppColors.erro),
-                          ),
-                          icon: const Icon(LucideIcons.trash2, size: 16),
-                          label: const Text('Descartar'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            SyncJobActions(
+              message: erro,
+              onRetry: () => pending.retry(item),
+              onDiscard: () => _descartar(context),
             ),
         ],
       ),
