@@ -1,0 +1,97 @@
+import 'package:dio/dio.dart';
+
+import '../../core/api/api_client.dart';
+import 'assistant_models.dart';
+import 'sse_parser.dart';
+
+/// Por que a pergunta não foi respondida.
+enum AssistantFailure { offline, timeout, tooLarge, rateLimited, server }
+
+class AssistantException implements Exception {
+  const AssistantException(this.failure, this.message);
+
+  final AssistantFailure failure;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Tempo sem receber nenhum byte antes de desistir (o relógio de 60 s do web).
+/// No Dio, `receiveTimeout` vale para cada pedaço recebido, não para o total.
+const assistantIdleTimeout = Duration(seconds: 60);
+
+/// Fala com `POST /ai/stream` (SSE) e devolve os eventos já interpretados.
+/// A chamada gasta IA paga: só o controller a dispara, por ação da pessoa.
+class AssistantService {
+  AssistantService(this._dio);
+
+  final Dio _dio;
+
+  Stream<AssistantEvent> ask(
+    String message, {
+    Attachment? attachment,
+    CancelToken? cancelToken,
+  }) async* {
+    try {
+      final response = await _dio.post<ResponseBody>(
+        '/ai/stream',
+        data: {
+          'message': message,
+          'fileBase64': attachment?.base64,
+          'mimeType': attachment?.mimeType,
+        },
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: {Headers.acceptHeader: 'text/event-stream'},
+          receiveTimeout: assistantIdleTimeout,
+        ),
+      );
+      final body = response.data;
+      if (body == null) {
+        throw const AssistantException(
+          AssistantFailure.server,
+          'O assistente não respondeu. Tente de novo.',
+        );
+      }
+      // `await for` e não `yield*`: o `yield*` repassa o erro do stream sem
+      // passar pelo catch abaixo, e a falha no meio da resposta ficaria crua.
+      await for (final event in parseAssistantStream(body.stream)) {
+        yield event;
+      }
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) rethrow;
+      throw _translate(e);
+    }
+  }
+
+  AssistantException _translate(DioException e) {
+    if (e.type == DioExceptionType.receiveTimeout) {
+      return const AssistantException(
+        AssistantFailure.timeout,
+        'A resposta demorou demais e foi interrompida.',
+      );
+    }
+    if (isNetworkError(e)) {
+      return const AssistantException(
+        AssistantFailure.offline,
+        'O assistente precisa de conexão. Verifique o sinal e tente de novo.',
+      );
+    }
+    return switch (e.response?.statusCode) {
+      413 => const AssistantException(
+        AssistantFailure.tooLarge,
+        'O arquivo é grande demais para enviar. O limite é 10 MB.',
+      ),
+      429 => const AssistantException(
+        AssistantFailure.rateLimited,
+        'Muitas mensagens em pouco tempo. Aguarde um instante e tente de novo.',
+      ),
+      _ => const AssistantException(
+        AssistantFailure.server,
+        'O assistente não conseguiu responder agora. Tente de novo em instantes.',
+      ),
+    };
+  }
+}

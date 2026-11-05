@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../core/data/paged_list.dart';
 import '../../core/storage/json_store.dart';
 import 'models.dart';
 
@@ -60,6 +61,7 @@ class AgendaRepository {
   final JsonStore _store;
 
   static const _file = 'agenda';
+  static const _pageSize = 200;
 
   Future<AgendaSnapshot?> loadLocal() async =>
       AgendaSnapshot.fromJson(await _store.read(_file));
@@ -67,20 +69,21 @@ class AgendaRepository {
   Future<void> clearLocal() => _store.delete(_file);
 
   /// Baixa tudo de novo. Lança DioException se não houver conexão.
-  Future<AgendaSnapshot> sync() async {
+  /// Só guarda no aparelho se [isCurrent] confirmar que a conta ainda é a mesma.
+  Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async {
     final results = await Future.wait([
-      _page('/farms', {'size': 200}),
-      _page('/fields', {'size': 500}),
-      _page('/operations', {'size': 500, 'sort': 'date,asc'}),
-      _page('/agricultural-libraries', {'size': 500, 'sort': 'name,asc'}),
+      _all('/farms', sort: ['name,asc', 'id,asc']),
+      _all('/fields', sort: ['identification,asc', 'id,asc']),
+      _all('/operations', sort: ['date,asc', 'id,asc']),
+      _all('/agricultural-libraries', sort: ['name,asc', 'id,asc']),
     ]);
     final farms = results[0].map(Farm.fromJson).toList();
     final fields = results[1].map(Field.fromJson).toList();
     final operations = results[2].map(Operation.fromJson).toList();
     final library = results[3].map(LibraryItem.fromJson).toList();
 
-    // O backend ainda não tem a lista de visitas de todos os talhões
-    // (card WEB-02), então busca talhão por talhão.
+    // Busca talhão por talhão para trazer só a safra ativa. A rota geral
+    // GET /visits entra junto do motor de sincronização.
     final visitLists = await Future.wait(fields.map(_visitsOf));
     final visits = visitLists.expand((l) => l).map(Visit.fromJson).toList();
 
@@ -92,18 +95,41 @@ class AgendaRepository {
       visits: visits,
       library: library,
     );
-    await _store.write(_file, snapshot.toJson());
+    if (isCurrent?.call() ?? true) await _store.write(_file, snapshot.toJson());
     return snapshot;
   }
 
-  /// Visitas do ciclo ativo do talhão. Talhão sem ciclo ativo responde 404:
-  /// nesse caso não há visitas para mostrar.
+  /// Visitas do ciclo ativo do talhão. Sem ciclo ativo o backend novo responde
+  /// 200 vazio; o 404 só vem de backend antigo e continua tratado como "sem visitas".
   Future<List<Map<String, dynamic>>> _visitsOf(Field field) async {
     try {
       return await _page('/fields/${field.id}/visits', {'size': 50, 'sort': 'date,desc'});
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) return const [];
       rethrow;
+    }
+  }
+
+  /// Todas as páginas de uma lista. Parar na primeira cortaria os registros
+  /// mais novos sem aviso. O `id` no fim da ordem impede que dois registros de
+  /// mesmo valor troquem de lugar entre uma página e outra.
+  Future<List<Map<String, dynamic>>> _all(
+    String path, {
+    required List<String> sort,
+  }) async {
+    final items = <Map<String, dynamic>>[];
+    for (var page = 0; ; page++) {
+      final response = await _dio.get<dynamic>(
+        path,
+        queryParameters: {'page': page, 'size': _pageSize, 'sort': sort},
+      );
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        return (data as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+      }
+      final result = PageResult<Map<String, dynamic>>.fromJson(data, (item) => item);
+      items.addAll(result.items);
+      if (result.isLast || result.items.isEmpty) return items;
     }
   }
 

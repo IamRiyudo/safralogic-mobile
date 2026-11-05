@@ -10,14 +10,13 @@ Anotações do que ficou para depois. Atualizado em 05/11/2026.
 - Finalizar visita pelo celular, como já existe no web.
 - Guardar as fotos das visitas no celular para ver sem sinal (hoje só carregam com internet).
 - Trocar o armazenamento em arquivos JSON pelo banco Drift (SQLite), como diz o plano da sprint. As telas não mudam, só os repositórios.
-- Tela de login: criar um tema visual do Keycloak com a cara do SafraLogic e deixar a página em português.
 - Mais testes: telas (widget tests) e um teste do fluxo completo de visita sem sinal.
 - Aplicar o padrão visual do web (seções, rótulos, botões) nas telas de detalhe da visita e da operação.
 
 ## Backend (avisar o grupo)
 
 - A imagem `minio/minio` foi removida do Docker Hub. No meu `docker-compose.yml` troquei pelo SeaweedFS; falta levar essa troca para o repositório.
-- Colocar o client `safralogic-mobile` no `keycloak/realm-export.json` (público, fluxo padrão, PKCE S256, redirect `br.com.safralogic.mobile:/oauthredirect`). Hoje cada um precisa criar à mão.
+- ~~Colocar o client `safralogic-mobile` no `keycloak/realm-export.json`.~~ Resolvido: o app deixou de usar o Keycloak direto e passou a fazer o login nativo pelo backend (`/auth/login`), então não existe mais client, redirect nem `KEYCLOAK_URL`.
 - Criar visita deveria aceitar um identificador vindo do celular, para o reenvio nunca duplicar. Hoje o app procura a visita pelo título, data e textos antes de reenviar.
 - Lista de visitas de todos os talhões do agrônomo (card WEB-02). Hoje o app faz uma chamada por talhão.
 - Agendar operação em talhão sem safra ativa dá erro 500. Deveria responder com uma mensagem clara, e o web deveria avisar antes.
@@ -28,6 +27,5 @@ Anotações do que ficou para depois. Atualizado em 05/11/2026.
 ## Ambiente de desenvolvimento (Windows)
 
 - Projeto no disco D: e cache do Flutter no C: quebram a compilação incremental do Kotlin. Deixei `kotlin.incremental=false` em `android/gradle.properties`.
-- Tirei `android:taskAffinity=""` do `AndroidManifest.xml`: sem isso o login do Keycloak não volta para o app.
 - Emulador: acertar o fuso para São Paulo, senão "hoje" e "ontem" saem trocados na agenda.
-- Sempre rodar `adb reverse tcp:8092 tcp:8092` e `adb reverse tcp:8081 tcp:8081` depois de ligar o emulador ou conectar o celular.
+- Sempre rodar `adb reverse tcp:8092 tcp:8092` depois de ligar o emulador ou conectar o celular.

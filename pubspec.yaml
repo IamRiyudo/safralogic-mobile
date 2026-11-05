@@ -36,11 +36,18 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  flutter_appauth: ^13.0.0
   flutter_secure_storage: ^11.2.0
   dio: ^5.11.1
   path_provider: ^2.1.6
   image_picker: ^1.2.4
+  lucide_icons_flutter: ^4.0.2
+  flutter_map: ^8.3.2
+  latlong2: ^0.10.1
+  pdfrx: ^2.11.0
+  share_plus: ^13.3.1
+  file_picker: ^13.3.2
+  drift: ^2.35.3
+  sqlite3: ^3.9.0
 
 dev_dependencies:
   flutter_test:
@@ -52,17 +59,29 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  drift_dev: ^2.35.2
+  build_runner: ^2.17.1
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
+# Troca o SQLite embutido pelo SQLite3MultipleCiphers: o banco do aparelho é cifrado.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+
 flutter:
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # A foto do login, a mesma do sistema web.
+  assets:
+    - assets/images/milho.jpg
 
   # Inter, a mesma fonte do sistema web (licença em assets/fonts/OFL-Inter.txt).
   # Vai dentro do app para funcionar sem internet.

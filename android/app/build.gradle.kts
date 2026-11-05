@@ -27,10 +27,6 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-
-        // Retorno do login do Keycloak (flutter_appauth). Em minúsculas e igual
-        // ao redirect URI do client "safralogic-mobile" no Keycloak.
-        manifestPlaceholders += mapOf("appAuthRedirectScheme" to "br.com.safralogic.mobile")
     }
 
     buildTypes {

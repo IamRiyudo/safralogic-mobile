@@ -1,19 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
-import '../agenda/agenda_widgets.dart';
+import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/confirm_dialog.dart';
+import '../../core/widgets/list_rows.dart';
+import '../../core/widgets/page_header.dart';
+import '../../core/widgets/status_badge.dart';
+import '../../core/widgets/surface.dart';
+import '../agenda/agenda_controller.dart';
+import '../agenda/models.dart';
 import '../agenda/operation_detail_page.dart';
+import '../agenda/operation_style.dart';
+import '../calculator/calculator_page.dart';
+import '../cycles/cycles_tab.dart';
+import '../soil/soil_tab.dart';
+import '../visit/pending_visit.dart';
 import '../visit/visit_detail_page.dart';
 import '../visit/visit_form_page.dart';
+import 'field_form_page.dart';
+import 'field_situation.dart';
 
-/// Ficha do talhão: dados do talhão, operações e visitas, a partir do que está
+/// Ficha do talhão: resumo, operações e visitas, a partir do que está
 /// guardado no aparelho (abre sem sinal).
-class FieldPage extends StatelessWidget {
+class FieldPage extends StatefulWidget {
   const FieldPage({super.key, required this.fieldId});
 
   final int fieldId;
+
+  @override
+  State<FieldPage> createState() => _FieldPageState();
+}
+
+enum _Tab { visits, operations, cycles, soil }
+
+class _FieldPageState extends State<FieldPage> {
+  _Tab _tab = _Tab.visits;
 
   @override
   Widget build(BuildContext context) {
@@ -23,124 +47,702 @@ class FieldPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([agenda, scope.visits]),
       builder: (context, _) {
-        final field = agenda.field(fieldId);
+        final field = agenda.field(widget.fieldId);
         final farm = field == null ? null : agenda.farm(field.farmId);
-        final operations = agenda.operationsOf(fieldId);
-        final visits = agenda.visitsOf(fieldId);
-        final pendentes = scope.visits.of(fieldId);
 
         return Scaffold(
-          appBar: AppBar(title: Text(field?.identification ?? 'Talhão')),
-          floatingActionButton: field == null
-              ? null
-              : FloatingActionButton.extended(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => VisitFormPage(fieldId: fieldId, fieldName: field.identification),
-                  )),
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: const Text('Registrar visita'),
-                ),
-          body: field == null
-              ? const Center(child: Text('Talhão não encontrado nos dados salvos.'))
-              : RefreshIndicator(
-                  onRefresh: agenda.refresh,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                    children: [
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (farm != null) ...[
-                                Text(farm.name,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w600)),
-                                if (farm.place.isNotEmpty)
-                                  Text(farm.place,
-                                      style: const TextStyle(color: AppColors.textoSecundario)),
-                                const Divider(height: 24),
-                              ],
-                              _Info('Cultura atual', field.currentCrop ?? '-'),
-                              _Info('Área', field.area == null ? '-' : '${formatNumber(field.area)} ha'),
-                              _Info('Tipo de solo', field.soilType ?? '-'),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (pendentes.isNotEmpty) ...[
-                        SectionTitle('Aguardando envio', count: pendentes.length),
-                        for (final p in pendentes) ...[
-                          PendingVisitTile(
-                            localId: p.localId,
-                            title: p.title,
-                            subtitle: '${formatDate(p.date)} · ${p.photos.length} foto(s)',
-                            status: p.statusLabel,
-                            error: p.lastError,
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                      ],
-                      SectionTitle('Visitas do ciclo atual', count: visits.length),
-                      if (visits.isEmpty) const EmptyHint('Nenhuma visita registrada.'),
-                      for (final v in visits) ...[
-                        VisitTile(
-                          visit: v,
-                          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                            builder: (_) => VisitDetailPage(visit: v, showFieldButton: false),
-                          )),
-                          subtitle: [
-                            if (v.diagnostico != null && v.diagnostico!.isNotEmpty) v.diagnostico!,
-                            if (v.photoCount > 0) '${v.photoCount} foto(s)',
-                          ].join(' · '),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      SectionTitle('Operações', count: operations.length),
-                      if (operations.isEmpty) const EmptyHint('Nenhuma operação cadastrada.'),
-                      for (final o in operations) ...[
-                        OperationTile(
-                          operation: o,
-                          showDay: true,
-                          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                            builder: (_) => OperationDetailPage(operation: o, showFieldButton: false),
-                          )),
-                          subtitle: [
-                            ?o.productDescription,
-                            ?o.dosage,
-                            if (o.area != null) '${formatNumber(o.area)} ha',
-                          ].join(' · '),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                    ],
-                  ),
-                ),
+          appBar: AppBar(
+            title: Text(farm?.name ?? 'Talhões'),
+            actions: field == null ? null : [FieldActionButtons(field: field)],
+          ),
+          body: RefreshIndicator(
+            onRefresh: agenda.refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              children: field == null
+                  ? _missing(context, agenda)
+                  : _content(context, scope, field, farm),
+            ),
+          ),
         );
       },
     );
   }
+
+  List<Widget> _missing(BuildContext context, AgendaController agenda) {
+    if (agenda.snapshot == null && agenda.sync == SyncState.syncing) {
+      return const [
+        Surface(
+          padding: EdgeInsets.all(16),
+          child: Column(
+            children: [
+              Skeleton(height: 32),
+              SizedBox(height: 16),
+              Skeleton(height: 96),
+              SizedBox(height: 16),
+              Skeleton(height: 64),
+            ],
+          ),
+        ),
+      ];
+    }
+    return [
+      Surface(
+        child: EmptyState(
+          icon: LucideIcons.searchX,
+          title: 'Talhão não encontrado',
+          message: 'Ele pode ter sido excluído, ou ainda não foi baixado para o celular.',
+          action: OutlinedButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            child: const Text('Voltar para talhões'),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _content(
+    BuildContext context,
+    AppScope scope,
+    Field field,
+    Farm? farm,
+  ) {
+    final agenda = scope.agenda;
+    final operations = agenda.operationsOf(field.id);
+    final visits = agenda.visitsOf(field.id);
+    final pending = scope.visits.of(field.id);
+    final situation = FieldSituation(operations);
+    final crop = field.currentCrop ?? 'Sem cultura';
+
+    return [
+      PageHeader(
+        title: field.identification,
+        subtitle: farm == null ? crop : '$crop, na ${farm.name}',
+      ),
+      if (agenda.sync == SyncState.offline ||
+          agenda.sync == SyncState.error) ...[
+        const SizedBox(height: 16),
+        AppAlert(
+          kind: AlertKind.warning,
+          icon: agenda.sync == SyncState.offline ? LucideIcons.cloudOff : null,
+          message: agenda.sync == SyncState.offline
+              ? 'Sem sinal. Mostrando dados salvos${_since(agenda)}.'
+              : 'Não foi possível atualizar. Mostrando dados salvos${_since(agenda)}.',
+          actionLabel: 'Tentar de novo',
+          onAction: agenda.refresh,
+        ),
+      ],
+      const SizedBox(height: 24),
+      _Summary(field: field, situation: situation),
+      const SizedBox(height: 24),
+      Surface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TabBar(
+              tab: _tab,
+              visits: visits.length + pending.length,
+              operations: operations.length,
+              onChanged: (t) => setState(() => _tab = t),
+            ),
+            switch (_tab) {
+              _Tab.visits => _VisitsTab(field: field, visits: visits, pending: pending),
+              _Tab.operations => _OperationsTab(operations: operations, situation: situation),
+              _Tab.cycles => CyclesTab(
+                fieldId: field.id,
+                culture: field.currentCrop,
+                onChanged: agenda.refresh,
+              ),
+              _Tab.soil => SoilTab(
+                fieldId: field.id,
+                onOpenCalculator: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => CalculatorPage(fieldId: field.id)),
+                ),
+              ),
+            },
+          ],
+        ),
+      ),
+    ];
+  }
+
+  String _since(AgendaController agenda) {
+    final synced = agenda.snapshot?.syncedAt;
+    return synced == null ? '' : ' de ${formatDateTime(synced)}';
+  }
 }
 
-class _Info extends StatelessWidget {
-  const _Info(this.label, this.value);
+/// Resumo do talhão (`ResumoTalhao` do web): próxima operação, área e quantas
+/// operações já foram feitas. No celular a próxima operação vem primeiro (é a
+/// que pede ação) e área e progresso dividem a linha de baixo.
+class _Summary extends StatelessWidget {
+  const _Summary({required this.field, required this.situation});
 
-  final String label;
-  final String value;
+  final Field field;
+  final FieldSituation situation;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+    final texts = Theme.of(context).textTheme;
+    final grey = texts.bodySmall?.copyWith(color: AppColors.textoSecundario);
+    final next = situation.next;
+
+    final nextCell = Padding(
+      padding: const EdgeInsets.all(20),
+      child: next == null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Próxima operação', style: grey),
+                const SizedBox(height: 4),
+                Text(
+                  'Nenhuma agendada',
+                  style: texts.bodyLarge?.copyWith(
+                    color: AppColors.textoSecundario,
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Metric(label: 'Próxima operação', value: next.type.label),
+                const SizedBox(height: 4),
+                Text(
+                  situation.when(next),
+                  style: texts.bodySmall?.copyWith(
+                    color: situation.whenColor(next),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+    );
+
+    final big = texts.displaySmall?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final unit = texts.titleLarge?.copyWith(
+      color: AppColors.textoSecundario,
+      fontWeight: FontWeight.w400,
+    );
+
+    final areaCell = Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: Text(label, style: const TextStyle(color: AppColors.textoSecundario))),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w500)),
+          Text('Área', style: grey),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                text: field.area == null
+                    ? 'Não informada'
+                    : formatNumber(field.area),
+                style: field.area == null
+                    ? texts.bodyLarge?.copyWith(
+                        color: AppColors.textoSecundario,
+                      )
+                    : big,
+                children: [
+                  if (field.area != null) TextSpan(text: ' ha', style: unit),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text('Solo: ${field.soilType ?? 'não informado'}', style: grey),
         ],
       ),
+    );
+
+    final total = situation.total;
+    final doneCell = Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Operações feitas', style: grey),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                text: '${situation.done}',
+                style: big,
+                children: [TextSpan(text: ' de $total', style: unit)],
+              ),
+            ),
+          ),
+          if (total > 0) ...[
+            const SizedBox(height: 12),
+            ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: situation.done / total,
+                  minHeight: 8,
+                  backgroundColor: AppColors.divisoria,
+                  color: AppColors.sucesso,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              situation.summary,
+              style: texts.bodySmall?.copyWith(
+                color: situation.overdue > 0
+                    ? AppColors.erroForte
+                    : AppColors.textoSecundario,
+                fontWeight: situation.overdue > 0
+                    ? FontWeight.w500
+                    : FontWeight.w400,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    return Semantics(
+      container: true,
+      label: 'Resumo do talhão',
+      child: Surface(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            if (c.maxWidth < 360) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  nextCell,
+                  const Divider(),
+                  areaCell,
+                  const Divider(),
+                  doneCell,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                nextCell,
+                const Divider(),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: areaCell),
+                      const VerticalDivider(),
+                      Expanded(child: doneCell),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Abas da ficha (`Tabs` do web): faixa `muted/60`, aba ativa em cartão com
+/// filete verde embaixo, contagem em cinza quando já se sabe. Alvo de 48 px.
+/// Com quatro abas, abaixo de 100 px por aba a faixa rola na horizontal.
+class _TabBar extends StatelessWidget {
+  const _TabBar({
+    required this.tab,
+    required this.visits,
+    required this.operations,
+    required this.onChanged,
+  });
+
+  final _Tab tab;
+  final int visits;
+  final int operations;
+  final ValueChanged<_Tab> onChanged;
+
+  static const _minTabWidth = 112.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = <(_Tab, String, int?)>[
+      (_Tab.visits, 'Visitas', visits),
+      (_Tab.operations, 'Operações', operations),
+      (_Tab.cycles, 'Safras', null),
+      (_Tab.soil, 'Laudos', null),
+    ];
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.apoio60,
+        border: Border(bottom: BorderSide(color: AppColors.divisoria)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final fits = c.maxWidth >= _minTabWidth * tabs.length;
+          final buttons = [
+            for (final t in tabs)
+              fits
+                  ? Expanded(child: _tabButton(context, t.$1, t.$2, t.$3))
+                  : SizedBox(width: _minTabWidth, child: _tabButton(context, t.$1, t.$2, t.$3)),
+          ];
+          return fits
+              ? Row(children: buttons)
+              : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: buttons));
+        },
+      ),
+    );
+  }
+
+  Widget _tabButton(BuildContext context, _Tab value, String label, int? count) {
+    final selected = tab == value;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: selected ? null : () => onChanged(value),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.cartao : null,
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? AppColors.marca : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
+          child: Text.rich(
+            TextSpan(
+              text: label,
+              children: [
+                if (count != null)
+                  TextSpan(
+                    text: '  $count',
+                    style: const TextStyle(
+                      color: AppColors.textoSecundario,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+              ],
+            ),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: selected ? AppColors.texto : AppColors.textoSecundario,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+const _pageSize = 20;
+
+/// Lista que cresce nasce paginada: 20 por vez, com o total escrito.
+class _Paged extends StatefulWidget {
+  const _Paged({required this.count, required this.itemBuilder});
+
+  final int count;
+  final Widget Function(int index) itemBuilder;
+
+  @override
+  State<_Paged> createState() => _PagedState();
+}
+
+class _PagedState extends State<_Paged> {
+  int _shown = _pageSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.count < _shown ? widget.count : _shown;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RowList(
+          children: [for (var i = 0; i < shown; i++) widget.itemBuilder(i)],
+        ),
+        if (widget.count > _pageSize) ...[
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Text(
+                  'Mostrando 1 a $shown de ${widget.count}',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.textoSecundario),
+                ),
+                if (shown < widget.count) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: () => setState(() => _shown += _pageSize),
+                    child: const Text('Mostrar mais'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _VisitsTab extends StatelessWidget {
+  const _VisitsTab({
+    required this.field,
+    required this.visits,
+    required this.pending,
+  });
+
+  final Field field;
+  final List<Visit> visits;
+  final List<PendingVisit> pending;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => VisitFormPage(
+                  fieldId: field.id,
+                  fieldName: field.identification,
+                ),
+              ),
+            ),
+            icon: const Icon(LucideIcons.plus, size: 16),
+            label: const Text('Registrar visita'),
+          ),
+        ),
+        if (pending.isNotEmpty) ...[
+          const Divider(),
+          const GroupHeader('Aguardando envio'),
+          const Divider(),
+          RowList(children: [for (final p in pending) _PendingRow(visit: p)]),
+        ],
+        const Divider(),
+        if (visits.isEmpty)
+          const EmptyState(
+            icon: LucideIcons.clipboardList,
+            title: 'Nenhuma visita nesta safra',
+            message:
+                'Aqui aparecem as visitas da safra em andamento. Sem safra ativa a lista fica vazia, mesmo que o talhão tenha visitas antigas.',
+          )
+        else
+          _Paged(
+            count: visits.length,
+            itemBuilder: (i) => _VisitRow(visit: visits[i]),
+          ),
+      ],
+    );
+  }
+}
+
+class _VisitRow extends StatelessWidget {
+  const _VisitRow({required this.visit});
+
+  final Visit visit;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Theme.of(context).textTheme;
+    final items = visit.diagnosticItems;
+    final shown = items.take(3).toList();
+    final diagnosis = visit.diagnostico;
+
+    return ListRow(
+      title: visit.title,
+      subtitle: formatDate(visit.date),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => VisitDetailPage(visit: visit, showFieldButton: false),
+        ),
+      ),
+      meta: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              StatusBadge(
+                visit.open ? 'Em aberto' : 'Finalizada',
+                tone: visit.open ? BadgeTone.warning : BadgeTone.success,
+              ),
+              if (visit.photoCount > 0)
+                StatusBadge(
+                  plural(visit.photoCount, 'foto', 'fotos'),
+                  icon: LucideIcons.camera,
+                ),
+            ],
+          ),
+          if (diagnosis != null && diagnosis.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Diagnóstico: $diagnosis',
+              style: texts.bodySmall?.copyWith(
+                color: AppColors.textoSecundario,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (shown.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final d in shown)
+                  StatusBadge(
+                    '${d.name}, ${severityLabel(d.nivel).toLowerCase()}',
+                    tone: switch (d.nivel) {
+                      'SEVERO' => BadgeTone.danger,
+                      'MODERADO' => BadgeTone.warning,
+                      _ => BadgeTone.neutral,
+                    },
+                  ),
+                if (items.length > shown.length)
+                  StatusBadge('mais ${items.length - shown.length}'),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Visita que ainda está no aparelho. Com erro, mostra o motivo escrito e as
+/// duas saídas (tentar de novo ou descartar, esta com confirmação).
+class _PendingRow extends StatelessWidget {
+  const _PendingRow({required this.visit});
+
+  final PendingVisit visit;
+
+  @override
+  Widget build(BuildContext context) {
+    final queue = AppScope.of(context).visits;
+    final error = visit.lastError;
+
+    return ListRow(
+      title: visit.title,
+      subtitle:
+          '${formatDate(visit.date)}, ${plural(visit.photos.length, 'foto', 'fotos')}',
+      meta: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: StatusBadge(
+              visit.statusLabel,
+              tone: error == null ? BadgeTone.warning : BadgeTone.danger,
+            ),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            AppAlert(message: error),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => queue.retry(visit.localId),
+              icon: const Icon(LucideIcons.refreshCw, size: 16),
+              label: const Text('Tentar enviar de novo'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final ok = await showConfirmDialog(
+                  context,
+                  title: 'Descartar esta visita',
+                  message: 'Ela e as fotos serão apagadas do celular. Não dá para desfazer.',
+                  confirmLabel: 'Descartar visita',
+                  destructive: true,
+                );
+                if (ok) await queue.discard(visit.localId);
+              },
+              icon: const Icon(LucideIcons.trash2, size: 16),
+              label: const Text('Descartar visita'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OperationsTab extends StatelessWidget {
+  const _OperationsTab({required this.operations, required this.situation});
+
+  final List<Operation> operations;
+  final FieldSituation situation;
+
+  @override
+  Widget build(BuildContext context) {
+    if (operations.isEmpty) {
+      return const EmptyState(
+        icon: LucideIcons.sprout,
+        title: 'Nenhuma operação nesta safra',
+        message:
+            'Aqui aparecem as operações da safra em andamento. Sem safra ativa a lista fica vazia, mesmo que o talhão tenha operações antigas.',
+      );
+    }
+    final texts = Theme.of(context).textTheme;
+    final grey = texts.bodySmall?.copyWith(color: AppColors.textoSecundario);
+
+    return _Paged(
+      count: operations.length,
+      itemBuilder: (i) {
+        final o = operations[i];
+        final hour = shortTime(o.time);
+        final overdue = situation.isOverdue(o);
+        return ListRow(
+          title: o.type.label,
+          subtitle: hour == null
+              ? formatDate(o.date)
+              : '${formatDate(o.date)} às $hour',
+          leading: ExcludeSemantics(
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: o.type.color,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  OperationDetailPage(operation: o, showFieldButton: false),
+            ),
+          ),
+          meta: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (o.area != null)
+                Text('Área: ${formatNumber(o.area)} ha', style: grey),
+              const SizedBox(height: 4),
+              StatusBadge(
+                o.pending ? (overdue ? 'Atrasada' : 'Pendente') : 'Finalizada',
+                tone: o.pending
+                    ? (overdue ? BadgeTone.danger : BadgeTone.warning)
+                    : BadgeTone.success,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -1,170 +1,435 @@
-import 'dart:typed_data';
-
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/api/api_client.dart';
 import '../../core/format.dart';
+import '../../core/sync/sync_job.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/confirm_dialog.dart';
+import '../../core/widgets/list_rows.dart';
+import '../../core/widgets/status_badge.dart';
+import '../../core/widgets/surface.dart';
 import '../agenda/detail_widgets.dart';
 import '../agenda/models.dart';
+import '../agenda/sync_job_tile.dart';
+import '../common/error_text.dart';
 import '../field/field_page.dart';
+import 'remote_photo.dart';
+import 'visit_form_page.dart';
+import 'visit_repository.dart';
 
-class VisitDetailPage extends StatelessWidget {
-  const VisitDetailPage({super.key, required this.visit, this.showFieldButton = true});
+/// Visita (`VisitaFormDialog` do web): as partes respondem "qual visita", "o
+/// que foi visto", "próximas etapas" e "fotos", cada uma numa [Surface] com
+/// título; nada solto no fundo. Visita em aberto pode ser editada e finalizada;
+/// qualquer uma pode ser excluída. Editar e excluir pedem sinal (o servidor
+/// confere as regras). Finalizar sem sinal vai para a `SyncQueue` e a tela
+/// mostra "Finalização aguardando envio" até subir.
+class VisitDetailPage extends StatefulWidget {
+  const VisitDetailPage({
+    super.key,
+    required this.visit,
+    this.showFieldButton = true,
+    this.repository,
+  });
 
   final Visit visit;
   final bool showFieldButton;
 
+  /// Troca nos testes; por padrão usa a API do app.
+  final VisitRepository? repository;
+
+  @override
+  State<VisitDetailPage> createState() => _VisitDetailPageState();
+}
+
+class _VisitDetailPageState extends State<VisitDetailPage> {
+  bool _busy = false;
+  String? _error;
+
+  VisitRepository get _repository => widget.repository ?? VisitRepository(AppScope.of(context).api.dio);
+
+  Future<void> _edit() async {
+    final field = AppScope.of(context).agenda.field(widget.visit.fieldId);
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => VisitFormPage(
+          fieldId: widget.visit.fieldId,
+          fieldName: field?.identification ?? '',
+          existing: widget.visit,
+          repository: widget.repository,
+        ),
+      ),
+    );
+    if (saved == true && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _finalize() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Finalizar visita',
+      message: 'Encerrar "${widget.visit.title}"? A hora de término será registrada e a visita não poderá mais ser editada.',
+      confirmLabel: 'Finalizar visita',
+    );
+    if (!ok || !mounted) return;
+    await _run(
+      () => _repository.finalize(widget.visit.id),
+      'Não foi possível finalizar a visita.',
+      done: 'Visita finalizada',
+      onNoSignal: _queueFinalize,
+    );
+  }
+
+  /// `PUT /visits/{id}/finalize` é idempotente (200 também para visita já
+  /// finalizada), então o reenvio é seguro.
+  Future<void> _queueFinalize() async {
+    await AppScope.of(context).syncQueue.enqueue(
+      kind: SyncKinds.finalizeVisit,
+      method: 'PUT',
+      path: '/visits/${widget.visit.id}/finalize',
+      title: 'Finalizar visita',
+      subtitle: widget.visit.title,
+      targetId: widget.visit.id,
+    );
+  }
+
+  Future<void> _delete() async {
+    final ok = await showConfirmDialog(
+      context,
+      title: 'Excluir visita',
+      message: 'Excluir "${widget.visit.title}" apaga também as fotos dela. Não dá para desfazer.',
+      confirmLabel: 'Excluir visita',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await _run(
+      () => _repository.delete(widget.visit.id),
+      'Não foi possível excluir a visita.',
+      done: 'Visita excluída',
+    );
+  }
+
+  Future<void> _run(
+    Future<Object?> Function() action,
+    String fallback, {
+    required String done,
+    Future<void> Function()? onNoSignal,
+  }) async {
+    final scope = AppScope.of(context);
+    final navigator = Navigator.of(context);
+    final toast = AppToast.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      await scope.agenda.refresh();
+      toast.show(done, description: widget.visit.title);
+      if (mounted) navigator.pop();
+    } on Exception catch (e) {
+      if (onNoSignal != null && isNetworkError(e)) {
+        await onNoSignal();
+        toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = errorText(e, fallback);
+      });
+    }
+  }
+
+  Visit get visit => widget.visit;
+  bool get showFieldButton => widget.showFieldButton;
+
   @override
   Widget build(BuildContext context) {
-    final agenda = AppScope.of(context).agenda;
+    final scope = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([scope.agenda, scope.syncQueue]),
+      builder: (context, _) {
+        // Depois que a finalização sobe, a agenda atualizada diz que fechou.
+        final fresh = scope.agenda.snapshot?.visits
+            .where((x) => x.id == visit.id)
+            .firstOrNull;
+        final open = visit.open && fresh?.open != false;
+        final queued = open
+            ? scope.syncQueue.pendingFor(SyncKinds.finalizeVisit, visit.id)
+            : null;
+        return _page(context, open: open, queued: queued);
+      },
+    );
+  }
+
+  Widget _page(BuildContext context, {required bool open, SyncJob? queued}) {
+    final scope = AppScope.of(context);
+    final agenda = scope.agenda;
     final field = agenda.field(visit.fieldId);
     final farm = field == null ? null : agenda.farm(field.farmId);
     final v = visit;
+    final texts = Theme.of(context).textTheme;
+
+    final seen = hasText(v.diagnostico) || hasText(v.atividades);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Visita técnica')),
+      bottomNavigationBar: _Actions(
+        open: open && queued == null,
+        busy: _busy,
+        error: _error,
+        onEdit: _edit,
+        onFinalize: _finalize,
+        onDelete: _delete,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(v.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 16),
-          DetailCard(children: [
-            DetailRow('Data', formatDate(v.date)),
-            DetailRow('Situação', v.open ? 'Em aberto' : 'Finalizada'),
-            DetailRow('Talhão', field?.identification),
-            DetailRow('Fazenda', farm?.name),
-            DetailBlock('Diagnóstico geral', v.diagnostico),
-            if (v.diagnosticItems.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text('Itens diagnósticos',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              for (final d in v.diagnosticItems)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          libraryTypeLabel(d.type).isEmpty ? d.name : '${d.name} (${libraryTypeLabel(d.type)})',
-                        ),
-                      ),
-                      _Severidade(d.nivel),
-                    ],
+          Surface(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    v.title,
+                    style: texts.titleLarge,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const SizedBox(height: 8),
+                queued != null
+                    ? const StatusBadge(
+                        'Finalização aguardando envio',
+                        tone: BadgeTone.warning,
+                        icon: LucideIcons.cloudUpload,
+                      )
+                    : open
+                    ? const StatusBadge(
+                        'Em aberto',
+                        tone: BadgeTone.warning,
+                        icon: LucideIcons.clock,
+                      )
+                    : const StatusBadge(
+                        'Finalizada',
+                        tone: BadgeTone.success,
+                        icon: LucideIcons.circleCheck,
+                      ),
+                if (queued != null && queued.blocked && queued.lastError != null)
+                  SyncJobActions(
+                    message: queued.lastError!,
+                    padding: const EdgeInsets.only(top: 12),
+                    onRetry: () => scope.syncQueue.retry(queued.localId),
+                    onDiscard: () => SyncJobTile.confirmDiscard(context, queued),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          DetailGroup(
+            title: 'Qual visita',
+            padded: false,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 11,
+                ),
+                child: Column(
+                  children: [
+                    DetailLine(label: 'Data', value: formatDate(v.date)),
+                    ...detailLines([
+                      ('Fazenda', farm?.name),
+                      ('Talhão', field?.identification),
+                    ]),
+                    if (field == null)
+                      const DetailLine(
+                        label: 'Talhão',
+                        value: 'Não encontrado neste aparelho',
+                      ),
+                  ],
+                ),
+              ),
+              if (showFieldButton && field != null) ...[
+                const Divider(),
+                ListRow(
+                  title: 'Abrir ficha do talhão',
+                  leading: const Icon(
+                    LucideIcons.landPlot,
+                    size: 16,
+                    color: AppColors.textoSecundario,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => FieldPage(fieldId: field.id),
+                    ),
+                  ),
+                ),
+              ],
             ],
-            DetailBlock('Atividades realizadas', v.atividades),
-            DetailBlock('Próximas etapas', v.proximasEtapas),
-          ]),
-          if (showFieldButton && field != null) ...[
+          ),
+          if (seen) ...[
             const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => FieldPage(fieldId: field.id),
-              )),
-              icon: const Icon(Icons.map_outlined),
-              label: const Text('Abrir ficha do talhão'),
+            DetailGroup(
+              title: 'O que foi visto',
+              children: [
+                DetailText('Diagnóstico geral', v.diagnostico),
+                DetailText('Atividades realizadas', v.atividades),
+              ],
+            ),
+          ],
+          if (v.diagnosticItems.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            DetailGroup(
+              title: 'Itens diagnósticos',
+              trailing: DetailCount(v.diagnosticItems.length),
+              padded: false,
+              children: [
+                RowList(
+                  children: [
+                    for (final d in v.diagnosticItems)
+                      ListRow(
+                        title: d.name,
+                        subtitle: libraryTypeLabel(d.type).isEmpty
+                            ? null
+                            : libraryTypeLabel(d.type),
+                        trailing: _Severity(d.nivel),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+          if (hasText(v.proximasEtapas)) ...[
+            const SizedBox(height: 16),
+            DetailGroup(
+              title: 'Próximas etapas',
+              children: [DetailText('O que fica combinado', v.proximasEtapas)],
             ),
           ],
           const SizedBox(height: 16),
-          Text('Fotos (${v.photoCount})',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          if (v.photoKeys.isEmpty)
-            const Text('Nenhuma foto nesta visita.', style: TextStyle(color: AppColors.textoSecundario))
-          else
-            GridView.count(
-              crossAxisCount: 3,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [for (final key in v.photoKeys) _RemotePhoto(objectKey: key)],
-            ),
+          DetailGroup(
+            title: 'Fotos',
+            trailing: DetailCount(v.photoCount),
+            padded: v.photoKeys.isNotEmpty,
+            children: [
+              if (v.photoKeys.isEmpty)
+                const EmptyState(
+                  icon: LucideIcons.imageOff,
+                  title: 'Nenhuma foto nesta visita',
+                )
+              else
+                GridView.count(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (var i = 0; i < v.photoKeys.length; i++)
+                      RemotePhoto(
+                        objectKey: v.photoKeys[i],
+                        index: i + 1,
+                        total: v.photoKeys.length,
+                      ),
+                  ],
+                ),
+            ],
+          ),
         ],
       ),
     );
   }
 }
 
-/// Foto da visita baixada pela API (a rota pede o token, então não dá para
-/// usar Image.network direto). Sem sinal, mostra um aviso no lugar.
-class _RemotePhoto extends StatefulWidget {
-  const _RemotePhoto({required this.objectKey});
-
-  final String objectKey;
-
-  @override
-  State<_RemotePhoto> createState() => _RemotePhotoState();
-}
-
-class _RemotePhotoState extends State<_RemotePhoto> {
-  Future<Uint8List>? _bytes;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _bytes ??= _load();
-  }
-
-  Future<Uint8List> _load() async {
-    final response = await AppScope.of(context).api.dio.get<List<int>>(
-          '/visits/photos/${widget.objectKey}',
-          options: Options(responseType: ResponseType.bytes),
-        );
-    return Uint8List.fromList(response.data!);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: ColoredBox(
-        color: AppColors.apoio,
-        child: FutureBuilder<Uint8List>(
-          future: _bytes,
-          builder: (context, snap) {
-            if (snap.hasData) {
-              return GestureDetector(
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => Dialog(child: InteractiveViewer(child: Image.memory(snap.data!))),
-                ),
-                child: Image.memory(snap.data!, fit: BoxFit.cover),
-              );
-            }
-            if (snap.hasError) {
-              return const Center(
-                child: Icon(Icons.cloud_off_outlined, color: AppColors.textoSecundario),
-              );
-            }
-            return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _Severidade extends StatelessWidget {
-  const _Severidade(this.nivel);
+/// Severidade do item (`Badge` do web): leve é verde, moderado âmbar e severo
+/// vermelho, sempre com o nível escrito.
+class _Severity extends StatelessWidget {
+  const _Severity(this.nivel);
 
   final String nivel;
 
   @override
   Widget build(BuildContext context) {
-    final (fg, bg) = switch (nivel) {
-      'SEVERO' => (AppColors.erro, AppColors.erroClaro),
-      'MODERADO' => (AppColors.alerta, AppColors.alertaClaro),
-      _ => (AppColors.sucesso, AppColors.marcaClara),
+    final tone = switch (nivel) {
+      'SEVERO' => BadgeTone.danger,
+      'MODERADO' => BadgeTone.warning,
+      _ => BadgeTone.success,
     };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-      child: Text(severityLabel(nivel), style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
+    return StatusBadge(severityLabel(nivel), tone: tone);
+  }
+}
+
+/// Barra fixa de ações, abaixo da lista (sobe com o teclado e não cobre
+/// conteúdo). Em aberto: Editar e Finalizar; sempre: Excluir. O erro fica
+/// aqui, escrito, e não em aviso passageiro.
+class _Actions extends StatelessWidget {
+  const _Actions({
+    required this.open,
+    required this.busy,
+    required this.error,
+    required this.onEdit,
+    required this.onFinalize,
+    required this.onDelete,
+  });
+
+  final bool open;
+  final bool busy;
+  final String? error;
+  final VoidCallback onEdit;
+  final VoidCallback onFinalize;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.cartao,
+      shape: const Border(top: BorderSide(color: AppColors.divisoria)),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (error != null) ...[
+                AppAlert(message: error!),
+                const SizedBox(height: 12),
+              ],
+              if (open) ...[
+                FilledButton.icon(
+                  onPressed: busy ? null : onFinalize,
+                  icon: const Icon(LucideIcons.circleCheck, size: 18),
+                  label: Text(busy ? 'Aguarde…' : 'Finalizar visita'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : onEdit,
+                  icon: const Icon(LucideIcons.pencil, size: 16),
+                  label: const Text('Editar visita'),
+                ),
+                const SizedBox(height: 8),
+              ],
+              OutlinedButton.icon(
+                onPressed: busy ? null : onDelete,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.erroForte,
+                  side: const BorderSide(color: AppColors.erro),
+                ),
+                icon: const Icon(LucideIcons.trash2, size: 16),
+                label: const Text('Excluir visita'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

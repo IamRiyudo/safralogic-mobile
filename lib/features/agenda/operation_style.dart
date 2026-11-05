@@ -1,24 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/theme/app_colors.dart';
 import 'models.dart';
 
-/// Cor e ícone de cada tipo de operação (mesmas cores do sistema web).
+/// Cor e ícone de cada tipo de operação (`aparencia.ts` do sistema web).
+/// A cor é a da categoria e vira só um ponto de 10 px na linha; o ícone é
+/// de traço, cinza, e não leva fundo colorido.
 extension OperationStyle on OperationType {
   Color get color => switch (this) {
-        OperationType.planting => const Color(0xFF059669),
-        OperationType.harvesting => const Color(0xFFD97706),
-        OperationType.spraying => const Color(0xFF0284C7),
-        OperationType.fertilizing => const Color(0xFF7C3AED),
-        OperationType.liming => const Color(0xFFE11D48),
-        OperationType.other => const Color(0xFF64748B),
-      };
+    OperationType.planting => AppColors.opPlanting,
+    OperationType.harvesting => AppColors.opHarvesting,
+    OperationType.spraying => AppColors.opSpraying,
+    OperationType.fertilizing => AppColors.opFertilizing,
+    OperationType.liming => AppColors.opLiming,
+    OperationType.other => AppColors.opOther,
+  };
 
   IconData get icon => switch (this) {
-        OperationType.planting => Icons.grass,
-        OperationType.harvesting => Icons.agriculture,
-        OperationType.spraying => Icons.water_drop_outlined,
-        OperationType.fertilizing => Icons.science_outlined,
-        OperationType.liming => Icons.landscape_outlined,
-        OperationType.other => Icons.more_horiz,
-      };
+    OperationType.planting => LucideIcons.sprout,
+    OperationType.harvesting => LucideIcons.wheat,
+    OperationType.spraying => LucideIcons.sprayCan,
+    OperationType.fertilizing => LucideIcons.droplets,
+    OperationType.liming => LucideIcons.mountain,
+    OperationType.other => LucideIcons.wrench,
+  };
 }

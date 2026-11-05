@@ -6,8 +6,7 @@ import '../config/app_config.dart';
 /// Cliente da API do SafraLogic (a mesma do sistema web).
 ///
 /// Põe o token em toda chamada, renova antes de vencer e, se o backend
-/// responder 401, renova uma vez e repete a chamada. Os interceptadores
-/// ficam em fila, então várias chamadas ao mesmo tempo fazem uma só renovação.
+/// responder 401, renova uma vez e repete a chamada.
 class ApiClient {
   ApiClient({
     required this._auth,
@@ -53,9 +52,16 @@ class ApiClient {
       }
     }
 
-    if (token != null) {
-      options.headers['Authorization'] = 'Bearer $token';
+    // Sem sessão não há o que enviar: o erro é tratado como falta de conexão,
+    // e não como sessão expirada, para não avisar quem acabou de sair.
+    if (token == null) {
+      return handler.reject(DioException.connectionError(
+        requestOptions: options,
+        reason: 'Sem sessão',
+      ));
     }
+
+    options.headers['Authorization'] = 'Bearer $token';
     handler.next(options);
   }
 
@@ -72,7 +78,13 @@ class ApiClient {
       final token = await _auth.refresh();
       options.extra[_retried] = true;
       options.headers['Authorization'] = 'Bearer $token';
-      final response = await dio.fetch<dynamic>(options);
+      final data = options.data;
+      if (data is FormData) options.data = data.clone();
+      // A repetição sai por um clone sem interceptadores: dentro do onError de
+      // um QueuedInterceptor, o erro dela ficaria na fila que este método segura,
+      // e a API inteira pararia de responder.
+      final response =
+          await dio.clone(interceptors: Interceptors()).fetch<dynamic>(options);
       handler.resolve(response);
     } on SessionExpiredException {
       await _onSessionExpired();

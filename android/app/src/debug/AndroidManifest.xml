@@ -4,6 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Só no modo de desenvolvimento: backend e Keycloak locais rodam em http. -->
+    <!-- Só no modo de desenvolvimento: o backend local roda em http. -->
     <application android:usesCleartextTraffic="true" />
 </manifest>
