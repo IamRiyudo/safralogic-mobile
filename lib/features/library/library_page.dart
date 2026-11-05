@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
-import '../../core/api/api_client.dart';
 import '../../core/data/paged_list.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
@@ -23,9 +22,9 @@ import 'library_repository.dart';
 import 'library_types.dart';
 
 /// Biblioteca agrícola (`BibliotecaAgricolaPage` do web): catálogo de pragas,
-/// doenças e deficiências, paginado no servidor, com busca por nome, filtro de
-/// tipo, cadastrar, editar e excluir. Sem sinal mostra a cópia que a agenda
-/// guarda no aparelho, só para ler.
+/// doenças e deficiências, lido do aparelho, com busca por nome (sem acento),
+/// filtro de tipo, cadastrar, editar e excluir. Tudo vale sem sinal: o motor
+/// envia depois, e o item novo já aparece para escolher numa visita.
 /// Ligue na aba "Mais" com `Navigator.push(MaterialPageRoute(builder: (_) => const LibraryPage()))`.
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, this.repository});
@@ -47,18 +46,23 @@ class _LibraryPageState extends State<LibraryPage> {
   LibraryType? _type;
   String _query = '';
   String? _error;
+  StreamSubscription<void>? _changes;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
-    _repo = widget.repository ?? LibraryRepository(dio: AppScope.of(context).api.dio);
+    final local = AppScope.of(context).local;
+    _repo = widget.repository ?? LibraryRepository(local: local);
     _list = PagedList((page) => _repo.listPage(page, type: _type, name: _query))..refresh();
+    // Dado que desce do servidor ou muda em outra tela relê a lista.
+    _changes = local.changes.listen((_) => _list.refresh());
   }
 
   @override
   void dispose() {
+    _changes?.cancel();
     _debounce?.cancel();
     _search.dispose();
     _list.dispose();
@@ -79,30 +83,12 @@ class _LibraryPageState extends State<LibraryPage> {
     _list.refresh();
   }
 
-  bool get _offline =>
-      _list.items.isEmpty && _list.error != null && isNetworkError(_list.error!);
-
-  /// Cópia salva pela agenda, filtrada aqui, para ler sem sinal.
-  List<LibraryItem> get _cached {
-    final all = AppScope.of(context).agenda.snapshot?.library ?? const <LibraryItem>[];
-    final q = _query.toLowerCase();
-    return all
-        .where((i) => (_type == null || i.type == _type!.wire) && i.name.toLowerCase().contains(q))
-        .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-  }
-
-  /// A agenda guarda a biblioteca para o seletor da visita; depois de mudar,
-  /// manda ela baixar de novo para o seletor não ficar defasado.
-  void _syncAgenda() => unawaited(AppScope.of(context).agenda.refresh());
-
   Future<void> _edit([LibraryItem? item]) async {
     final saved = await Navigator.of(context).push<LibraryItem>(
       MaterialPageRoute(builder: (_) => LibraryItemPage(repository: _repo, item: item)),
     );
     if (saved == null || !mounted) return;
     setState(() => _error = null);
-    _syncAgenda();
     await _list.refresh();
   }
 
@@ -122,7 +108,6 @@ class _LibraryPageState extends State<LibraryPage> {
       if (!mounted) return;
       setState(() => _error = null);
       toast.show('Item excluído', description: item.name);
-      _syncAgenda();
       await _list.refresh();
     } on Exception catch (e) {
       if (!mounted) return;
@@ -150,14 +135,6 @@ class _LibraryPageState extends State<LibraryPage> {
                   AppAlert(message: _error!),
                   const SizedBox(height: 16),
                 ],
-                if (_offline) ...[
-                  const AppAlert(
-                    kind: AlertKind.warning,
-                    message: 'Sem sinal. Mostrando a cópia salva no aparelho, só para ler. '
-                        'Cadastrar, editar e excluir precisam de sinal.',
-                  ),
-                  const SizedBox(height: 16),
-                ],
                 _tools(),
                 const SizedBox(height: 16),
                 _content(context),
@@ -171,7 +148,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   String? _subtitle() {
     if (_list.isFirstLoad) return null;
-    if (_offline) return '${_cached.length} no aparelho';
     if (_list.error != null && _list.items.isEmpty) return null;
     final filtered = _type != null || _query.isNotEmpty;
     if (_list.total == 0) return filtered ? 'Nenhum item com esse filtro' : 'Nenhum item cadastrado ainda';
@@ -204,7 +180,7 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _offline ? null : _edit,
+            onPressed: _edit,
             icon: const Icon(LucideIcons.plus, size: 18),
             label: const Text('Cadastrar item'),
           ),
@@ -230,19 +206,6 @@ class _LibraryPageState extends State<LibraryPage> {
           ],
         ),
       );
-    }
-    if (_offline) {
-      final cached = _cached;
-      if (cached.isEmpty) {
-        return const Surface(
-          child: EmptyState(
-            icon: LucideIcons.wifiOff,
-            title: 'Nada salvo no aparelho',
-            message: 'Conecte-se para baixar a biblioteca.',
-          ),
-        );
-      }
-      return Surface(child: RowList(children: [for (final i in cached) _row(i, editable: false)]));
     }
     if (_list.items.isEmpty && _list.error != null) {
       return Surface(
@@ -279,20 +242,18 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _row(LibraryItem item, {bool editable = true}) {
+  Widget _row(LibraryItem item) {
     final label = LibraryType.fromWire(item.type)?.label;
     return ListRow(
       title: item.name,
       meta: label == null ? null : StatusBadge(label),
-      trailing: editable
-          ? IconButton(
-              tooltip: 'Excluir ${item.name}',
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              onPressed: () => _delete(item),
-              icon: const Icon(LucideIcons.trash2, size: 18, color: AppColors.erroForte),
-            )
-          : null,
-      onTap: editable ? () => _edit(item) : null,
+      trailing: IconButton(
+        tooltip: 'Excluir ${item.name}',
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+        onPressed: () => _delete(item),
+        icon: const Icon(LucideIcons.trash2, size: 18, color: AppColors.erroForte),
+      ),
+      onTap: () => _edit(item),
     );
   }
 }
