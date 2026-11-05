@@ -16,6 +16,7 @@ Java (regere os vetores), ou o Java está errado (relate, não corrija aqui).
 | `gypsum.json.gz` | `GypsumVectorsTest` (Circular Técnica 32 e Boletim 100) |
 | `interpretation.json.gz` | `InterpretationVectorsTest` (quatro manuais regionais) |
 | `fertilization.json.gz` | `FertilizationVectorsTest` (soja e milho) |
+| `rules_version.json.gz` | `RulesVersionVectorsTest` (a `AgronomicRules.RULES_VERSION` do servidor) |
 
 ## Como regerar
 
