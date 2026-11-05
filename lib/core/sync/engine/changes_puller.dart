@@ -121,6 +121,8 @@ class ChangesPuller {
             searchText: Value(columns.searchText),
             dataJson: dataJson,
             etag: Value(etag),
+            // Filho escondido por uma exclusão que espera envio continua escondido.
+            deleted: Value(row?.deleted ?? false),
             updatedAt: _clock(),
           ),
           mode: InsertMode.insertOrReplace,

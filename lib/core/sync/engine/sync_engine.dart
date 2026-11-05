@@ -15,7 +15,7 @@ import 'three_way_merge.dart';
 enum UploadOutcome { finished, offline, serverUnavailable }
 
 /// O que aconteceu com um pedido: seguir, segurar os que dependem dele ou parar.
-enum _Step { sent, held, offline, serverUnavailable }
+enum _Step { sent, held, skipped, offline, serverUnavailable }
 
 /// Sobe a fila do aparelho, em ordem. Um pedido recusado para só o que depende
 /// dele; sem sinal, a rodada para e continua na próxima.
@@ -58,6 +58,8 @@ class SyncEngine {
           break;
         case _Step.held:
           held.add(entry.localId);
+        case _Step.skipped:
+          break;
         case _Step.offline:
           return UploadOutcome.offline;
         case _Step.serverUnavailable:
@@ -77,7 +79,8 @@ class SyncEngine {
     if (entry.kind != OutboxKinds.delete && await _isHidden(entry.localId)) {
       // Registro escondido por uma exclusão que espera envio: o pedido fica guardado,
       // para voltar se a exclusão for descartada, e sai quando o servidor confirmar.
-      return _Step.held;
+      // Não segura o resto do registro: a própria exclusão precisa subir.
+      return _Step.skipped;
     }
     if (entry.state != OutboxStates.pending) return _Step.held;
     final request = SyncRequest.fromJson(
@@ -157,6 +160,9 @@ class SyncEngine {
       );
       return _Step.held;
     } on DioException catch (e) {
+      if (_neverLeft(e) && entry.kind == OutboxKinds.create) {
+        await _setMaybeCreated(entry.seq, wasAmbiguous);
+      }
       if (isNetworkError(e)) return _Step.offline;
       final status = e.response?.statusCode;
       if (status == 412 && attempt < _maxMergeRetries) {
@@ -176,8 +182,9 @@ class SyncEngine {
           OutboxStates.blocked,
           serverMessage(e),
           payloadJson: spent ? jsonEncode(request.withNewKey().toJson()) : null,
-          // Recusa sem tentativa ambígua antes prova que nada foi criado.
-          maybeCreated: spent || !wasAmbiguous ? false : null,
+          // Recusa sem tentativa ambígua antes prova que nada foi criado. O mesmo vale
+          // para 400 e 422: o corpo é o de antes, e o servidor confere a chave primeiro.
+          maybeCreated: spent || !wasAmbiguous || status == 400 || status == 422 ? false : null,
         );
         return _Step.held;
       }
@@ -193,6 +200,10 @@ class SyncEngine {
       return _Step.serverUnavailable;
     }
   }
+
+  /// A conexão nem abriu: nada chegou ao servidor.
+  static bool _neverLeft(DioException e) =>
+      e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout;
 
   bool _hasRecordId(dynamic data) => data is Map<String, dynamic> && data['id'] is int;
 
@@ -245,6 +256,10 @@ class SyncEngine {
       await _hold(entry, OutboxStates.conflict, null, etag: etag, serverJson: jsonEncode(server));
       return _Step.held;
     }
+    // A pessoa editou durante a leitura: a próxima rodada junta a versão nova.
+    final latest = await (_db.select(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq)))
+        .getSingleOrNull();
+    if (latest == null || latest.payloadJson != entry.payloadJson) return _Step.held;
     final merged = request.withBody(result.merged);
     final change = OutboxEntriesCompanion(
       baseEtag: Value(etag),
