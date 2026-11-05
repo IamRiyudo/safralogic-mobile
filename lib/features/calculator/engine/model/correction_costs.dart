@@ -42,40 +42,56 @@ abstract final class CorrectionCosts {
     final delivered = price.deliveredPerTon;
     final steps = <CalculationStep>[..._deliveredStep(price)];
     final exactEffective = delivered.multiply(_oneHundred).divideDecimal64(prnt);
-    steps.add(CalculationStep(
+    steps.add(
+      CalculationStep(
         'Custo da tonelada efetiva',
         'preço posto × 100 / PRNT',
         '${AgronomicFormat.operand(delivered)} × 100 / ${AgronomicFormat.operand(prnt)} = '
             '${AgronomicFormat.rounded(exactEffective, _moneyScale)}',
         _money(exactEffective),
         'R\$/t',
-        null));
+        null,
+      ),
+    );
     final exactPerHectare = dosePerHectareTons.multiply(delivered);
-    steps.add(CalculationStep(
+    steps.add(
+      CalculationStep(
         'Custo por hectare',
         'dose aplicada × preço posto',
         '${AgronomicFormat.result(dosePerHectareTons, _limeScale)} × ${AgronomicFormat.operand(delivered)} = '
             '${AgronomicFormat.rounded(exactPerHectare, _moneyScale)}',
         _money(exactPerHectare),
         'R\$/ha',
-        null));
+        null,
+      ),
+    );
     JavaDecimal? totalCost;
     if (totalTons != null) {
       final exactTotal = totalTons.multiply(delivered);
       totalCost = _money(exactTotal);
-      steps.add(CalculationStep(
+      steps.add(
+        CalculationStep(
           'Custo do talhão',
           'total × preço posto',
           '${AgronomicFormat.result(totalTons, _limeScale)} × ${AgronomicFormat.operand(delivered)} = '
               '${AgronomicFormat.rounded(exactTotal, _moneyScale)}',
           totalCost,
           'R\$',
-          null));
+          null,
+        ),
+      );
     }
     return Priced(
-        CorrectionCost(price.pricePerTon, price.freightPerTon, _money(delivered), _money(exactEffective),
-            _money(exactPerHectare), totalCost),
-        List.unmodifiable(steps));
+      CorrectionCost(
+        price.pricePerTon,
+        price.freightPerTon,
+        _money(delivered),
+        _money(exactEffective),
+        _money(exactPerHectare),
+        totalCost,
+      ),
+      List.unmodifiable(steps),
+    );
   }
 
   static Priced gypsum(ProductPrice? price, JavaDecimal dosePerHectareKg, JavaDecimal? totalKg) {
@@ -83,31 +99,44 @@ abstract final class CorrectionCosts {
     final delivered = price.deliveredPerTon;
     final steps = <CalculationStep>[..._deliveredStep(price)];
     final exactPerHectare = dosePerHectareKg.multiply(delivered).divide(_kgPerTon);
-    steps.add(CalculationStep(
+    steps.add(
+      CalculationStep(
         'Custo por hectare',
         'dose aplicada (kg/ha) ÷ 1.000 × preço posto',
         '${AgronomicFormat.operand(dosePerHectareKg)} ÷ 1.000 × ${AgronomicFormat.operand(delivered)} = '
             '${AgronomicFormat.rounded(exactPerHectare, _moneyScale)}',
         _money(exactPerHectare),
         'R\$/ha',
-        null));
+        null,
+      ),
+    );
     JavaDecimal? totalCost;
     if (totalKg != null) {
       final exactTotal = totalKg.multiply(delivered).divide(_kgPerTon);
       totalCost = _money(exactTotal);
-      steps.add(CalculationStep(
+      steps.add(
+        CalculationStep(
           'Custo do talhão',
           'total (kg) ÷ 1.000 × preço posto',
           '${AgronomicFormat.operand(totalKg)} ÷ 1.000 × ${AgronomicFormat.operand(delivered)} = '
               '${AgronomicFormat.rounded(exactTotal, _moneyScale)}',
           totalCost,
           'R\$',
-          null));
+          null,
+        ),
+      );
     }
     return Priced(
-        CorrectionCost(price.pricePerTon, price.freightPerTon, _money(delivered), null, _money(exactPerHectare),
-            totalCost),
-        List.unmodifiable(steps));
+      CorrectionCost(
+        price.pricePerTon,
+        price.freightPerTon,
+        _money(delivered),
+        null,
+        _money(exactPerHectare),
+        totalCost,
+      ),
+      List.unmodifiable(steps),
+    );
   }
 
   static List<CalculationStep> _deliveredStep(ProductPrice price) {
@@ -115,13 +144,14 @@ abstract final class CorrectionCosts {
     final delivered = price.deliveredPerTon;
     return [
       CalculationStep(
-          'Preço posto na propriedade',
-          'preço + frete',
-          '${AgronomicFormat.operand(price.pricePerTon)} + ${AgronomicFormat.operand(price.freightPerTon!)} = '
-              '${AgronomicFormat.rounded(delivered, _moneyScale)}',
-          _money(delivered),
-          'R\$/t',
-          null),
+        'Preço posto na propriedade',
+        'preço + frete',
+        '${AgronomicFormat.operand(price.pricePerTon)} + ${AgronomicFormat.operand(price.freightPerTon!)} = '
+            '${AgronomicFormat.rounded(delivered, _moneyScale)}',
+        _money(delivered),
+        'R\$/t',
+        null,
+      ),
     ];
   }
 
@@ -131,35 +161,44 @@ abstract final class CorrectionCosts {
 const int _doseScale = 2;
 
 abstract final class LimingSteps {
-  static List<CalculationStep> adjustment(JavaDecimal referenceDose, LimeApplication application, JavaDecimal exactDose,
-      {String label = 'Quantidade a aplicar (QC)'}) {
+  static List<CalculationStep> adjustment(
+    JavaDecimal referenceDose,
+    LimeApplication application,
+    JavaDecimal exactDose, {
+    String label = 'Quantidade a aplicar (QC)',
+  }) {
     if (application.matchesReference) return const [];
     return [
       CalculationStep(
-          label,
-          'QC = NC × SC/100 × PF/20',
-          '${AgronomicFormat.operand(referenceDose)} × ${AgronomicFormat.operand(application.coveredSurfacePercent)}/100 × '
-              '${AgronomicFormat.operand(application.incorporationDepthCm)}/20 = '
-              '${AgronomicFormat.rounded(exactDose, _doseScale)}',
-          AgronomicRounding.round(exactDose, _doseScale),
-          't/ha',
-          LimeApplication.sourceReference),
+        label,
+        'QC = NC × SC/100 × PF/20',
+        '${AgronomicFormat.operand(referenceDose)} × ${AgronomicFormat.operand(application.coveredSurfacePercent)}/100 × '
+            '${AgronomicFormat.operand(application.incorporationDepthCm)}/20 = '
+            '${AgronomicFormat.rounded(exactDose, _doseScale)}',
+        AgronomicRounding.round(exactDose, _doseScale),
+        't/ha',
+        LimeApplication.sourceReference,
+      ),
     ];
   }
 
-  static List<CalculationStep> areaTotal(JavaDecimal dosePerHectare, JavaDecimal? areaHectares,
-      {String label = 'Total para a área'}) {
+  static List<CalculationStep> areaTotal(
+    JavaDecimal dosePerHectare,
+    JavaDecimal? areaHectares, {
+    String label = 'Total para a área',
+  }) {
     if (areaHectares == null) return const [];
     final exactTotal = dosePerHectare.multiply(areaHectares);
     return [
       CalculationStep(
-          label,
-          'Total = dose aplicada × área',
-          '${AgronomicFormat.result(dosePerHectare, _doseScale)} × ${AgronomicFormat.operand(areaHectares)} = '
-              '${AgronomicFormat.rounded(exactTotal, _doseScale)}',
-          AgronomicRounding.round(exactTotal, _doseScale),
-          't',
-          null),
+        label,
+        'Total = dose aplicada × área',
+        '${AgronomicFormat.result(dosePerHectare, _doseScale)} × ${AgronomicFormat.operand(areaHectares)} = '
+            '${AgronomicFormat.rounded(exactTotal, _doseScale)}',
+        AgronomicRounding.round(exactTotal, _doseScale),
+        't',
+        null,
+      ),
     ];
   }
 }
@@ -189,22 +228,27 @@ class SubsoilGypsumCriterion {
     final unit = informedUnit ?? CationUnit.cmolcDm3;
     final calciumInManualUnit = calciumUnit.fromCmolcPerDm3(unit.toCmolcPerDm3(calcium));
     if (aluminumSaturation == null && calciumInManualUnit == null) {
-      return Indication(GypsumRecommendation.undetermined, undeterminedReason,
-          'sem m% nem Ca da camada de 20-40 cm: indicação indeterminada');
+      return Indication(
+        GypsumRecommendation.undetermined,
+        undeterminedReason,
+        'sem m% nem Ca da camada de 20-40 cm: indicação indeterminada',
+      );
     }
     if (aluminumSaturation != null && aluminumSaturation.compareTo(maxAluminumSaturation) > 0) {
       return Indication(
-          GypsumRecommendation.recommended,
-          'Saturação por alumínio de ${AgronomicFormat.operand(aluminumSaturation)}'
-          '% na subsuperfície, acima do limite de ${AgronomicFormat.operand(maxAluminumSaturation)}%.',
-          'm% ${AgronomicFormat.operand(aluminumSaturation)} > ${AgronomicFormat.operand(maxAluminumSaturation)}: indicado');
+        GypsumRecommendation.recommended,
+        'Saturação por alumínio de ${AgronomicFormat.operand(aluminumSaturation)}'
+            '% na subsuperfície, acima do limite de ${AgronomicFormat.operand(maxAluminumSaturation)}%.',
+        'm% ${AgronomicFormat.operand(aluminumSaturation)} > ${AgronomicFormat.operand(maxAluminumSaturation)}: indicado',
+      );
     }
     if (calciumInManualUnit != null && calciumInManualUnit.compareTo(minCalcium) < 0) {
       return Indication(
-          GypsumRecommendation.recommended,
-          'Cálcio de ${AgronomicFormat.operand(calciumInManualUnit)} ${calciumUnit.symbol}'
-          ' na subsuperfície, abaixo do limite de $_calciumLimit.',
-          'Ca ${AgronomicFormat.operand(calciumInManualUnit)} < $_calciumLimit: indicado');
+        GypsumRecommendation.recommended,
+        'Cálcio de ${AgronomicFormat.operand(calciumInManualUnit)} ${calciumUnit.symbol}'
+            ' na subsuperfície, abaixo do limite de $_calciumLimit.',
+        'Ca ${AgronomicFormat.operand(calciumInManualUnit)} < $_calciumLimit: indicado',
+      );
     }
     final healthy = <String>[
       if (aluminumSaturation != null)
@@ -212,10 +256,11 @@ class SubsoilGypsumCriterion {
       if (calciumInManualUnit != null) 'Ca ${AgronomicFormat.operand(calciumInManualUnit)} ≥ $_calciumLimit',
     ];
     return Indication(
-        GypsumRecommendation.notRecommended,
-        'Subsuperfície sem impedimento químico: alumínio até ${AgronomicFormat.operand(maxAluminumSaturation)}'
-        '% e cálcio a partir de $_calciumLimit.',
-        '${healthy.join(' e ')}: não indicado');
+      GypsumRecommendation.notRecommended,
+      'Subsuperfície sem impedimento químico: alumínio até ${AgronomicFormat.operand(maxAluminumSaturation)}'
+          '% e cálcio a partir de $_calciumLimit.',
+      '${healthy.join(' e ')}: não indicado',
+    );
   }
 
   String get _calciumLimit => '${AgronomicFormat.operand(minCalcium)} ${calciumUnit.symbol}';

@@ -9,7 +9,15 @@ import 'units.dart';
 
 enum FieldCrop {
   soybean("SOYBEAN", "Soja", CropCycleType.annual, ["soja"]),
-  corn("CORN", "Milho", CropCycleType.annual, ["milho", "milho grao", "milho safrinha", "milho silagem", "milho para grao", "milho para graos", "milho para silagem"]),
+  corn("CORN", "Milho", CropCycleType.annual, [
+    "milho",
+    "milho grao",
+    "milho safrinha",
+    "milho silagem",
+    "milho para grao",
+    "milho para graos",
+    "milho para silagem",
+  ]),
   wheat("WHEAT", "Trigo", CropCycleType.annual, ["trigo"]),
   bean("BEAN", "Feijão", CropCycleType.annual, ["feijao"]),
   sorghum("SORGHUM", "Sorgo", CropCycleType.annual, ["sorgo"]),

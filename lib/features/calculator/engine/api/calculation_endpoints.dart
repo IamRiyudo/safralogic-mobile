@@ -7,9 +7,14 @@
 /// de validação (os dois últimos viram HTTP 400 no servidor).
 library;
 
-import '../enums/simple_enums.dart';
 import '../enums/soil_region.dart';
+import '../enums/liming_crop.dart';
+import '../enums/simple_enums.dart';
+import '../service/aluminum_calcium_magnesium_liming_calculator.dart';
 import '../service/cation_balance_calculator.dart';
+import '../service/crop_defaults_resolver.dart';
+import '../service/liming_requirement_calculator.dart';
+import '../service/smp_liming_calculator.dart';
 import '../service/soil_fertility_indices_calculator.dart';
 import 'request_reader.dart';
 import 'requests.dart';
@@ -24,6 +29,13 @@ class CalculationOk extends CalculationOutcome {
   const CalculationOk(this.body);
 
   final Json body;
+}
+
+/// Resposta 200 que é uma lista (culturas).
+class CalculationListOk extends CalculationOutcome {
+  const CalculationListOk(this.items);
+
+  final List<Json> items;
 }
 
 /// `AgroCalculationBusinessException`: regra do domínio recusou o pedido.
@@ -46,6 +58,10 @@ class CalculationEndpoints {
 
   static const _indices = SoilFertilityIndicesCalculator();
   static const _balance = CationBalanceCalculator();
+  static const _liming = LimingRequirementCalculator();
+  static const _smp = SmpLimingCalculator();
+  static const _aluminumCalciumMagnesium = AluminumCalciumMagnesiumLimingCalculator();
+  static const _cropDefaults = CropDefaultsResolver();
 
   /// [endpoint] é o sufixo do caminho (`soil-fertility-indices`, `liming-smp`...).
   CalculationOutcome run(String endpoint, Object? body) {
@@ -65,12 +81,40 @@ class CalculationEndpoints {
         return fertilityIndicesJson(_indices.calculate(readRootSoilSample(body, v)));
       case 'cation-balance':
         return cationBalanceJson(_balance.calculate(readRootSoilSample(body, v)));
+      case 'liming':
+        final read = readLimingRequirement(body, v);
+        return limingRequirementJson(_liming.calculate(read.domain), SoilRegion.ofUf(read.stateUf));
+      case 'liming-smp':
+        final read = readSmpLiming(body, v);
+        return smpLimingJson(_smp.calculate(read.domain), SoilRegion.ofUf(read.stateUf));
+      case 'liming-aluminum-calcium-magnesium':
+        final read = readAluminumCalciumMagnesiumLiming(body, v);
+        return aluminumCalciumMagnesiumLimingJson(
+          _aluminumCalciumMagnesium.calculate(read.domain),
+          SoilRegion.ofUf(read.stateUf),
+        );
       default:
         throw ArgumentError('Endpoint desconhecido: $endpoint');
     }
   }
 
-  // Evita aviso de import não usado enquanto os demais endpoints não entram.
-  // ignore: unused_element
-  static SoilRegion _region(String? uf) => SoilRegion.ofUf(uf);
+  /// Consultas sem corpo do controller: `regions/{uf}`, `crop-defaults`,
+  /// `liming-crops` e `gypsum-boletim-100-crops`. O resultado de lista vem em
+  /// [CalculationListOk].
+  CalculationOutcome query(String endpoint, Map<String, Object?> params) {
+    switch (endpoint) {
+      case 'regions':
+        return CalculationOk(regionJson(SoilRegion.ofUf(params['uf'] as String?)));
+      case 'crop-defaults':
+        return CalculationOk(
+          cropDefaultsJson(_cropDefaults.resolve(SoilRegion.ofUf(params['uf'] as String?), params['crop'] as String?)),
+        );
+      case 'liming-crops':
+        return CalculationListOk([for (final crop in LimingCrop.values) limingCropJson(crop)]);
+      case 'gypsum-boletim-100-crops':
+        return CalculationListOk([for (final crop in Boletim100GypsumCrop.values) boletim100CropJson(crop)]);
+      default:
+        throw ArgumentError('Consulta desconhecida: $endpoint');
+    }
+  }
 }

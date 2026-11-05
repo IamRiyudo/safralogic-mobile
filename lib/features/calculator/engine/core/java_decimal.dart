@@ -146,8 +146,7 @@ class JavaDecimal implements Comparable<JavaDecimal> {
 
   /// `BigDecimal.equals`: valor e escala iguais (2.0 != 2.00).
   @override
-  bool operator ==(Object other) =>
-      other is JavaDecimal && other.scale == scale && other.unscaled == unscaled;
+  bool operator ==(Object other) => other is JavaDecimal && other.scale == scale && other.unscaled == unscaled;
 
   @override
   int get hashCode => Object.hash(unscaled, scale);
@@ -209,8 +208,7 @@ class JavaDecimal implements Comparable<JavaDecimal> {
       fives++;
     }
     if (den != BigInt.one) {
-      throw const JavaArithmeticException(
-          'Non-terminating decimal expansion; no exact representable decimal result.');
+      throw const JavaArithmeticException('Non-terminating decimal expansion; no exact representable decimal result.');
     }
     // num / (2^a 5^b) = num * 10^k / 10^k / (2^a 5^b), com k = max(a, b).
     final k = twos > fives ? twos : fives;
@@ -296,7 +294,11 @@ class JavaDecimal implements Comparable<JavaDecimal> {
     final adjusted = -scale + (digits.length - 1);
     if (scale >= 0 && adjusted >= -6) return toPlainString();
     final buffer = StringBuffer(negative ? '-' : '')..write(digits[0]);
-    if (digits.length > 1) buffer..write('.')..write(digits.substring(1));
+    if (digits.length > 1) {
+      buffer
+        ..write('.')
+        ..write(digits.substring(1));
+    }
     if (adjusted != 0) {
       buffer
         ..write('E')

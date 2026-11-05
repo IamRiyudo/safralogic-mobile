@@ -32,12 +32,26 @@ class SoilSample {
     _requirePresentAndNotNegative(potentialAcidity, 'potentialAcidity');
     _requireNotNegativeWhenPresent(sodium, 'sodium');
     _requireNotNegativeWhenPresent(aluminum, 'aluminum');
-    return SoilSample._(calcium!, magnesium!, potassium!, sodium, aluminum, potentialAcidity!,
-        unit ?? CationUnit.cmolcDm3);
+    return SoilSample._(
+      calcium!,
+      magnesium!,
+      potassium!,
+      sodium,
+      aluminum,
+      potentialAcidity!,
+      unit ?? CationUnit.cmolcDm3,
+    );
   }
 
   const SoilSample._(
-      this.calcium, this.magnesium, this.potassium, this.sodium, this.aluminum, this.potentialAcidity, this.unit);
+    this.calcium,
+    this.magnesium,
+    this.potassium,
+    this.sodium,
+    this.aluminum,
+    this.potentialAcidity,
+    this.unit,
+  );
 
   final JavaDecimal calcium;
   final JavaDecimal magnesium;
@@ -65,7 +79,9 @@ class SoilSample {
     final total = totalCec();
     if (total.signum == 0) {
       throw const AgroCalculationBusinessException(
-          AgroCalculationErrorCode.zeroTotalCec, 'CTC total igual a zero: saturação por bases indefinida');
+        AgroCalculationErrorCode.zeroTotalCec,
+        'CTC total igual a zero: saturação por bases indefinida',
+      );
     }
     return sumOfBases().multiply(_oneHundred).divideDecimal64(total);
   }
@@ -88,8 +104,7 @@ class SoilSample {
 
   static void _requirePresentAndNotNegative(JavaDecimal? value, String field) {
     if (value == null) {
-      throw AgroCalculationBusinessException(
-          AgroCalculationErrorCode.missingValue, 'Teor obrigatório ausente: $field');
+      throw AgroCalculationBusinessException(AgroCalculationErrorCode.missingValue, 'Teor obrigatório ausente: $field');
     }
     _requireNotNegativeWhenPresent(value, field);
   }
@@ -97,7 +112,9 @@ class SoilSample {
   static void _requireNotNegativeWhenPresent(JavaDecimal? value, String field) {
     if (value != null && value.signum < 0) {
       throw AgroCalculationBusinessException(
-          AgroCalculationErrorCode.negativeValue, 'Teor negativo não é válido em análise de solo: $field');
+        AgroCalculationErrorCode.negativeValue,
+        'Teor negativo não é válido em análise de solo: $field',
+      );
     }
   }
 }
@@ -137,60 +154,65 @@ abstract final class SoilSampleSteps {
     }
     final sum = bases.map(AgronomicFormat.operand).join(' + ');
     return CalculationStep(
-        'Soma de bases (SB)',
-        formula,
-        '$sum = ${AgronomicFormat.rounded(sample.sumOfBases(), _cationScale)}',
-        AgronomicRounding.round(sample.sumOfBases(), _cationScale),
-        _cmolc,
-        'Embrapa (2017), item 6.2');
+      'Soma de bases (SB)',
+      formula,
+      '$sum = ${AgronomicFormat.rounded(sample.sumOfBases(), _cationScale)}',
+      AgronomicRounding.round(sample.sumOfBases(), _cationScale),
+      _cmolc,
+      'Embrapa (2017), item 6.2',
+    );
   }
 
   static List<CalculationStep> effectiveCec(SoilSample sample) {
     if (sample.aluminum == null) return const [];
     return [
       CalculationStep(
-          'CTC efetiva (t)',
-          't = SB + Al',
-          '${AgronomicFormat.operand(sample.sumOfBases())} + '
-              '${AgronomicFormat.operand(sample.unit.toCmolcPerDm3(sample.aluminum)!)}'
-              ' = ${AgronomicFormat.rounded(sample.effectiveCec()!, _cationScale)}',
-          AgronomicRounding.round(sample.effectiveCec(), _cationScale),
-          _cmolc,
-          'Embrapa (2017), item 6.3'),
+        'CTC efetiva (t)',
+        't = SB + Al',
+        '${AgronomicFormat.operand(sample.sumOfBases())} + '
+            '${AgronomicFormat.operand(sample.unit.toCmolcPerDm3(sample.aluminum)!)}'
+            ' = ${AgronomicFormat.rounded(sample.effectiveCec()!, _cationScale)}',
+        AgronomicRounding.round(sample.effectiveCec(), _cationScale),
+        _cmolc,
+        'Embrapa (2017), item 6.3',
+      ),
     ];
   }
 
   static CalculationStep totalCec(SoilSample sample) => CalculationStep(
-      'CTC a pH 7,0 (T)',
-      'T = SB + (H+Al)',
-      '${AgronomicFormat.operand(sample.sumOfBases())} + ${AgronomicFormat.operand(sample.potentialAcidityInCmolc())}'
-          ' = ${AgronomicFormat.rounded(sample.totalCec(), _cationScale)}',
-      AgronomicRounding.round(sample.totalCec(), _cationScale),
-      _cmolc,
-      'Embrapa (2017), item 6.4');
+    'CTC a pH 7,0 (T)',
+    'T = SB + (H+Al)',
+    '${AgronomicFormat.operand(sample.sumOfBases())} + ${AgronomicFormat.operand(sample.potentialAcidityInCmolc())}'
+        ' = ${AgronomicFormat.rounded(sample.totalCec(), _cationScale)}',
+    AgronomicRounding.round(sample.totalCec(), _cationScale),
+    _cmolc,
+    'Embrapa (2017), item 6.4',
+  );
 
   static CalculationStep baseSaturation(SoilSample sample, String label, String symbol) => CalculationStep(
-      label,
-      '$symbol = 100 × SB / T',
-      '100 × ${AgronomicFormat.operand(sample.sumOfBases())} / ${AgronomicFormat.operand(sample.totalCec())}'
-          ' = ${AgronomicFormat.rounded(sample.baseSaturation(), _percentageScale)}',
-      AgronomicRounding.round(sample.baseSaturation(), _percentageScale),
-      '%',
-      'Embrapa (2017), item 6.5');
+    label,
+    '$symbol = 100 × SB / T',
+    '100 × ${AgronomicFormat.operand(sample.sumOfBases())} / ${AgronomicFormat.operand(sample.totalCec())}'
+        ' = ${AgronomicFormat.rounded(sample.baseSaturation(), _percentageScale)}',
+    AgronomicRounding.round(sample.baseSaturation(), _percentageScale),
+    '%',
+    'Embrapa (2017), item 6.5',
+  );
 
   static List<CalculationStep> aluminumSaturation(SoilSample sample) {
     final saturation = sample.aluminumSaturation();
     if (saturation == null) return const [];
     return [
       CalculationStep(
-          'Saturação por alumínio (m%)',
-          'm% = 100 × Al / t',
-          '100 × ${AgronomicFormat.operand(sample.unit.toCmolcPerDm3(sample.aluminum)!)} / '
-              '${AgronomicFormat.operand(sample.effectiveCec()!)} = '
-              '${AgronomicFormat.rounded(saturation, _percentageScale)}',
-          AgronomicRounding.round(saturation, _percentageScale),
-          '%',
-          'Embrapa (2017), item 7.2'),
+        'Saturação por alumínio (m%)',
+        'm% = 100 × Al / t',
+        '100 × ${AgronomicFormat.operand(sample.unit.toCmolcPerDm3(sample.aluminum)!)} / '
+            '${AgronomicFormat.operand(sample.effectiveCec()!)} = '
+            '${AgronomicFormat.rounded(saturation, _percentageScale)}',
+        AgronomicRounding.round(saturation, _percentageScale),
+        '%',
+        'Embrapa (2017), item 7.2',
+      ),
     ];
   }
 
@@ -199,14 +221,15 @@ abstract final class SoilSampleSteps {
     if (saturation == null) return const [];
     return [
       CalculationStep(
-          'Saturação por sódio (PST)',
-          'PST = 100 × Na / T',
-          '100 × ${AgronomicFormat.operand(sample.unit.toCmolcPerDm3(sample.sodium)!)} / '
-              '${AgronomicFormat.operand(sample.totalCec())} = '
-              '${AgronomicFormat.rounded(saturation, _percentageScale)}',
-          AgronomicRounding.round(saturation, _percentageScale),
-          '%',
-          'Doc. 206 (Embrapa, 2015)'),
+        'Saturação por sódio (PST)',
+        'PST = 100 × Na / T',
+        '100 × ${AgronomicFormat.operand(sample.unit.toCmolcPerDm3(sample.sodium)!)} / '
+            '${AgronomicFormat.operand(sample.totalCec())} = '
+            '${AgronomicFormat.rounded(saturation, _percentageScale)}',
+        AgronomicRounding.round(saturation, _percentageScale),
+        '%',
+        'Doc. 206 (Embrapa, 2015)',
+      ),
     ];
   }
 

@@ -40,14 +40,14 @@ class SoilFertilityIndicesCalculator {
 
   /// Fita na ordem da conta: conversão (se mmolc), SB, t, T, V%, m% e PST.
   static List<CalculationStep> _steps(SoilSample sample) => List.unmodifiable([
-        ...SoilSampleSteps.conversion(sample),
-        SoilSampleSteps.sumOfBases(sample),
-        ...SoilSampleSteps.effectiveCec(sample),
-        SoilSampleSteps.totalCec(sample),
-        SoilSampleSteps.baseSaturation(sample, 'Saturação por bases (V%)', 'V%'),
-        ...SoilSampleSteps.aluminumSaturation(sample),
-        ...SoilSampleSteps.sodiumSaturation(sample),
-      ]);
+    ...SoilSampleSteps.conversion(sample),
+    SoilSampleSteps.sumOfBases(sample),
+    ...SoilSampleSteps.effectiveCec(sample),
+    SoilSampleSteps.totalCec(sample),
+    SoilSampleSteps.baseSaturation(sample, 'Saturação por bases (V%)', 'V%'),
+    ...SoilSampleSteps.aluminumSaturation(sample),
+    ...SoilSampleSteps.sodiumSaturation(sample),
+  ]);
 
   static JavaDecimal? _round(JavaDecimal? value, int scale) => AgronomicRounding.round(value, scale);
 }

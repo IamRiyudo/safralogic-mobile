@@ -10,9 +10,11 @@ const String _baseSaturationRegion = 'Nesta região a indicação usual de calc�
 
 /// Aviso de cada método de gesso quando usado fora da região onde foi calibrado.
 final Map<AgronomicMethod, String> _gypsumWarnings = {
-  AgronomicMethod.gypsumClayContent: 'A dose de gesso segue calibração para os solos do Cerrado '
+  AgronomicMethod.gypsumClayContent:
+      'A dose de gesso segue calibração para os solos do Cerrado '
       '(Circular Técnica 32, Embrapa Cerrados) e pode não valer nesta região.',
-  AgronomicMethod.gypsumBoletim100: 'A dose de gesso segue o Boletim 100 (IAC), calibrado para os solos de São Paulo, '
+  AgronomicMethod.gypsumBoletim100:
+      'A dose de gesso segue o Boletim 100 (IAC), calibrado para os solos de São Paulo, '
       'e pode não valer nesta região.',
 };
 

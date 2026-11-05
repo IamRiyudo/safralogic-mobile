@@ -34,8 +34,12 @@ class CationBalanceCalculator {
       _ratio(calcium, magnesium, CationBalanceRange.calciumMagnesiumRatio, _reasonZeroMagnesium('Ca/Mg')),
       _ratio(calcium, potassium, CationBalanceRange.calciumPotassiumRatio, _reasonZeroPotassium('Ca/K')),
       _ratio(magnesium, potassium, CationBalanceRange.magnesiumPotassiumRatio, _reasonZeroPotassium('Mg/K')),
-      _ratio(calcium.add(magnesium), potassium, CationBalanceRange.calciumPlusMagnesiumPotassiumRatio,
-          _reasonZeroPotassium('(Ca+Mg)/K')),
+      _ratio(
+        calcium.add(magnesium),
+        potassium,
+        CationBalanceRange.calciumPlusMagnesiumPotassiumRatio,
+        _reasonZeroPotassium('(Ca+Mg)/K'),
+      ),
       _saturation(calcium, totalCec, CationBalanceRange.calciumSaturation),
       _saturation(magnesium, totalCec, CationBalanceRange.magnesiumSaturation),
       _saturation(potassium, totalCec, CationBalanceRange.potassiumSaturation),
@@ -48,61 +52,108 @@ class CationBalanceCalculator {
   /// Fita do balanço: SB e T (mesmos passos dos índices), as quatro relações da
   /// Tabela 5A e as participações do balanço teórico ideal (ANDA, 2004).
   static List<CalculationStep> _steps(
-      SoilSample sample, JavaDecimal calcium, JavaDecimal magnesium, JavaDecimal potassium, JavaDecimal totalCec) {
+    SoilSample sample,
+    JavaDecimal calcium,
+    JavaDecimal magnesium,
+    JavaDecimal potassium,
+    JavaDecimal totalCec,
+  ) {
     return List.unmodifiable([
       ...SoilSampleSteps.conversion(sample),
       SoilSampleSteps.sumOfBases(sample),
       SoilSampleSteps.totalCec(sample),
-      _ratioStep('Ca/Mg', AgronomicFormat.operand(calcium), calcium, magnesium, 'Mg',
-          CationBalanceRange.calciumMagnesiumRatio),
-      _ratioStep('Ca/K', AgronomicFormat.operand(calcium), calcium, potassium, 'K',
-          CationBalanceRange.calciumPotassiumRatio),
-      _ratioStep('Mg/K', AgronomicFormat.operand(magnesium), magnesium, potassium, 'K',
-          CationBalanceRange.magnesiumPotassiumRatio),
       _ratioStep(
-          '(Ca+Mg)/K',
-          '(${AgronomicFormat.operand(calcium)} + ${AgronomicFormat.operand(magnesium)})',
-          calcium.add(magnesium),
-          potassium,
-          'K',
-          CationBalanceRange.calciumPlusMagnesiumPotassiumRatio),
+        'Ca/Mg',
+        AgronomicFormat.operand(calcium),
+        calcium,
+        magnesium,
+        'Mg',
+        CationBalanceRange.calciumMagnesiumRatio,
+      ),
+      _ratioStep(
+        'Ca/K',
+        AgronomicFormat.operand(calcium),
+        calcium,
+        potassium,
+        'K',
+        CationBalanceRange.calciumPotassiumRatio,
+      ),
+      _ratioStep(
+        'Mg/K',
+        AgronomicFormat.operand(magnesium),
+        magnesium,
+        potassium,
+        'K',
+        CationBalanceRange.magnesiumPotassiumRatio,
+      ),
+      _ratioStep(
+        '(Ca+Mg)/K',
+        '(${AgronomicFormat.operand(calcium)} + ${AgronomicFormat.operand(magnesium)})',
+        calcium.add(magnesium),
+        potassium,
+        'K',
+        CationBalanceRange.calciumPlusMagnesiumPotassiumRatio,
+      ),
       _participationStep('Ca', calcium, totalCec, CationBalanceRange.calciumSaturation),
       _participationStep('Mg', magnesium, totalCec, CationBalanceRange.magnesiumSaturation),
       _participationStep('K', potassium, totalCec, CationBalanceRange.potassiumSaturation),
     ]);
   }
 
-  static CalculationStep _ratioStep(String ratio, String numeratorText, JavaDecimal numerator, JavaDecimal divisor,
-      String divisorSymbol, CationBalanceRange range) {
+  static CalculationStep _ratioStep(
+    String ratio,
+    String numeratorText,
+    JavaDecimal numerator,
+    JavaDecimal divisor,
+    String divisorSymbol,
+    CationBalanceRange range,
+  ) {
     final label = 'Relação $ratio';
     if (divisor.signum == 0) {
-      return CalculationStep(label, ratio, '$divisorSymbol = 0: relação $ratio indefinida', null, null, range.reference);
+      return CalculationStep(
+        label,
+        ratio,
+        '$divisorSymbol = 0: relação $ratio indefinida',
+        null,
+        null,
+        range.reference,
+      );
     }
     final exact = numerator.divideDecimal64(divisor);
     return CalculationStep(
-        label,
-        ratio,
-        '$numeratorText / ${AgronomicFormat.operand(divisor)} = ${AgronomicFormat.rounded(exact, _scale)}',
-        _round(exact),
-        null,
-        range.reference);
+      label,
+      ratio,
+      '$numeratorText / ${AgronomicFormat.operand(divisor)} = ${AgronomicFormat.rounded(exact, _scale)}',
+      _round(exact),
+      null,
+      range.reference,
+    );
   }
 
   static CalculationStep _participationStep(
-      String cation, JavaDecimal value, JavaDecimal totalCec, CationBalanceRange range) {
+    String cation,
+    JavaDecimal value,
+    JavaDecimal totalCec,
+    CationBalanceRange range,
+  ) {
     final exact = value.multiply(_oneHundred).divideDecimal64(totalCec);
     return CalculationStep(
-        'Participação do $cation na CTC',
-        '$cation% = 100 × $cation / T',
-        '100 × ${AgronomicFormat.operand(value)} / ${AgronomicFormat.operand(totalCec)} = '
-            '${AgronomicFormat.rounded(exact, _scale)}',
-        _round(exact),
-        '%',
-        range.reference);
+      'Participação do $cation na CTC',
+      '$cation% = 100 × $cation / T',
+      '100 × ${AgronomicFormat.operand(value)} / ${AgronomicFormat.operand(totalCec)} = '
+          '${AgronomicFormat.rounded(exact, _scale)}',
+      _round(exact),
+      '%',
+      range.reference,
+    );
   }
 
   static CationBalanceIndicator _ratio(
-      JavaDecimal numerator, JavaDecimal divisor, CationBalanceRange range, String zeroDivisorReason) {
+    JavaDecimal numerator,
+    JavaDecimal divisor,
+    CationBalanceRange range,
+    String zeroDivisorReason,
+  ) {
     if (divisor.signum == 0) return CationBalanceIndicator.undefined(range, zeroDivisorReason);
     return CationBalanceIndicator.of(_round(numerator.divideDecimal64(divisor)), range);
   }
@@ -115,7 +166,9 @@ class CationBalanceCalculator {
     final totalCec = sample.totalCec();
     if (totalCec.signum == 0) {
       throw const AgroCalculationBusinessException(
-          AgroCalculationErrorCode.zeroTotalCec, 'CTC total igual a zero: participação dos cátions indefinida');
+        AgroCalculationErrorCode.zeroTotalCec,
+        'CTC total igual a zero: participação dos cátions indefinida',
+      );
     }
     return totalCec;
   }

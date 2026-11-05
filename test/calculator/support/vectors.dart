@@ -26,22 +26,25 @@ void runVectorFile(String file, {bool Function(Map<String, Object?> testCase)? w
       final name = c['name'];
       final request = _plain(c['request']);
       final expected = c['expected'] as Map<String, Object?>;
-      final outcome = endpoints.run(c['endpoint'] as String, request);
+      final endpoint = c['endpoint'] as String;
+      final outcome = endpoint.startsWith('get:')
+          ? endpoints.query(endpoint.substring(4), (request as Map).cast<String, Object?>())
+          : endpoints.run(endpoint, request);
       String? difference;
       switch (expected['status']) {
         case 'ok':
-          if (outcome is CalculationOk) {
-            difference = firstDifference(outcome.body, expected['body']);
+          if (outcome is CalculationOk || outcome is CalculationListOk) {
+            final tree = outcome is CalculationOk ? outcome.body : (outcome as CalculationListOk).items;
+            difference = firstDifference(tree, expected['body']);
             // O que o app lê com jsonDecode também tem de bater.
-            if (difference == null) {
-              difference = firstDifference(toWire(outcome.body), _wire(expected['body']));
-            }
+            difference ??= firstDifference(toWire(tree), _wire(expected['body']));
             ok++;
           } else {
             difference = 'Java respondeu ok, Dart: $outcome';
           }
         case 'business':
-          difference = outcome is CalculationBusinessError &&
+          difference =
+              outcome is CalculationBusinessError &&
                   outcome.code.code == expected['code'] &&
                   outcome.message == expected['message']
               ? null
@@ -86,7 +89,7 @@ bool _sameList(List<String> a, Object? b) {
 }
 
 String _describe(CalculationOutcome o) => switch (o) {
-      CalculationOk() => 'ok',
-      CalculationBusinessError(:final code, :final message) => 'business ${code.code} "$message"',
-      CalculationInvalid(:final violations) => 'invalid $violations',
-    };
+  CalculationOk() || CalculationListOk() => 'ok',
+  CalculationBusinessError(:final code, :final message) => 'business ${code.code} "$message"',
+  CalculationInvalid(:final violations) => 'invalid $violations',
+};

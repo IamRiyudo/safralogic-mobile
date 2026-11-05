@@ -13,11 +13,15 @@ class ProductPrice {
   factory ProductPrice(JavaDecimal? pricePerTon, JavaDecimal? freightPerTon) {
     if (pricePerTon == null || pricePerTon.signum <= 0) {
       throw const AgroCalculationBusinessException(
-          AgroCalculationErrorCode.outOfRange, 'O preço do produto deve ser maior que zero');
+        AgroCalculationErrorCode.outOfRange,
+        'O preço do produto deve ser maior que zero',
+      );
     }
     if (freightPerTon != null && freightPerTon.signum < 0) {
       throw AgroCalculationBusinessException(
-          AgroCalculationErrorCode.negativeValue, 'O frete não pode ser negativo: $freightPerTon');
+        AgroCalculationErrorCode.negativeValue,
+        'O frete não pode ser negativo: $freightPerTon',
+      );
     }
     return ProductPrice._(pricePerTon, freightPerTon);
   }
@@ -29,7 +33,9 @@ class ProductPrice {
     if (pricePerTon == null && freightPerTon == null) return null;
     if (pricePerTon == null) {
       throw const AgroCalculationBusinessException(
-          AgroCalculationErrorCode.missingValue, 'Informe o preço do produto junto com o frete');
+        AgroCalculationErrorCode.missingValue,
+        'Informe o preço do produto junto com o frete',
+      );
     }
     return ProductPrice(pricePerTon, freightPerTon);
   }
@@ -56,7 +62,12 @@ class LimeApplication {
     final depth = incorporationDepthCm ?? _referenceDepthCm;
     final surface = coveredSurfacePercent ?? _fullAreaPercent;
     _requireWithin(depth, _minDepthCm, _maxDepthCm, 'Profundidade de incorporação fora da faixa de 5 a 40 cm: $depth');
-    _requireWithin(surface, _minSurfacePercent, _fullAreaPercent, 'Superfície coberta fora da faixa de 1 a 100 %: $surface');
+    _requireWithin(
+      surface,
+      _minSurfacePercent,
+      _fullAreaPercent,
+      'Superfície coberta fora da faixa de 1 a 100 %: $surface',
+    );
     return LimeApplication._(depth, surface);
   }
 

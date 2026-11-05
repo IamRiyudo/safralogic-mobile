@@ -14,7 +14,13 @@ import 'soil_sample.dart';
 
 class LimingRequirementDomainRequest {
   const LimingRequirementDomainRequest(
-      this.sample, this.targetBaseSaturation, this.limestonePrnt, this.areaHectares, this.application, this.price);
+    this.sample,
+    this.targetBaseSaturation,
+    this.limestonePrnt,
+    this.areaHectares,
+    this.application,
+    this.price,
+  );
 
   final SoilSample sample;
   final JavaDecimal targetBaseSaturation;
@@ -25,8 +31,17 @@ class LimingRequirementDomainRequest {
 }
 
 class SmpLimingDomainRequest {
-  const SmpLimingDomainRequest(this.smpIndex, this.targetPh, this.limestonePrnt, this.areaHectares, this.application,
-      this.organicMatterPercent, this.aluminum, this.aluminumUnit, this.price);
+  const SmpLimingDomainRequest(
+    this.smpIndex,
+    this.targetPh,
+    this.limestonePrnt,
+    this.areaHectares,
+    this.application,
+    this.organicMatterPercent,
+    this.aluminum,
+    this.aluminumUnit,
+    this.price,
+  );
 
   final JavaDecimal smpIndex;
   final TargetPh targetPh;
@@ -40,8 +55,16 @@ class SmpLimingDomainRequest {
 }
 
 class GypsumRequirementDomainRequest {
-  const GypsumRequirementDomainRequest(this.clayContent, this.clayUnit, this.cropCycleType,
-      this.subsurfaceAluminumSaturation, this.subsurfaceCalcium, this.calciumUnit, this.areaHectares, this.price);
+  const GypsumRequirementDomainRequest(
+    this.clayContent,
+    this.clayUnit,
+    this.cropCycleType,
+    this.subsurfaceAluminumSaturation,
+    this.subsurfaceCalcium,
+    this.calciumUnit,
+    this.areaHectares,
+    this.price,
+  );
 
   final JavaDecimal clayContent;
   final ClayUnit clayUnit;
@@ -54,8 +77,16 @@ class GypsumRequirementDomainRequest {
 }
 
 class Boletim100GypsumDomainRequest {
-  const Boletim100GypsumDomainRequest(this.clayContent, this.clayUnit, this.crop, this.subsurfaceAluminumSaturation,
-      this.subsurfaceCalcium, this.calciumUnit, this.areaHectares, this.price);
+  const Boletim100GypsumDomainRequest(
+    this.clayContent,
+    this.clayUnit,
+    this.crop,
+    this.subsurfaceAluminumSaturation,
+    this.subsurfaceCalcium,
+    this.calciumUnit,
+    this.areaHectares,
+    this.price,
+  );
 
   final JavaDecimal clayContent;
   final ClayUnit clayUnit;
@@ -69,16 +100,17 @@ class Boletim100GypsumDomainRequest {
 
 class AluminumCalciumMagnesiumLimingDomainRequest {
   const AluminumCalciumMagnesiumLimingDomainRequest(
-      this.sample,
-      this.clayPercent,
-      this.remainingPhosphorus,
-      this.maxAluminumSaturation,
-      this.requiredCalciumMagnesium,
-      this.limestonePrnt,
-      this.areaHectares,
-      this.application,
-      this.crop,
-      this.price);
+    this.sample,
+    this.clayPercent,
+    this.remainingPhosphorus,
+    this.maxAluminumSaturation,
+    this.requiredCalciumMagnesium,
+    this.limestonePrnt,
+    this.areaHectares,
+    this.application,
+    this.crop,
+    this.price,
+  );
 
   final SoilSample sample;
   final JavaDecimal? clayPercent;

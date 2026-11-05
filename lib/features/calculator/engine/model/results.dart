@@ -29,8 +29,14 @@ class CalculationStep {
 
 /// `CorrectionCost`.
 class CorrectionCost {
-  const CorrectionCost(this.pricePerTon, this.freightPerTon, this.deliveredPricePerTon, this.effectiveTonCost,
-      this.costPerHectare, this.totalCost);
+  const CorrectionCost(
+    this.pricePerTon,
+    this.freightPerTon,
+    this.deliveredPricePerTon,
+    this.effectiveTonCost,
+    this.costPerHectare,
+    this.totalCost,
+  );
 
   final JavaDecimal pricePerTon;
   final JavaDecimal? freightPerTon;
@@ -71,8 +77,14 @@ class LimingRequirement {
 
 /// `LowBufferLiming`: dose de solo pouco tamponado (RS/SC, item 5.2.1).
 class LowBufferLiming {
-  const LowBufferLiming(this.organicMatterPercent, this.aluminumCmolc, this.requirementTons,
-      this.referenceDosePerHectareTons, this.dosePerHectareTons, this.totalTons);
+  const LowBufferLiming(
+    this.organicMatterPercent,
+    this.aluminumCmolc,
+    this.requirementTons,
+    this.referenceDosePerHectareTons,
+    this.dosePerHectareTons,
+    this.totalTons,
+  );
 
   final JavaDecimal organicMatterPercent;
   final JavaDecimal aluminumCmolc;
@@ -121,8 +133,15 @@ class SmpLiming {
 
 /// `GypsumRequirement`.
 class GypsumRequirement {
-  const GypsumRequirement(this.dosePerHectareKg, this.totalKg, this.recommendation, this.recommendationReason,
-      this.cost, this.steps, this.method);
+  const GypsumRequirement(
+    this.dosePerHectareKg,
+    this.totalKg,
+    this.recommendation,
+    this.recommendationReason,
+    this.cost,
+    this.steps,
+    this.method,
+  );
 
   final JavaDecimal? dosePerHectareKg;
   final JavaDecimal? totalKg;
@@ -180,17 +199,23 @@ class AluminumCalciumMagnesiumLiming {
 
 /// `CationBalanceIndicator`.
 class CationBalanceIndicator {
-  const CationBalanceIndicator(this.value, this.interpretation, this.adequateLowerBound, this.adequateUpperBound,
-      this.reason, this.reference);
+  const CationBalanceIndicator(
+    this.value,
+    this.interpretation,
+    this.adequateLowerBound,
+    this.adequateUpperBound,
+    this.reason,
+    this.reference,
+  );
 
   factory CationBalanceIndicator.of(JavaDecimal roundedValue, CationBalanceRange range) => CationBalanceIndicator(
-        roundedValue,
-        range.classify(roundedValue),
-        range.lowerBound,
-        range.upperBound,
-        null,
-        range.reference,
-      );
+    roundedValue,
+    range.classify(roundedValue),
+    range.lowerBound,
+    range.upperBound,
+    null,
+    range.reference,
+  );
 
   factory CationBalanceIndicator.undefined(CationBalanceRange range, String reason) =>
       CationBalanceIndicator(null, null, range.lowerBound, range.upperBound, reason, range.reference);

@@ -13,9 +13,15 @@ import 'package:safralogic_mobile/features/calculator/engine/service/soil_fertil
 /// Os valores esperados vêm do manual, nunca da implementação.
 JavaDecimal d(String s) => JavaDecimal.parse(s);
 
-SoilSample sample(String ca, String mg, String k, String? na, String? al, String hAl,
-        [CationUnit unit = CationUnit.cmolcDm3]) =>
-    SoilSample(d(ca), d(mg), d(k), na == null ? null : d(na), al == null ? null : d(al), d(hAl), unit);
+SoilSample sample(
+  String ca,
+  String mg,
+  String k,
+  String? na,
+  String? al,
+  String hAl, [
+  CationUnit unit = CationUnit.cmolcDm3,
+]) => SoilSample(d(ca), d(mg), d(k), na == null ? null : d(na), al == null ? null : d(al), d(hAl), unit);
 
 void main() {
   const indices = SoilFertilityIndicesCalculator();
@@ -65,8 +71,13 @@ void main() {
     test('CTC total zero: erro de domínio', () {
       expect(
         () => indices.calculate(sample('0', '0', '0', null, null, '0')),
-        throwsA(isA<AgroCalculationBusinessException>()
-            .having((e) => e.errorCode, 'code', AgroCalculationErrorCode.zeroTotalCec)),
+        throwsA(
+          isA<AgroCalculationBusinessException>().having(
+            (e) => e.errorCode,
+            'code',
+            AgroCalculationErrorCode.zeroTotalCec,
+          ),
+        ),
       );
     });
   });
