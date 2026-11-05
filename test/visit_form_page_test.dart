@@ -128,7 +128,7 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
         await tester.pump();
         expect(find.text('Resumo da visita'), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -149,6 +149,21 @@ void main() {
       findsOneWidget,
     );
     expect(queue.titles, isEmpty);
+  });
+
+  testWidgets('rolar até o fim não deixa salvar sem título', (tester) async {
+    await open(tester, width: 390, height: 520);
+
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -6000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar visita'));
+    await tester.pumpAndSettle();
+
+    expect(queue.titles, isEmpty);
+    expect(
+      find.text('Dê um título à visita, como "Vistoria de pragas".'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('com título, salva na fila do aparelho', (tester) async {

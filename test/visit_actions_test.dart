@@ -175,9 +175,12 @@ void main() {
         (_) => FakeReply(200, _json(_visit(photos: ['b.jpg']))),
       );
       await tester.enterText(_field('Vistoria de pragas'), 'Vistoria de pragas V5');
+      // Arrastar a tela tira o foco no app; aqui o teclado de teste seguraria a rolagem.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.bySemanticsLabel('Remover foto 1 da visita'), 300, scrollable: find.byType(Scrollable).first);
       await tester.ensureVisible(find.bySemanticsLabel('Remover foto 1 da visita'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Remover foto 1 da visita'));
       await tester.pump();
       await tester.ensureVisible(find.text('Salvar alterações'));

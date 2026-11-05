@@ -56,7 +56,6 @@ class _VisitFormPageState extends State<VisitFormPage> {
   final _picker = ImagePicker();
   final List<XFile> _fotos = [];
   final List<DiagnosticItem> _itens = [];
-  final _tituloKey = GlobalKey();
   DateTime _data = DateTime.now();
 
   /// Fotos já no servidor que continuam na visita (só na edição).
@@ -132,12 +131,14 @@ class _VisitFormPageState extends State<VisitFormPage> {
   }
 
   Future<void> _salvar() async {
-    if (!_form.currentState!.validate()) {
-      // O primeiro erro é sempre o título: leva a tela até ele.
-      final alvo = _tituloKey.currentContext;
-      if (alvo != null) {
-        Scrollable.ensureVisible(alvo, duration: Duration.zero, alignment: 0.1);
-      }
+    final invalidos = _form.currentState!.validateGranularly();
+    if (invalidos.isNotEmpty) {
+      // Leva a tela até o primeiro campo com erro, na ordem do formulário.
+      Scrollable.ensureVisible(
+        invalidos.first.context,
+        duration: Duration.zero,
+        alignment: 0.1,
+      );
       return;
     }
     setState(() {
@@ -319,23 +320,28 @@ class _VisitFormPageState extends State<VisitFormPage> {
             Expanded(
               child: Form(
                 key: _form,
-                child: ListView(
+                // Rolagem sem construção sob demanda: num ListView, o campo fora
+                // da tela sai da árvore e o Form deixa de validá-lo.
+                child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.all(16),
-                  children: [
-                    if (_erro != null) ...[
-                      AppAlert(message: _erro!),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_erro != null) ...[
+                        AppAlert(message: _erro!),
+                        const SizedBox(height: 24),
+                      ],
+                      _secaoQualVisita(),
                       const SizedBox(height: 24),
+                      _secaoOQueFoiVisto(),
+                      const SizedBox(height: 24),
+                      _secaoProximasEtapasEFotos(),
+                      const SizedBox(height: 24),
+                      _resumo(),
                     ],
-                    _secaoQualVisita(),
-                    const SizedBox(height: 24),
-                    _secaoOQueFoiVisto(),
-                    const SizedBox(height: 24),
-                    _secaoProximasEtapasEFotos(),
-                    const SizedBox(height: 24),
-                    _resumo(),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -371,7 +377,6 @@ class _VisitFormPageState extends State<VisitFormPage> {
         ),
         _corpo([
           Column(
-            key: _tituloKey,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const FieldLabel('Título'),
@@ -449,6 +454,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
       AppTextField(
         controller: controller,
         multiline: true,
+        textCapitalization: TextCapitalization.sentences,
         onChanged: (_) => _mudou(),
         validator: _edicao
             ? (v) => v.trim().isEmpty ? 'Preencha: $rotulo é obrigatório ao editar.' : null
