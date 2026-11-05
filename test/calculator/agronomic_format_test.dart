@@ -1,17 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/features/calculator/engine/core/java_decimal.dart';
 import 'package:safralogic_mobile/features/calculator/engine/model/agronomic_format.dart';
 import 'package:safralogic_mobile/features/calculator/engine/model/agronomic_rounding.dart';
 
+import 'support/fixtures.dart';
+
 /// Paridade de `AgronomicFormat` (texto da fita, pt-BR) e `AgronomicRounding`
 /// (NBR 5891) com o Java: `test/fixtures/calculator/agronomic_format.json` foi
 /// gerado por `AgronomicFormatVectorsTest` no backend.
 void main() {
-  final cases = (jsonDecode(File('test/fixtures/calculator/agronomic_format.json').readAsStringSync())['cases'] as List)
-      .cast<Map<String, dynamic>>();
+  final cases = (jsonDecode(readFixture('agronomic_format.json'))['cases'] as List).cast<Map<String, dynamic>>();
 
   test('operand, result, rounded e round dão o texto idêntico ao do Java', () {
     final failures = <String>[];

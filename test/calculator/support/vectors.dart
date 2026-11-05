@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/features/calculator/engine/api/calculation_endpoints.dart';
 import 'package:safralogic_mobile/features/calculator/engine/api/wire.dart';
 
+import 'fixtures.dart';
 import 'raw_json.dart';
 
 /// Roda todos os casos de `test/fixtures/calculator/<file>` pelo roteador da
@@ -13,7 +12,7 @@ import 'raw_json.dart';
 /// teste falha, ou o Dart está errado, ou o Java mudou (regere os vetores) ou o
 /// Java está errado (relate; não corrija aqui).
 void runVectorFile(String file, {bool Function(Map<String, Object?> testCase)? where}) {
-  final root = decodeKeepingNumbers(File('test/fixtures/calculator/$file').readAsStringSync()) as Map<String, Object?>;
+  final root = decodeKeepingNumbers(readFixture(file)) as Map<String, Object?>;
   var cases = (root['cases'] as List).cast<Map<String, Object?>>();
   if (where != null) cases = cases.where(where).toList();
 

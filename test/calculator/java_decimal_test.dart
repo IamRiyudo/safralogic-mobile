@@ -1,15 +1,15 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/features/calculator/engine/core/java_decimal.dart';
 
+import 'support/fixtures.dart';
+
 /// Paridade do `JavaDecimal` com o `java.math.BigDecimal`: cada caso de
-/// `test/fixtures/calculator/java_decimal.json` foi gerado pelo Java
+/// `test/fixtures/calculator/java_decimal.json.gz` foi gerado pelo Java
 /// (`JavaDecimalVectorsTest`, no backend) com valor e escala.
 void main() {
-  final file = File('test/fixtures/calculator/java_decimal.json');
-  final cases = (jsonDecode(file.readAsStringSync())['cases'] as List).cast<Map<String, dynamic>>();
+  final cases = (jsonDecode(readFixture('java_decimal.json'))['cases'] as List).cast<Map<String, dynamic>>();
 
   JavaDecimal d(String s) => JavaDecimal.parse(s);
 
