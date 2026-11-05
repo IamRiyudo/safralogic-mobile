@@ -7,17 +7,28 @@ import 'support/fake_backend.dart';
 
 void main() {
   Future<({ApiClient api, AuthService auth, FakeBackend backend})> build(
-    FakeHandler handler,
-  ) async {
+    FakeHandler handler, {
+    Future<void> Function()? onRemoteWipe,
+    Future<void> Function()? onSessionExpired,
+    bool expired = false,
+  }) async {
     final backend = FakeBackend(handler);
     final storage = emptyStorage();
-    await storage.save(accessToken: sampleAccessToken, refreshToken: 'r1');
+    await storage.save(
+      accessToken: sampleAccessToken,
+      refreshToken: 'r1',
+      expiresAt: expired ? DateTime.now().subtract(const Duration(minutes: 1)) : null,
+    );
     final auth = AuthService(
       storage: storage,
       dio: Dio(BaseOptions(baseUrl: 'http://teste/api'))
         ..httpClientAdapter = backend,
     );
-    final api = ApiClient(auth: auth, onSessionExpired: () async {});
+    final api = ApiClient(
+      auth: auth,
+      onSessionExpired: onSessionExpired ?? () async {},
+      onRemoteWipe: onRemoteWipe,
+    );
     api.dio.httpClientAdapter = backend;
     return (api: api, auth: auth, backend: backend);
   }
@@ -59,5 +70,36 @@ void main() {
       throwsA(predicate((e) => isNetworkError(e as Object))),
     );
     expect(ctx.backend.requests, isEmpty);
+  });
+
+  final wipeReply = FakeReply(401, {'code': 'REMOTE_WIPE_REQUESTED'});
+
+  test('limpeza remota na renovação por 401: chama a limpeza, não a sessão expirada', () async {
+    var wipes = 0;
+    var expired = 0;
+    final ctx = await build(
+      (request) => request.path.contains('refresh-token') ? wipeReply : FakeReply(401),
+      onRemoteWipe: () async => wipes++,
+      onSessionExpired: () async => expired++,
+    );
+
+    await expectLater(ctx.api.dio.get<void>('/agenda'), throwsA(isA<DioException>()));
+
+    expect(wipes, 1);
+    expect(expired, 0);
+  });
+
+  test('limpeza remota na renovação antes da chamada: chama a limpeza e não envia a chamada', () async {
+    var wipes = 0;
+    final ctx = await build(
+      (request) => request.path.contains('refresh-token') ? wipeReply : FakeReply(200),
+      onRemoteWipe: () async => wipes++,
+      expired: true,
+    );
+
+    await expectLater(ctx.api.dio.get<void>('/agenda'), throwsA(isA<DioException>()));
+
+    expect(wipes, 1);
+    expect(ctx.backend.requests.where((r) => r.path == '/agenda'), isEmpty);
   });
 }

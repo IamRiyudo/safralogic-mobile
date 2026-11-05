@@ -49,6 +49,10 @@ class AuthService {
     }
   }
 
+  /// Código estável que o backend põe no 401 da renovação quando o dono pediu a
+  /// limpeza remota depois de este refresh token ter sido emitido.
+  static const _remoteWipeCode = 'REMOTE_WIPE_REQUESTED';
+
   /// Troca o refresh token por um access token novo.
   Future<String> refresh() async {
     final refreshToken = await storage.refreshToken;
@@ -62,6 +66,9 @@ class AuthService {
       return await _saveTokens(response.data!);
     } on DioException catch (e) {
       final status = e.response?.statusCode;
+      if (status == 401 && _errorCode(e.response?.data) == _remoteWipeCode) {
+        throw RemoteWipeRequestedException();
+      }
       if (status == 400 || status == 401) throw SessionExpiredException();
       throw OfflineException();
     }
@@ -152,6 +159,12 @@ class AuthService {
     final body = e.response?.data;
     if (e.response?.statusCode != 428 || body is! Map) return null;
     return body['userId'] as String?;
+  }
+
+  String? _errorCode(Object? body) {
+    if (body is! Map) return null;
+    final code = body['code'];
+    return code is String ? code : null;
   }
 
   /// O corpo de erro do backend traz `messages`; `message` vem do limite de
