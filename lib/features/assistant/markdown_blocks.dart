@@ -83,8 +83,8 @@ final _inline = RegExp(
   r'\*\*(.+?)\*\*|__(.+?)__|`([^`\n]+)`|(?<![*\w])\*([^*\n]+)\*(?!\*)',
 );
 // O analisador não conhece \p{} com unicode: true, e o teste prova que funciona.
-// ignore: valid_regexps
 final _emoji = RegExp(
+  // ignore: valid_regexps
   r'(?:\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}])\uFE0F?\u200D?\s*',
   unicode: true,
 );
