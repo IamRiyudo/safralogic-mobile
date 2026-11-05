@@ -181,6 +181,7 @@ class AppTextField extends StatefulWidget {
     this.autofocus = false,
     this.multiline = false,
     this.obscureText = false,
+    this.textCapitalization = TextCapitalization.none,
   });
 
   final TextEditingController controller;
@@ -198,6 +199,7 @@ class AppTextField extends StatefulWidget {
   /// Texto longo: altura mínima de 96 px (`Textarea` do web).
   final bool multiline;
   final bool obscureText;
+  final TextCapitalization textCapitalization;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -260,6 +262,7 @@ class _AppTextFieldState extends State<AppTextField> {
                   enabled: widget.enabled,
                   autofocus: widget.autofocus,
                   obscureText: widget.obscureText,
+                  textCapitalization: widget.textCapitalization,
                   enableSuggestions: !widget.obscureText,
                   autocorrect: !widget.obscureText,
                   keyboardType: widget.multiline ? TextInputType.multiline : widget.keyboardType,

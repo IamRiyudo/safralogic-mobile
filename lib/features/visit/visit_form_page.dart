@@ -2,17 +2,28 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_radii.dart';
+import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
+import '../../core/widgets/list_rows.dart';
+import '../../core/widgets/status_badge.dart';
+import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
 
 /// Registro de visita técnica, com fotos. Funciona sem sinal: a visita fica
 /// guardada no aparelho e sobe quando a conexão voltar.
 class VisitFormPage extends StatefulWidget {
-  const VisitFormPage({super.key, required this.fieldId, required this.fieldName});
+  const VisitFormPage({
+    super.key,
+    required this.fieldId,
+    required this.fieldName,
+  });
 
   final int fieldId;
   final String fieldName;
@@ -30,8 +41,13 @@ class _VisitFormPageState extends State<VisitFormPage> {
   final _picker = ImagePicker();
   final List<XFile> _fotos = [];
   final List<DiagnosticItem> _itens = [];
+  final _tituloKey = GlobalKey();
   DateTime _data = DateTime.now();
   bool _salvando = false;
+  bool _podeSair = false;
+
+  /// Erro de câmera ou de gravação: fica no topo do corpo, não em aviso passageiro.
+  String? _erro;
 
   @override
   void dispose() {
@@ -74,15 +90,26 @@ class _VisitFormPageState extends State<VisitFormPage> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Não foi possível abrir a ${fonte == ImageSource.camera ? 'câmera' : 'galeria'}.')),
+      setState(
+        () => _erro =
+            'Não foi possível abrir a ${fonte == ImageSource.camera ? 'câmera' : 'galeria'}.',
       );
     }
   }
 
   Future<void> _salvar() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() => _salvando = true);
+    if (!_form.currentState!.validate()) {
+      // O primeiro erro é sempre o título: leva a tela até ele.
+      final alvo = _tituloKey.currentContext;
+      if (alvo != null) {
+        Scrollable.ensureVisible(alvo, duration: Duration.zero, alignment: 0.1);
+      }
+      return;
+    }
+    setState(() {
+      _salvando = true;
+      _erro = null;
+    });
     final queue = AppScope.of(context).visits;
     try {
       final localId = await queue.add(
@@ -97,247 +124,519 @@ class _VisitFormPageState extends State<VisitFormPage> {
       );
       // Espera um pouco pelo envio, para dizer ao agrônomo o que aconteceu.
       final limite = DateTime.now().add(const Duration(seconds: 10));
-      while (queue.isPending(localId) && queue.syncing && DateTime.now().isBefore(limite)) {
+      while (queue.isPending(localId) &&
+          queue.syncing &&
+          DateTime.now().isBefore(limite)) {
         await Future<void>.delayed(const Duration(milliseconds: 300));
       }
       if (!mounted) return;
       final enviada = !queue.isPending(localId);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(enviada
-            ? 'Visita registrada e enviada.'
-            : 'Visita salva no celular. Ela será enviada automaticamente quando a conexão voltar.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            enviada ? 'Visita registrada e enviada.' : 'Visita salva no celular. Ela será enviada automaticamente quando a conexão voltar.',
+          ),
+        ),
+      );
+      _podeSair = true;
       Navigator.of(context).pop();
     } catch (e) {
       debugPrint('Falha ao salvar visita: $e');
       if (!mounted) return;
-      setState(() => _salvando = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar a visita no aparelho.')),
-      );
+      setState(() {
+        _salvando = false;
+        _erro = 'Não foi possível salvar a visita no aparelho.';
+      });
     }
   }
 
   Future<void> _adicionarItem() async {
-    final biblioteca = AppScope.of(context).agenda.snapshot?.library ?? const <LibraryItem>[];
+    final biblioteca =
+        AppScope.of(context).agenda.snapshot?.library ?? const <LibraryItem>[];
     final ja = _itens.map((i) => i.name).toSet();
     final item = await showModalBottomSheet<LibraryItem>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => _BuscaBiblioteca(itens: biblioteca.where((i) => !ja.contains(i.name)).toList()),
+      backgroundColor: AppColors.cartao,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadii.modal),
+        ),
+      ),
+      builder: (_) => _BuscaBiblioteca(
+        itens: biblioteca.where((i) => !ja.contains(i.name)).toList(),
+      ),
     );
     if (item != null) {
-      setState(() => _itens.add(DiagnosticItem(name: item.name, type: item.type, nivel: 'LEVE')));
+      setState(
+        () => _itens.add(
+          DiagnosticItem(name: item.name, type: item.type, nivel: 'LEVE'),
+        ),
+      );
     }
   }
 
-  Widget _bloco(List<Widget> children) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-      );
+  /// Algo foi preenchido: sair pede confirmação, como o "oQueSePerde" do web.
+  bool get _alterado =>
+      _titulo.text.trim().isNotEmpty ||
+      _diagnostico.text.trim().isNotEmpty ||
+      _atividades.text.trim().isNotEmpty ||
+      _proximasEtapas.text.trim().isNotEmpty ||
+      _itens.isNotEmpty ||
+      _fotos.isNotEmpty;
+
+  /// Itens obrigatórios ainda vazios (só o título; a data já nasce hoje).
+  int get _faltam => _titulo.text.trim().isEmpty ? 1 : 0;
+
+  Future<void> _pedirSaida() async {
+    final sair = await showConfirmDialog(
+      context,
+      title: 'Descartar a visita?',
+      message: 'O que você preencheu e as fotos serão perdidos.',
+      confirmLabel: 'Descartar',
+      cancelLabel: 'Continuar editando',
+      destructive: true,
+    );
+    if (!sair || !mounted) return;
+    setState(() => _podeSair = true);
+    Navigator.of(context).pop();
+  }
+
+  void _mudou() => setState(() {});
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final teclado = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final faltam = _faltam;
 
-    return Scaffold(
-      backgroundColor: AppColors.cartao,
-      appBar: AppBar(title: const Text('Registrar visita')),
-      body: Form(
-        key: _form,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+    return PopScope(
+      canPop: _podeSair || _salvando || !_alterado,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _pedirSaida();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Registrar visita')),
+        body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Nova visita', style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text('Registre a visita técnica ao talhão ${widget.fieldName}.',
-                      style: const TextStyle(color: AppColors.textoSecundario)),
-                ],
-              ),
-            ),
-            const FormSection(
-              number: 1,
-              title: 'Qual visita',
-              description: 'O título e a data identificam a visita na linha do tempo do talhão.',
-            ),
-            _bloco([
-              const FieldLabel('Título'),
-              TextFormField(
-                controller: _titulo,
-                decoration: const InputDecoration(hintText: 'Ex.: Vistoria de pragas'),
-                textCapitalization: TextCapitalization.sentences,
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'Dê um título à visita, como "Vistoria de pragas".'
-                    : null,
-              ),
-              const SizedBox(height: 16),
-              const FieldLabel('Data'),
-              FieldBox(text: formatDate(_data), icon: Icons.calendar_today_outlined, onTap: _escolherData),
-            ]),
-            const FormSection(
-              number: 2,
-              title: 'O que foi visto',
-              description:
-                  'O diagnóstico do talhão e o que foi feito, para quem acompanha depois entender a situação.',
-            ),
-            _bloco([
-              const FieldLabel('Diagnóstico geral', optional: true),
-              _CampoTexto(controller: _diagnostico),
-              const SizedBox(height: 20),
-              const FieldLabel('Itens diagnósticos'),
-              FieldBox(
-                text: 'Buscar praga, doença ou deficiência...',
-                placeholder: true,
-                icon: Icons.search,
-                onTap: _adicionarItem,
-              ),
-              const SizedBox(height: 8),
-              if (_itens.isEmpty)
-                const Text('Nenhum diagnóstico selecionado.', style: TextStyle(color: AppColors.textoSecundario)),
-              for (final (i, item) in _itens.indexed)
-                Container(
-                  margin: const EdgeInsets.only(top: 6),
-                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.divisoria),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(item.name, style: const TextStyle(fontWeight: FontWeight.w500)),
-                            if (libraryTypeLabel(item.type).isNotEmpty)
-                              Text(libraryTypeLabel(item.type),
-                                  style: const TextStyle(color: AppColors.textoSecundario, fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      DropdownButton<String>(
-                        value: item.nivel,
-                        underline: const SizedBox.shrink(),
-                        items: [
-                          for (final n in severityLevels)
-                            DropdownMenuItem(value: n, child: Text(severityLabel(n))),
-                        ],
-                        onChanged: (n) => setState(() =>
-                            _itens[i] = DiagnosticItem(name: item.name, type: item.type, nivel: n ?? 'LEVE')),
-                      ),
-                      IconButton(
-                        tooltip: 'Remover ${item.name}',
-                        icon: const Icon(Icons.close, size: 20),
-                        onPressed: () => setState(() => _itens.removeAt(i)),
-                      ),
+            Expanded(
+              child: Form(
+                key: _form,
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (_erro != null) ...[
+                      AppAlert(message: _erro!),
+                      const SizedBox(height: 24),
                     ],
-                  ),
+                    _secaoQualVisita(),
+                    const SizedBox(height: 24),
+                    _secaoOQueFoiVisto(),
+                    const SizedBox(height: 24),
+                    _secaoProximasEtapasEFotos(),
+                    const SizedBox(height: 24),
+                    _resumo(),
+                  ],
                 ),
-              const SizedBox(height: 20),
-              const FieldLabel('Atividades realizadas', optional: true),
-              _CampoTexto(controller: _atividades),
-            ]),
-            const FormSection(
-              number: 3,
-              title: 'Próximas etapas e fotos',
-              description: 'O que fica combinado para a próxima visita e o registro visual do talhão.',
-              optional: true,
-            ),
-            _bloco([
-              const FieldLabel('Próximas etapas', optional: true),
-              _CampoTexto(controller: _proximasEtapas),
-              const SizedBox(height: 20),
-              FieldLabel('Fotos (${_fotos.length})', optional: true),
-              if (_fotos.isNotEmpty) ...[
-                SizedBox(
-                  height: 96,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _fotos.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, i) => Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.file(File(_fotos[i].path), width: 96, height: 96, fit: BoxFit.cover),
-                        ),
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          child: IconButton.filled(
-                            tooltip: 'Remover foto',
-                            iconSize: 18,
-                            style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                            onPressed: () => setState(() => _fotos.removeAt(i)),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _adicionarFoto(ImageSource.camera),
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: const Text('Câmera'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _adicionarFoto(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Galeria'),
-                    ),
-                  ),
-                ],
               ),
-            ]),
+            ),
+            _rodape(faltam: faltam, teclado: teclado),
           ],
         ),
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.cartao,
-          border: Border(top: BorderSide(color: AppColors.divisoria)),
+    );
+  }
+
+  /// Corpo de uma seção: 20 px nas bordas e entre os campos (`space-y-5`).
+  Widget _corpo(List<Widget> children) => Padding(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(height: 20),
+          children[i],
+        ],
+      ],
+    ),
+  );
+
+  Widget _secaoQualVisita() => Surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const FormSection(
+          number: 1,
+          title: 'Qual visita',
+          description: 'O título e a data identificam a visita na linha do tempo do talhão.',
         ),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Row(
+        _corpo([
+          Column(
+            key: _tituloKey,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FieldLabel('Título'),
+              AppTextField(
+                textCapitalization: TextCapitalization.sentences,
+                controller: _titulo,
+                hint: 'Ex.: Vistoria de pragas',
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => _mudou(),
+                validator: (v) => v.trim().isEmpty
+                    ? 'Dê um título à visita, como "Vistoria de pragas".'
+                    : null,
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FieldLabel('Data'),
+              FieldBox(
+                text: formatDate(_data),
+                icon: LucideIcons.calendar,
+                onTap: _escolherData,
+              ),
+            ],
+          ),
+        ]),
+      ],
+    ),
+  );
+
+  Widget _secaoOQueFoiVisto() => Surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const FormSection(
+          number: 2,
+          title: 'O que foi visto',
+          description: 'O diagnóstico do talhão e o que foi feito, para quem acompanha depois entender a situação.',
+        ),
+        _corpo([
+          _campoLongo('Diagnóstico geral', _diagnostico),
+          _itensDiagnosticos(),
+          _campoLongo('Atividades realizadas', _atividades),
+        ]),
+      ],
+    ),
+  );
+
+  Widget _secaoProximasEtapasEFotos() => Surface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const FormSection(
+          number: 3,
+          title: 'Próximas etapas e fotos',
+          description: 'O que fica combinado para a próxima visita e o registro visual do talhão.',
+          optional: true,
+        ),
+        _corpo([
+          _campoLongo('Próximas etapas', _proximasEtapas),
+          _fotosDaVisita(),
+        ]),
+      ],
+    ),
+  );
+
+  Widget _campoLongo(String rotulo, TextEditingController controller) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FieldLabel(rotulo, optional: true),
+      AppTextField(
+        controller: controller,
+        multiline: true,
+        onChanged: (_) => _mudou(),
+      ),
+    ],
+  );
+
+  Widget _itensDiagnosticos() {
+    final texts = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const FieldLabel('Itens diagnósticos'),
+        FieldBox(
+          text: 'Buscar praga, doença ou deficiência...',
+          placeholder: true,
+          icon: LucideIcons.search,
+          onTap: _adicionarItem,
+        ),
+        const SizedBox(height: 8),
+        if (_itens.isEmpty)
+          Text(
+            'Nenhum diagnóstico selecionado.',
+            style: texts.bodyLarge?.copyWith(color: AppColors.textoSecundario),
+          ),
+        for (final (i, item) in _itens.indexed) ...[
+          if (i > 0) const Divider(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _salvando ? null : () => Navigator.of(context).pop(),
-                    child: const Text('Cancelar'),
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(item.name, style: texts.titleMedium),
+                            if (libraryTypeLabel(item.type).isNotEmpty)
+                              Text(
+                                libraryTypeLabel(item.type),
+                                style: texts.bodySmall?.copyWith(
+                                  color: AppColors.textoSecundario,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SizedBox.square(
+                      dimension: 44,
+                      child: IconButton(
+                        tooltip: 'Remover ${item.name}',
+                        icon: const Icon(LucideIcons.x, size: 20),
+                        color: AppColors.textoSecundario,
+                        onPressed: () => setState(() => _itens.removeAt(i)),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                    onPressed: _salvando ? null : _salvar,
-                    child: _salvando
-                        ? const SizedBox.square(
-                            dimension: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                          )
-                        : const Text('Salvar visita'),
+                const SizedBox(height: 4),
+                _SeveritySelector(
+                  itemName: item.name,
+                  value: item.nivel,
+                  onChanged: (n) => setState(
+                    () => _itens[i] = DiagnosticItem(
+                      name: item.name,
+                      type: item.type,
+                      nivel: n,
+                    ),
                   ),
                 ),
               ],
             ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _fotosDaVisita() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FieldLabel('Fotos (${_fotos.length})', optional: true),
+        if (_fotos.isNotEmpty) ...[
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+            ),
+            itemCount: _fotos.length,
+            itemBuilder: (context, i) => Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                    border: Border.all(color: AppColors.divisoria),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.button),
+                    child: Image.file(
+                      File(_fotos[i].path),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const ColoredBox(
+                        color: AppColors.apoio,
+                        child: Icon(
+                          LucideIcons.imageOff,
+                          size: 20,
+                          color: AppColors.textoSecundario,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Semantics(
+                    button: true,
+                    label: 'Remover foto ${i + 1}',
+                    child: InkResponse(
+                      onTap: () => setState(() => _fotos.removeAt(i)),
+                      radius: 22,
+                      child: const SizedBox.square(
+                        dimension: 44,
+                        child: Center(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: AppColors.cartao,
+                              shape: BoxShape.circle,
+                            ),
+                            child: SizedBox.square(
+                              dimension: 28,
+                              child: Icon(
+                                LucideIcons.x,
+                                size: 16,
+                                color: AppColors.texto,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _adicionarFoto(ImageSource.camera),
+                icon: const Icon(LucideIcons.camera, size: 16),
+                label: const Text('Câmera'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _adicionarFoto(ImageSource.gallery),
+                icon: const Icon(LucideIcons.image, size: 16),
+                label: const Text('Galeria'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// Resumo do web (`aside` "Resumo da visita"), que no celular desce para
+  /// depois das seções, na mesma ordem de linhas.
+  Widget _resumo() {
+    final titulo = _titulo.text.trim();
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SurfaceTitle('Resumo da visita'),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DetailLine(
+                  label: 'Título',
+                  value: titulo.isEmpty ? 'Dê um título à visita' : titulo,
+                ),
+                DetailLine(label: 'Data', value: formatDate(_data)),
+                DetailLine(
+                  label: 'Diagnósticos',
+                  value: _itens.isEmpty
+                      ? 'Nenhum item marcado'
+                      : _itens.length == 1
+                      ? '1 item marcado'
+                      : '${_itens.length} itens marcados',
+                ),
+                DetailLine(
+                  label: 'Fotos',
+                  value: _fotos.isEmpty
+                      ? 'Sem fotos'
+                      : (_fotos.length == 1
+                            ? '1 foto'
+                            : '${_fotos.length} fotos'),
+                ),
+                const DetailLine(
+                  label: 'Depois de salvar',
+                  value: 'A visita fica guardada no celular e sobe sozinha quando houver sinal.',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Barra fixa: o que falta, "Registrar visita" e "Cancelar". Fica na coluna,
+  /// abaixo da lista, então sobe junto do teclado e nunca cobre conteúdo.
+  /// Com o teclado aberto some o "Cancelar", para sobrar área de digitação.
+  Widget _rodape({required int faltam, required bool teclado}) {
+    final texts = Theme.of(context).textTheme;
+    final texto = faltam == 0
+        ? 'Tudo pronto para registrar a visita.'
+        : faltam == 1
+        ? 'Falta 1 item para registrar a visita.'
+        : 'Faltam $faltam itens para registrar a visita.';
+    return Material(
+      color: AppColors.cartao,
+      shape: const Border(top: BorderSide(color: AppColors.divisoria)),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            teclado ? 8 : 12,
+            20,
+            teclado ? 8 : 12,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  texto,
+                  style: texts.bodySmall?.copyWith(
+                    color: faltam == 0
+                        ? AppColors.sucessoForte
+                        : AppColors.textoSecundario,
+                    fontWeight: faltam == 0 ? FontWeight.w500 : FontWeight.w400,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: _salvando ? null : _salvar,
+                child: _salvando
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Salvar visita'),
+              ),
+              if (!teclado) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _salvando
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                  child: const Text('Cancelar'),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -345,23 +644,109 @@ class _VisitFormPageState extends State<VisitFormPage> {
   }
 }
 
-class _CampoTexto extends StatelessWidget {
-  const _CampoTexto({required this.controller});
+/// Gravidade do item, em três botões de 44 px: um toque escolhe (o menu
+/// suspenso pedia dois). O escolhido leva a cor do estado e um "visto", então
+/// a cor nunca é a única pista (`VARIANTE_SEVERIDADE` do web).
+class _SeveritySelector extends StatelessWidget {
+  const _SeveritySelector({
+    required this.itemName,
+    required this.value,
+    required this.onChanged,
+  });
 
-  final TextEditingController controller;
+  final String itemName;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  ({Color fg, Color bg, Color line}) _look(String nivel) => switch (nivel) {
+    'SEVERO' => (
+      fg: AppColors.erroForte,
+      bg: AppColors.erroClaro,
+      line: AppColors.erro,
+    ),
+    'MODERADO' => (
+      fg: AppColors.alertaForte,
+      bg: AppColors.alertaClaro,
+      line: AppColors.alerta,
+    ),
+    _ => (
+      fg: AppColors.sucessoForte,
+      bg: AppColors.sucessoClaro,
+      line: AppColors.sucesso,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
-      controller: controller,
-      minLines: 3,
-      maxLines: 8,
-      textCapitalization: TextCapitalization.sentences,
+    final label = Theme.of(context).textTheme.labelLarge;
+    return Semantics(
+      container: true,
+      label: 'Gravidade de $itemName',
+      child: Row(
+        children: [
+          for (final (i, nivel) in severityLevels.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  final on = nivel == value;
+                  final look = _look(nivel);
+                  return Semantics(
+                    button: true,
+                    selected: on,
+                    child: Material(
+                      color: on ? look.bg : AppColors.cartao,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.button),
+                        side: BorderSide(
+                          color: on ? look.line : AppColors.bordaDeCampo,
+                        ),
+                      ),
+                      child: InkWell(
+                        onTap: () => onChanged(nivel),
+                        borderRadius: BorderRadius.circular(AppRadii.button),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (on) ...[
+                                  Icon(
+                                    LucideIcons.check,
+                                    size: 14,
+                                    color: look.fg,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    severityLabel(nivel),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: label?.copyWith(
+                                      color: on ? look.fg : AppColors.texto,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
 
-/// Item da fila: visita salva no aparelho e ainda não enviada.
+/// Item da fila: visita salva no aparelho e ainda não enviada. Com falha,
+/// mostra o motivo e as duas saídas (tentar de novo, descartar) na própria linha.
 class PendingVisitTile extends StatelessWidget {
   const PendingVisitTile({
     super.key,
@@ -378,56 +763,86 @@ class PendingVisitTile extends StatelessWidget {
   final String status;
   final String? error;
 
-  Future<void> _acoes(BuildContext context) async {
+  Future<void> _descartar(BuildContext context) async {
     final queue = AppScope.of(context).visits;
-    final escolha = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.refresh),
-              title: const Text('Tentar enviar de novo'),
-              onTap: () => Navigator.pop(context, 'retry'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: AppColors.erro),
-              title: const Text('Descartar esta visita', style: TextStyle(color: AppColors.erro)),
-              subtitle: const Text('Ela e as fotos serão apagadas do celular.'),
-              onTap: () => Navigator.pop(context, 'discard'),
-            ),
-          ],
-        ),
-      ),
+    final confirmou = await showConfirmDialog(
+      context,
+      title: 'Descartar esta visita?',
+      message: 'Ela e as fotos serão apagadas do celular.',
+      confirmLabel: 'Descartar',
+      destructive: true,
     );
-    if (escolha == 'retry') await queue.retry(localId);
-    if (escolha == 'discard') await queue.discard(localId);
+    if (confirmou) await queue.discard(localId);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        onTap: error == null ? null : () => _acoes(context),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        leading: CircleAvatar(
-          backgroundColor: error == null ? AppColors.alertaClaro : AppColors.erroClaro,
-          foregroundColor: error == null ? AppColors.alerta : AppColors.erro,
-          child: Icon(error == null ? Icons.cloud_upload_outlined : Icons.error_outline),
-        ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(error ?? subtitle, maxLines: 3, overflow: TextOverflow.ellipsis,
-            style: error == null ? null : const TextStyle(color: AppColors.erro)),
-        trailing: error == null
-            ? Text(status, style: const TextStyle(fontSize: 12, color: AppColors.alerta))
-            : const Icon(Icons.more_vert),
+    final erro = error;
+    final queue = AppScope.of(context).visits;
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListRow(
+            title: title,
+            subtitle: subtitle,
+            leading: Icon(
+              erro == null
+                  ? LucideIcons.cloudUpload
+                  : LucideIcons.triangleAlert,
+              size: 16,
+              color: AppColors.textoSecundario,
+            ),
+            meta: Align(
+              alignment: Alignment.centerLeft,
+              child: StatusBadge(
+                status,
+                tone: erro == null ? BadgeTone.warning : BadgeTone.danger,
+              ),
+            ),
+          ),
+          if (erro != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppAlert(message: erro),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => queue.retry(localId),
+                          icon: const Icon(LucideIcons.rotateCw, size: 16),
+                          label: const Text('Tentar de novo'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _descartar(context),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.erroForte,
+                            side: const BorderSide(color: AppColors.erro),
+                          ),
+                          icon: const Icon(LucideIcons.trash2, size: 16),
+                          label: const Text('Descartar'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Busca na Biblioteca Agrícola guardada no aparelho (funciona sem sinal).
+/// Busca na Biblioteca Agrícola guardada no aparelho (funciona sem sinal),
+/// com os resultados agrupados por tipo como no `SeletorDiagnosticos` do web.
 class _BuscaBiblioteca extends StatefulWidget {
   const _BuscaBiblioteca({required this.itens});
 
@@ -438,52 +853,146 @@ class _BuscaBiblioteca extends StatefulWidget {
 }
 
 class _BuscaBibliotecaState extends State<_BuscaBiblioteca> {
-  String _termo = '';
+  final _busca = TextEditingController();
+
+  static const _grupos = [
+    ('PEST', 'Pragas'),
+    ('DISEASE', 'Doenças'),
+    ('DEFICIENCY', 'Deficiências'),
+  ];
+
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final termo = _termo.trim().toLowerCase();
-    final achados = widget.itens.where((i) => i.name.toLowerCase().contains(termo)).toList();
+    final texts = Theme.of(context).textTheme;
+    final termo = _busca.text.trim().toLowerCase();
+    final achados = widget.itens
+        .where((i) => i.name.toLowerCase().contains(termo))
+        .toList();
+    final conhecidos = _grupos.map((g) => g.$1).toSet();
+    final grupos = [
+      for (final (tipo, nome) in _grupos)
+        (nome, achados.where((i) => i.type == tipo).toList()),
+      ('Outros', achados.where((i) => !conhecidos.contains(i.type)).toList()),
+    ].where((g) => g.$2.isNotEmpty).toList();
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.7,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 8, 16),
+              decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: AppColors.divisoria)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Itens diagnósticos',
+                        style: texts.headlineSmall,
+                      ),
+                    ),
+                  ),
+                  SizedBox.square(
+                    dimension: 44,
+                    child: IconButton(
+                      tooltip: 'Fechar',
+                      icon: const Icon(LucideIcons.x, size: 20),
+                      color: AppColors.textoSecundario,
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Buscar praga, doença ou deficiência...',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (v) => setState(() => _termo = v),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const FieldLabel('Buscar na Biblioteca Agrícola'),
+                  AppTextField(
+                    controller: _busca,
+                    autofocus: true,
+                    hint: 'Buscar praga, doença ou deficiência...',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
               ),
             ),
             Expanded(
               child: widget.itens.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.all(16),
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: Text(
                         'Nenhum item na Biblioteca Agrícola. Cadastre pragas, doenças e deficiências pelo sistema web.',
-                        textAlign: TextAlign.center,
+                        style: texts.bodyLarge?.copyWith(
+                          color: AppColors.textoSecundario,
+                        ),
                       ),
                     )
                   : achados.isEmpty
-                      ? const Center(child: Text('Nenhum item encontrado.'))
-                      : ListView.builder(
-                          itemCount: achados.length,
-                          itemBuilder: (context, i) => ListTile(
-                            title: Text(achados[i].name),
-                            subtitle: libraryTypeLabel(achados[i].type).isEmpty
-                                ? null
-                                : Text(libraryTypeLabel(achados[i].type)),
-                            onTap: () => Navigator.pop(context, achados[i]),
-                          ),
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Text(
+                        'Nenhum item encontrado.',
+                        style: texts.bodyLarge?.copyWith(
+                          color: AppColors.textoSecundario,
                         ),
+                      ),
+                    )
+                  : ListView(
+                      children: [
+                        for (final (nome, itens) in grupos) ...[
+                          GroupHeader(nome),
+                          for (final item in itens)
+                            InkWell(
+                              onTap: () => Navigator.pop(context, item),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          item.name,
+                                          style: texts.bodyLarge,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        'Adicionar',
+                                        style: texts.bodySmall?.copyWith(
+                                          color: AppColors.marca,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
             ),
           ],
         ),
