@@ -5,6 +5,21 @@ import 'package:drift/native.dart';
 
 part 'app_database.g.dart';
 
+/// Situação de um pedido na fila.
+abstract final class OutboxStates {
+  static const pending = 'pending';
+  static const blocked = 'blocked';
+  static const conflict = 'conflict';
+}
+
+/// O que um pedido faz com o registro.
+abstract final class OutboxKinds {
+  static const create = 'create';
+  static const update = 'update';
+  static const delete = 'delete';
+  static const photo = 'photo';
+}
+
 /// Espelho local de um registro do servidor ou criado no aparelho.
 ///
 /// Uma tabela só para as 11 entidades: as telas leem os modelos a partir do JSON
@@ -51,9 +66,12 @@ class OutboxEntries extends Table {
   /// Como o registro estava ao ser baixado: a junção em 3 vias precisa dele.
   TextColumn get baseJson => text().nullable()();
   TextColumn get baseEtag => text().nullable()();
-  TextColumn get state => text().withDefault(const Constant('pending'))();
+  TextColumn get state => text().withDefault(const Constant(OutboxStates.pending))();
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().nullable()();
+
+  /// Em conflito: o registro como está no servidor, ao lado da edição da pessoa.
+  TextColumn get serverJson => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
 }
 
@@ -67,20 +85,7 @@ class SyncCursors extends Table {
   Set<Column<Object>> get primaryKey => {entity};
 }
 
-/// Mesmo campo mudado aqui e no servidor: fica até a pessoa escolher.
-class ConflictEntries extends Table {
-  IntColumn get id => integer().autoIncrement()();
-  TextColumn get entity => text()();
-  TextColumn get localId => text()();
-  TextColumn get baseJson => text().nullable()();
-  TextColumn get localJson => text()();
-  TextColumn get serverJson => text()();
-  DateTimeColumn get createdAt => dateTime()();
-}
-
-@DriftDatabase(
-  tables: [LocalRecords, OutboxEntries, SyncCursors, ConflictEntries],
-)
+@DriftDatabase(tables: [LocalRecords, OutboxEntries, SyncCursors])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 

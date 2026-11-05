@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -271,6 +272,57 @@ void main() {
       expect(backend.last.headers['If-Match'], '"v1"');
     });
 
+    test('só o pedido marcado apaga o arquivo depois de subir', () async {
+      final dir = await Directory.systemTemp.createTemp('arquivos_');
+      addTearDown(() => dir.delete(recursive: true));
+      final photo = File('${dir.path}/foto.jpg')..writeAsBytesSync([1]);
+      final report = File('${dir.path}/laudo.pdf')..writeAsBytesSync([2]);
+      final id = await seeded({'area': 10});
+      await store.enqueueFor(
+        localId: id,
+        kind: OutboxKinds.photo,
+        request: SyncRequest(
+          method: 'POST',
+          path: '/visits/7/photos',
+          filePath: photo.path,
+          deleteFileAfterSend: true,
+        ),
+      );
+      await store.enqueueFor(
+        localId: id,
+        kind: 'upload',
+        request: SyncRequest(method: 'POST', path: '/laudos', filePath: report.path),
+      );
+      backend.handler = (_) => FakeReply(200, {'id': 7});
+
+      await engine.upload();
+
+      expect(photo.existsSync(), isFalse);
+      expect(report.existsSync(), isTrue);
+    });
+
+    test('foto recusada continua no aparelho', () async {
+      final dir = await Directory.systemTemp.createTemp('arquivos_');
+      addTearDown(() => dir.delete(recursive: true));
+      final photo = File('${dir.path}/foto.jpg')..writeAsBytesSync([1]);
+      final id = await seeded({'area': 10});
+      await store.enqueueFor(
+        localId: id,
+        kind: OutboxKinds.photo,
+        request: SyncRequest(
+          method: 'POST',
+          path: '/visits/7/photos',
+          filePath: photo.path,
+          deleteFileAfterSend: true,
+        ),
+      );
+      backend.handler = (_) => FakeReply(413, {'message': 'Grande demais.'});
+
+      await engine.upload();
+
+      expect(photo.existsSync(), isTrue);
+    });
+
     test('excluir confirmado tira o registro do aparelho', () async {
       final id = await seeded({'area': 10});
       await store.delete(
@@ -311,7 +363,6 @@ void main() {
 
       expect(puts, 2);
       expect(await outbox(), isEmpty);
-      expect(await db.select(db.conflictEntries).get(), isEmpty);
     });
 
     test('mesmo campo: vira conflito com os dois valores e nada se perde', () async {
@@ -322,10 +373,10 @@ void main() {
 
       await engine.upload();
 
-      final conflict = (await db.select(db.conflictEntries).get()).single;
-      expect(jsonDecode(conflict.localJson)['date'], '2026-11-04');
-      expect(jsonDecode(conflict.serverJson)['date'], '2026-11-06');
-      expect((await outbox()).single.state, OutboxStates.conflict);
+      final entry = (await outbox()).single;
+      expect(entry.state, OutboxStates.conflict);
+      expect(jsonDecode(entry.payloadJson)['body']['date'], '2026-11-04');
+      expect(jsonDecode(entry.serverJson!)['date'], '2026-11-06');
       expect(jsonDecode((await record(id)).dataJson)['date'], '2026-11-04');
     });
 

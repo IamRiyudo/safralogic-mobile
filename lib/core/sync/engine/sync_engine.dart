@@ -13,6 +13,9 @@ import 'three_way_merge.dart';
 /// Como terminou uma rodada de envio.
 enum UploadOutcome { finished, offline, serverUnavailable }
 
+/// O que aconteceu com um pedido: seguir, segurar os que dependem dele ou parar.
+enum _Step { sent, held, offline, serverUnavailable }
+
 /// Sobe a fila do aparelho, em ordem. Um pedido recusado para só o que depende
 /// dele; sem sinal, a rodada para e continua na próxima.
 class SyncEngine {
@@ -37,35 +40,37 @@ class SyncEngine {
         .get();
 
     for (final entry in entries) {
-      if (entry.state != OutboxStates.pending) {
-        held.add(entry.localId);
-        continue;
+      switch (await _process(entry, held)) {
+        case _Step.sent:
+          break;
+        case _Step.held:
+          held.add(entry.localId);
+        case _Step.offline:
+          return UploadOutcome.offline;
+        case _Step.serverUnavailable:
+          return UploadOutcome.serverUnavailable;
       }
-      final request = SyncRequest.fromJson(
-        jsonDecode(entry.payloadJson) as Map<String, dynamic>,
-      );
-      final refs = referencedLocalIds(request);
-      if (held.contains(entry.localId) || refs.any(held.contains)) {
-        held.add(entry.localId);
-        continue;
-      }
-      final resolved = await _resolve(request);
-      if (resolved == null) {
-        held.add(entry.localId);
-        continue;
-      }
-      final outcome = await _send(entry, request, resolved, held);
-      if (outcome != null) return outcome;
     }
     return UploadOutcome.finished;
   }
 
-  /// Devolve o resultado só quando a rodada precisa parar.
-  Future<UploadOutcome?> _send(
+  Future<_Step> _process(OutboxEntry entry, Set<String> held) async {
+    if (entry.state != OutboxStates.pending) return _Step.held;
+    final request = SyncRequest.fromJson(
+      jsonDecode(entry.payloadJson) as Map<String, dynamic>,
+    );
+    if (held.contains(entry.localId) || referencedLocalIds(request).any(held.contains)) {
+      return _Step.held;
+    }
+    final resolved = await _resolve(request);
+    if (resolved == null) return _Step.held;
+    return _send(entry, request, resolved);
+  }
+
+  Future<_Step> _send(
     OutboxEntry entry,
     SyncRequest request,
-    SyncRequest resolved,
-    Set<String> held, {
+    SyncRequest resolved, {
     int attempt = 0,
   }) async {
     try {
@@ -78,40 +83,37 @@ class SyncEngine {
         ),
       );
       await _confirm(entry, response);
-      await _deleteSentFile(entry.kind, request.filePath);
-      return null;
+      await _deleteSentFile(request);
+      return _Step.sent;
     } on DioException catch (e) {
-      if (isNetworkError(e)) return UploadOutcome.offline;
+      if (isNetworkError(e)) return _Step.offline;
       final status = e.response?.statusCode;
       if (status == 412 && attempt < _maxMergeRetries) {
-        return _reconcile(entry, request, resolved, held, attempt);
+        return _reconcile(entry, request, resolved, attempt);
       }
       if (isPermanentRejection(status)) {
         await _hold(entry, OutboxStates.blocked, serverMessage(e));
-        held.add(entry.localId);
-        return null;
+        return _Step.held;
       }
       await _noteFailure(entry, serverMessage(e));
-      return UploadOutcome.serverUnavailable;
+      return _Step.serverUnavailable;
     }
   }
 
   /// Outra pessoa mudou o registro: junta o que der; o resto vira conflito.
-  Future<UploadOutcome?> _reconcile(
+  Future<_Step> _reconcile(
     OutboxEntry entry,
     SyncRequest request,
     SyncRequest resolved,
-    Set<String> held,
     int attempt,
   ) async {
     final Response<dynamic> current;
     try {
       current = await _dio.get<dynamic>(resolved.path);
     } on DioException catch (e) {
-      if (isNetworkError(e)) return UploadOutcome.offline;
+      if (isNetworkError(e)) return _Step.offline;
       await _hold(entry, OutboxStates.blocked, serverMessage(e));
-      held.add(entry.localId);
-      return null;
+      return _Step.held;
     }
     final server = current.data as Map<String, dynamic>;
     final etag = current.headers.value('etag');
@@ -124,41 +126,19 @@ class SyncEngine {
       server: server,
     );
     if (!result.clean) {
-      await _db.transaction(() async {
-        await _db.into(_db.conflictEntries).insert(
-          ConflictEntriesCompanion.insert(
-            entity: entry.entity,
-            localId: entry.localId,
-            baseJson: Value(entry.baseJson),
-            localJson: jsonEncode(request.body ?? const {}),
-            serverJson: jsonEncode(server),
-            createdAt: _clock(),
-          ),
-        );
-        await _hold(entry, OutboxStates.conflict, null, etag: etag);
-      });
-      held.add(entry.localId);
-      return null;
+      await _hold(entry, OutboxStates.conflict, null, etag: etag, serverJson: jsonEncode(server));
+      return _Step.held;
     }
     final merged = request.withBody(result.merged);
-    final next = entry.copyWith(
+    final change = OutboxEntriesCompanion(
       baseEtag: Value(etag),
       baseJson: Value(jsonEncode(server)),
-      payloadJson: jsonEncode(merged.toJson()),
+      payloadJson: Value(jsonEncode(merged.toJson())),
     );
-    await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).write(
-      OutboxEntriesCompanion(
-        baseEtag: Value(etag),
-        baseJson: Value(next.baseJson),
-        payloadJson: Value(next.payloadJson),
-      ),
-    );
+    await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).write(change);
     final again = await _resolve(merged);
-    if (again == null) {
-      held.add(entry.localId);
-      return null;
-    }
-    return _send(next, merged, again, held, attempt: attempt + 1);
+    if (again == null) return _Step.held;
+    return _send(entry.copyWithCompanion(change), merged, again, attempt: attempt + 1);
   }
 
   /// Troca as referências locais pelo id do servidor. Devolve nada se alguma
@@ -174,28 +154,7 @@ class SyncEngine {
         if (row.serverId != null) row.localId: row.serverId!,
     };
     if (known.length != ids.length) return null;
-
-    String path = request.path;
-    known.forEach((local, server) {
-      path = path.replaceAll(localRef(local), '$server');
-    });
-    return SyncRequest(
-      method: request.method,
-      path: path,
-      body: request.body == null ? null : _swap(request.body!, known) as Map<String, dynamic>,
-      filePath: request.filePath,
-    );
-  }
-
-  Object? _swap(Object? value, Map<String, int> known) {
-    if (value is Map<String, dynamic>) {
-      return value.map((k, v) => MapEntry(k, _swap(v, known)));
-    }
-    if (value is List) return value.map((v) => _swap(v, known)).toList();
-    if (value is String && value.startsWith('@local:')) {
-      return known[value.substring('@local:'.length)];
-    }
-    return value;
+    return request.withServerIds(known);
   }
 
   Future<Object?> _bodyOf(SyncRequest request) async {
@@ -213,7 +172,7 @@ class SyncEngine {
     final etag = response.headers.value('etag');
     await _db.transaction(() async {
       await (_db.delete(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).go();
-      if (entry.kind == 'delete') {
+      if (entry.kind == OutboxKinds.delete) {
         await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).go();
         return;
       }
@@ -231,9 +190,9 @@ class SyncEngine {
     });
   }
 
-  /// A foto já está no servidor. O PDF do laudo fica: a pessoa ainda pode abri-lo.
-  Future<void> _deleteSentFile(String kind, String? path) async {
-    if (kind != 'photo' || path == null) return;
+  Future<void> _deleteSentFile(SyncRequest request) async {
+    final path = request.filePath;
+    if (!request.deleteFileAfterSend || path == null) return;
     final file = File(path);
     if (await file.exists()) await file.delete();
   }
@@ -257,13 +216,20 @@ class SyncEngine {
     await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(copy.localId))).go();
   }
 
-  Future<void> _hold(OutboxEntry entry, String state, String? error, {String? etag}) async {
+  Future<void> _hold(
+    OutboxEntry entry,
+    String state,
+    String? error, {
+    String? etag,
+    String? serverJson,
+  }) async {
     await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).write(
       OutboxEntriesCompanion(
         state: Value(state),
         lastError: Value(error),
         attempts: Value(entry.attempts + 1),
         baseEtag: etag == null ? const Value.absent() : Value(etag),
+        serverJson: serverJson == null ? const Value.absent() : Value(serverJson),
       ),
     );
   }

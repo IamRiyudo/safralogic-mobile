@@ -275,6 +275,16 @@
             "dsl_features": []
           },
           {
+            "name": "server_json",
+            "getter_name": "serverJson",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": null,
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
             "name": "created_at",
             "getter_name": "createdAt",
             "moor_type": "dateTime",
@@ -339,96 +349,6 @@
     },
     {
       "id": 3,
-      "references": [],
-      "type": "table",
-      "data": {
-        "name": "conflict_entries",
-        "was_declared_in_moor": false,
-        "columns": [
-          {
-            "name": "id",
-            "getter_name": "id",
-            "moor_type": "int",
-            "nullable": false,
-            "customConstraints": null,
-            "defaultConstraints": "PRIMARY KEY AUTOINCREMENT",
-            "dialectAwareDefaultConstraints": {
-              "sqlite": "PRIMARY KEY AUTOINCREMENT"
-            },
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": [
-              "auto-increment"
-            ]
-          },
-          {
-            "name": "entity",
-            "getter_name": "entity",
-            "moor_type": "string",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "local_id",
-            "getter_name": "localId",
-            "moor_type": "string",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "base_json",
-            "getter_name": "baseJson",
-            "moor_type": "string",
-            "nullable": true,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "local_json",
-            "getter_name": "localJson",
-            "moor_type": "string",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "server_json",
-            "getter_name": "serverJson",
-            "moor_type": "string",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          },
-          {
-            "name": "created_at",
-            "getter_name": "createdAt",
-            "moor_type": "dateTime",
-            "nullable": false,
-            "customConstraints": null,
-            "default_dart": null,
-            "default_client_dart": null,
-            "dsl_features": []
-          }
-        ],
-        "is_virtual": false,
-        "without_rowid": false,
-        "constraints": []
-      }
-    },
-    {
-      "id": 4,
       "references": [
         0
       ],
@@ -451,7 +371,7 @@
       }
     },
     {
-      "id": 5,
+      "id": 4,
       "references": [
         0
       ],
@@ -474,7 +394,7 @@
       }
     },
     {
-      "id": 6,
+      "id": 5,
       "references": [
         0
       ],
@@ -512,7 +432,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"outbox_entries\" (\"seq\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"op_id\" TEXT NOT NULL UNIQUE, \"entity\" TEXT NOT NULL, \"local_id\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"payload_json\" TEXT NOT NULL, \"base_json\" TEXT NULL, \"base_etag\" TEXT NULL, \"state\" TEXT NOT NULL DEFAULT 'pending', \"attempts\" INTEGER NOT NULL DEFAULT 0, \"last_error\" TEXT NULL, \"created_at\" INTEGER NOT NULL);"
+          "sql": "CREATE TABLE IF NOT EXISTS \"outbox_entries\" (\"seq\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"op_id\" TEXT NOT NULL UNIQUE, \"entity\" TEXT NOT NULL, \"local_id\" TEXT NOT NULL, \"kind\" TEXT NOT NULL, \"payload_json\" TEXT NOT NULL, \"base_json\" TEXT NULL, \"base_etag\" TEXT NULL, \"state\" TEXT NOT NULL DEFAULT 'pending', \"attempts\" INTEGER NOT NULL DEFAULT 0, \"last_error\" TEXT NULL, \"server_json\" TEXT NULL, \"created_at\" INTEGER NOT NULL);"
         }
       ]
     },
@@ -522,15 +442,6 @@
         {
           "dialect": "sqlite",
           "sql": "CREATE TABLE IF NOT EXISTS \"sync_cursors\" (\"entity\" TEXT NOT NULL, \"cursor\" TEXT NULL, \"synced_at\" INTEGER NULL, PRIMARY KEY (\"entity\"));"
-        }
-      ]
-    },
-    {
-      "name": "conflict_entries",
-      "sql": [
-        {
-          "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"conflict_entries\" (\"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, \"entity\" TEXT NOT NULL, \"local_id\" TEXT NOT NULL, \"base_json\" TEXT NULL, \"local_json\" TEXT NOT NULL, \"server_json\" TEXT NOT NULL, \"created_at\" INTEGER NOT NULL);"
         }
       ]
     },

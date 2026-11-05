@@ -76,7 +76,7 @@ class JsonQueueMigration {
         opId: 'visit-${visit.localId}',
         entity: 'visits',
         localId: recordId,
-        kind: 'create',
+        kind: OutboxKinds.create,
         request: SyncRequest(
           method: 'POST',
           path: '/fields/${visit.fieldId}/visits',
@@ -91,12 +91,13 @@ class JsonQueueMigration {
         opId: 'visit-${visit.localId}-photo-$i',
         entity: 'visits',
         localId: recordId,
-        kind: 'photo',
+        kind: OutboxKinds.photo,
         request: SyncRequest(
           method: 'POST',
           path: '/visits/${localRef(recordId)}/photos',
           body: {'clientPhotoId': _uuidFrom('${visit.localId}-$i')},
           filePath: visit.photos[i],
+          deleteFileAfterSend: true,
         ),
       );
     }
@@ -116,7 +117,7 @@ class JsonQueueMigration {
       opId: 'job-${job.localId}',
       entity: entity,
       localId: recordId,
-      kind: isCreate ? 'create' : job.kind,
+      kind: isCreate ? OutboxKinds.create : job.kind,
       request: SyncRequest(method: job.method, path: job.path, body: job.requestBody),
       blocked: job.blocked,
       lastError: job.lastError,

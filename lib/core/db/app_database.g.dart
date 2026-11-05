@@ -777,7 +777,7 @@ class $OutboxEntriesTable extends OutboxEntries
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant('pending'),
+    defaultValue: const Constant(OutboxStates.pending),
   );
   static const VerificationMeta _attemptsMeta = const VerificationMeta(
     'attempts',
@@ -797,6 +797,17 @@ class $OutboxEntriesTable extends OutboxEntries
   @override
   late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
     'last_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverJsonMeta = const VerificationMeta(
+    'serverJson',
+  );
+  @override
+  late final GeneratedColumn<String> serverJson = GeneratedColumn<String>(
+    'server_json',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -826,6 +837,7 @@ class $OutboxEntriesTable extends OutboxEntries
     state,
     attempts,
     lastError,
+    serverJson,
     createdAt,
   ];
   @override
@@ -919,6 +931,12 @@ class $OutboxEntriesTable extends OutboxEntries
         lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
       );
     }
+    if (data.containsKey('server_json')) {
+      context.handle(
+        _serverJsonMeta,
+        serverJson.isAcceptableOrUnknown(data['server_json']!, _serverJsonMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -980,6 +998,10 @@ class $OutboxEntriesTable extends OutboxEntries
         DriftSqlType.string,
         data['${effectivePrefix}last_error'],
       ),
+      serverJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_json'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1007,6 +1029,9 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
   final String state;
   final int attempts;
   final String? lastError;
+
+  /// Em conflito: o registro como está no servidor, ao lado da edição da pessoa.
+  final String? serverJson;
   final DateTime createdAt;
   const OutboxEntry({
     required this.seq,
@@ -1020,6 +1045,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     required this.state,
     required this.attempts,
     this.lastError,
+    this.serverJson,
     required this.createdAt,
   });
   @override
@@ -1041,6 +1067,9 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     map['attempts'] = Variable<int>(attempts);
     if (!nullToAbsent || lastError != null) {
       map['last_error'] = Variable<String>(lastError);
+    }
+    if (!nullToAbsent || serverJson != null) {
+      map['server_json'] = Variable<String>(serverJson);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -1065,6 +1094,9 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       lastError: lastError == null && nullToAbsent
           ? const Value.absent()
           : Value(lastError),
+      serverJson: serverJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverJson),
       createdAt: Value(createdAt),
     );
   }
@@ -1086,6 +1118,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       state: serializer.fromJson<String>(json['state']),
       attempts: serializer.fromJson<int>(json['attempts']),
       lastError: serializer.fromJson<String?>(json['lastError']),
+      serverJson: serializer.fromJson<String?>(json['serverJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -1104,6 +1137,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       'state': serializer.toJson<String>(state),
       'attempts': serializer.toJson<int>(attempts),
       'lastError': serializer.toJson<String?>(lastError),
+      'serverJson': serializer.toJson<String?>(serverJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -1120,6 +1154,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     String? state,
     int? attempts,
     Value<String?> lastError = const Value.absent(),
+    Value<String?> serverJson = const Value.absent(),
     DateTime? createdAt,
   }) => OutboxEntry(
     seq: seq ?? this.seq,
@@ -1133,6 +1168,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     state: state ?? this.state,
     attempts: attempts ?? this.attempts,
     lastError: lastError.present ? lastError.value : this.lastError,
+    serverJson: serverJson.present ? serverJson.value : this.serverJson,
     createdAt: createdAt ?? this.createdAt,
   );
   OutboxEntry copyWithCompanion(OutboxEntriesCompanion data) {
@@ -1150,6 +1186,9 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       state: data.state.present ? data.state.value : this.state,
       attempts: data.attempts.present ? data.attempts.value : this.attempts,
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      serverJson: data.serverJson.present
+          ? data.serverJson.value
+          : this.serverJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -1168,6 +1207,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('serverJson: $serverJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1186,6 +1226,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     state,
     attempts,
     lastError,
+    serverJson,
     createdAt,
   );
   @override
@@ -1203,6 +1244,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           other.state == this.state &&
           other.attempts == this.attempts &&
           other.lastError == this.lastError &&
+          other.serverJson == this.serverJson &&
           other.createdAt == this.createdAt);
 }
 
@@ -1218,6 +1260,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
   final Value<String> state;
   final Value<int> attempts;
   final Value<String?> lastError;
+  final Value<String?> serverJson;
   final Value<DateTime> createdAt;
   const OutboxEntriesCompanion({
     this.seq = const Value.absent(),
@@ -1231,6 +1274,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.serverJson = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   OutboxEntriesCompanion.insert({
@@ -1245,6 +1289,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.serverJson = const Value.absent(),
     required DateTime createdAt,
   }) : opId = Value(opId),
        entity = Value(entity),
@@ -1264,6 +1309,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Expression<String>? state,
     Expression<int>? attempts,
     Expression<String>? lastError,
+    Expression<String>? serverJson,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -1278,6 +1324,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       if (state != null) 'state': state,
       if (attempts != null) 'attempts': attempts,
       if (lastError != null) 'last_error': lastError,
+      if (serverJson != null) 'server_json': serverJson,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -1294,6 +1341,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Value<String>? state,
     Value<int>? attempts,
     Value<String?>? lastError,
+    Value<String?>? serverJson,
     Value<DateTime>? createdAt,
   }) {
     return OutboxEntriesCompanion(
@@ -1308,6 +1356,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       state: state ?? this.state,
       attempts: attempts ?? this.attempts,
       lastError: lastError ?? this.lastError,
+      serverJson: serverJson ?? this.serverJson,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -1348,6 +1397,9 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     if (lastError.present) {
       map['last_error'] = Variable<String>(lastError.value);
     }
+    if (serverJson.present) {
+      map['server_json'] = Variable<String>(serverJson.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1368,6 +1420,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('serverJson: $serverJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1637,470 +1690,12 @@ class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
   }
 }
 
-class $ConflictEntriesTable extends ConflictEntries
-    with TableInfo<$ConflictEntriesTable, ConflictEntry> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $ConflictEntriesTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _idMeta = const VerificationMeta('id');
-  @override
-  late final GeneratedColumn<int> id = GeneratedColumn<int>(
-    'id',
-    aliasedName,
-    false,
-    hasAutoIncrement: true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'PRIMARY KEY AUTOINCREMENT',
-    ),
-  );
-  static const VerificationMeta _entityMeta = const VerificationMeta('entity');
-  @override
-  late final GeneratedColumn<String> entity = GeneratedColumn<String>(
-    'entity',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _localIdMeta = const VerificationMeta(
-    'localId',
-  );
-  @override
-  late final GeneratedColumn<String> localId = GeneratedColumn<String>(
-    'local_id',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _baseJsonMeta = const VerificationMeta(
-    'baseJson',
-  );
-  @override
-  late final GeneratedColumn<String> baseJson = GeneratedColumn<String>(
-    'base_json',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _localJsonMeta = const VerificationMeta(
-    'localJson',
-  );
-  @override
-  late final GeneratedColumn<String> localJson = GeneratedColumn<String>(
-    'local_json',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _serverJsonMeta = const VerificationMeta(
-    'serverJson',
-  );
-  @override
-  late final GeneratedColumn<String> serverJson = GeneratedColumn<String>(
-    'server_json',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _createdAtMeta = const VerificationMeta(
-    'createdAt',
-  );
-  @override
-  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
-    'created_at',
-    aliasedName,
-    false,
-    type: DriftSqlType.dateTime,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [
-    id,
-    entity,
-    localId,
-    baseJson,
-    localJson,
-    serverJson,
-    createdAt,
-  ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'conflict_entries';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<ConflictEntry> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('id')) {
-      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
-    }
-    if (data.containsKey('entity')) {
-      context.handle(
-        _entityMeta,
-        entity.isAcceptableOrUnknown(data['entity']!, _entityMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_entityMeta);
-    }
-    if (data.containsKey('local_id')) {
-      context.handle(
-        _localIdMeta,
-        localId.isAcceptableOrUnknown(data['local_id']!, _localIdMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_localIdMeta);
-    }
-    if (data.containsKey('base_json')) {
-      context.handle(
-        _baseJsonMeta,
-        baseJson.isAcceptableOrUnknown(data['base_json']!, _baseJsonMeta),
-      );
-    }
-    if (data.containsKey('local_json')) {
-      context.handle(
-        _localJsonMeta,
-        localJson.isAcceptableOrUnknown(data['local_json']!, _localJsonMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_localJsonMeta);
-    }
-    if (data.containsKey('server_json')) {
-      context.handle(
-        _serverJsonMeta,
-        serverJson.isAcceptableOrUnknown(data['server_json']!, _serverJsonMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_serverJsonMeta);
-    }
-    if (data.containsKey('created_at')) {
-      context.handle(
-        _createdAtMeta,
-        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_createdAtMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {id};
-  @override
-  ConflictEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return ConflictEntry(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}id'],
-      )!,
-      entity: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}entity'],
-      )!,
-      localId: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}local_id'],
-      )!,
-      baseJson: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}base_json'],
-      ),
-      localJson: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}local_json'],
-      )!,
-      serverJson: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}server_json'],
-      )!,
-      createdAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.dateTime,
-        data['${effectivePrefix}created_at'],
-      )!,
-    );
-  }
-
-  @override
-  $ConflictEntriesTable createAlias(String alias) {
-    return $ConflictEntriesTable(attachedDatabase, alias);
-  }
-}
-
-class ConflictEntry extends DataClass implements Insertable<ConflictEntry> {
-  final int id;
-  final String entity;
-  final String localId;
-  final String? baseJson;
-  final String localJson;
-  final String serverJson;
-  final DateTime createdAt;
-  const ConflictEntry({
-    required this.id,
-    required this.entity,
-    required this.localId,
-    this.baseJson,
-    required this.localJson,
-    required this.serverJson,
-    required this.createdAt,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['id'] = Variable<int>(id);
-    map['entity'] = Variable<String>(entity);
-    map['local_id'] = Variable<String>(localId);
-    if (!nullToAbsent || baseJson != null) {
-      map['base_json'] = Variable<String>(baseJson);
-    }
-    map['local_json'] = Variable<String>(localJson);
-    map['server_json'] = Variable<String>(serverJson);
-    map['created_at'] = Variable<DateTime>(createdAt);
-    return map;
-  }
-
-  ConflictEntriesCompanion toCompanion(bool nullToAbsent) {
-    return ConflictEntriesCompanion(
-      id: Value(id),
-      entity: Value(entity),
-      localId: Value(localId),
-      baseJson: baseJson == null && nullToAbsent
-          ? const Value.absent()
-          : Value(baseJson),
-      localJson: Value(localJson),
-      serverJson: Value(serverJson),
-      createdAt: Value(createdAt),
-    );
-  }
-
-  factory ConflictEntry.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return ConflictEntry(
-      id: serializer.fromJson<int>(json['id']),
-      entity: serializer.fromJson<String>(json['entity']),
-      localId: serializer.fromJson<String>(json['localId']),
-      baseJson: serializer.fromJson<String?>(json['baseJson']),
-      localJson: serializer.fromJson<String>(json['localJson']),
-      serverJson: serializer.fromJson<String>(json['serverJson']),
-      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'id': serializer.toJson<int>(id),
-      'entity': serializer.toJson<String>(entity),
-      'localId': serializer.toJson<String>(localId),
-      'baseJson': serializer.toJson<String?>(baseJson),
-      'localJson': serializer.toJson<String>(localJson),
-      'serverJson': serializer.toJson<String>(serverJson),
-      'createdAt': serializer.toJson<DateTime>(createdAt),
-    };
-  }
-
-  ConflictEntry copyWith({
-    int? id,
-    String? entity,
-    String? localId,
-    Value<String?> baseJson = const Value.absent(),
-    String? localJson,
-    String? serverJson,
-    DateTime? createdAt,
-  }) => ConflictEntry(
-    id: id ?? this.id,
-    entity: entity ?? this.entity,
-    localId: localId ?? this.localId,
-    baseJson: baseJson.present ? baseJson.value : this.baseJson,
-    localJson: localJson ?? this.localJson,
-    serverJson: serverJson ?? this.serverJson,
-    createdAt: createdAt ?? this.createdAt,
-  );
-  ConflictEntry copyWithCompanion(ConflictEntriesCompanion data) {
-    return ConflictEntry(
-      id: data.id.present ? data.id.value : this.id,
-      entity: data.entity.present ? data.entity.value : this.entity,
-      localId: data.localId.present ? data.localId.value : this.localId,
-      baseJson: data.baseJson.present ? data.baseJson.value : this.baseJson,
-      localJson: data.localJson.present ? data.localJson.value : this.localJson,
-      serverJson: data.serverJson.present
-          ? data.serverJson.value
-          : this.serverJson,
-      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('ConflictEntry(')
-          ..write('id: $id, ')
-          ..write('entity: $entity, ')
-          ..write('localId: $localId, ')
-          ..write('baseJson: $baseJson, ')
-          ..write('localJson: $localJson, ')
-          ..write('serverJson: $serverJson, ')
-          ..write('createdAt: $createdAt')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    id,
-    entity,
-    localId,
-    baseJson,
-    localJson,
-    serverJson,
-    createdAt,
-  );
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is ConflictEntry &&
-          other.id == this.id &&
-          other.entity == this.entity &&
-          other.localId == this.localId &&
-          other.baseJson == this.baseJson &&
-          other.localJson == this.localJson &&
-          other.serverJson == this.serverJson &&
-          other.createdAt == this.createdAt);
-}
-
-class ConflictEntriesCompanion extends UpdateCompanion<ConflictEntry> {
-  final Value<int> id;
-  final Value<String> entity;
-  final Value<String> localId;
-  final Value<String?> baseJson;
-  final Value<String> localJson;
-  final Value<String> serverJson;
-  final Value<DateTime> createdAt;
-  const ConflictEntriesCompanion({
-    this.id = const Value.absent(),
-    this.entity = const Value.absent(),
-    this.localId = const Value.absent(),
-    this.baseJson = const Value.absent(),
-    this.localJson = const Value.absent(),
-    this.serverJson = const Value.absent(),
-    this.createdAt = const Value.absent(),
-  });
-  ConflictEntriesCompanion.insert({
-    this.id = const Value.absent(),
-    required String entity,
-    required String localId,
-    this.baseJson = const Value.absent(),
-    required String localJson,
-    required String serverJson,
-    required DateTime createdAt,
-  }) : entity = Value(entity),
-       localId = Value(localId),
-       localJson = Value(localJson),
-       serverJson = Value(serverJson),
-       createdAt = Value(createdAt);
-  static Insertable<ConflictEntry> custom({
-    Expression<int>? id,
-    Expression<String>? entity,
-    Expression<String>? localId,
-    Expression<String>? baseJson,
-    Expression<String>? localJson,
-    Expression<String>? serverJson,
-    Expression<DateTime>? createdAt,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (entity != null) 'entity': entity,
-      if (localId != null) 'local_id': localId,
-      if (baseJson != null) 'base_json': baseJson,
-      if (localJson != null) 'local_json': localJson,
-      if (serverJson != null) 'server_json': serverJson,
-      if (createdAt != null) 'created_at': createdAt,
-    });
-  }
-
-  ConflictEntriesCompanion copyWith({
-    Value<int>? id,
-    Value<String>? entity,
-    Value<String>? localId,
-    Value<String?>? baseJson,
-    Value<String>? localJson,
-    Value<String>? serverJson,
-    Value<DateTime>? createdAt,
-  }) {
-    return ConflictEntriesCompanion(
-      id: id ?? this.id,
-      entity: entity ?? this.entity,
-      localId: localId ?? this.localId,
-      baseJson: baseJson ?? this.baseJson,
-      localJson: localJson ?? this.localJson,
-      serverJson: serverJson ?? this.serverJson,
-      createdAt: createdAt ?? this.createdAt,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (id.present) {
-      map['id'] = Variable<int>(id.value);
-    }
-    if (entity.present) {
-      map['entity'] = Variable<String>(entity.value);
-    }
-    if (localId.present) {
-      map['local_id'] = Variable<String>(localId.value);
-    }
-    if (baseJson.present) {
-      map['base_json'] = Variable<String>(baseJson.value);
-    }
-    if (localJson.present) {
-      map['local_json'] = Variable<String>(localJson.value);
-    }
-    if (serverJson.present) {
-      map['server_json'] = Variable<String>(serverJson.value);
-    }
-    if (createdAt.present) {
-      map['created_at'] = Variable<DateTime>(createdAt.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('ConflictEntriesCompanion(')
-          ..write('id: $id, ')
-          ..write('entity: $entity, ')
-          ..write('localId: $localId, ')
-          ..write('baseJson: $baseJson, ')
-          ..write('localJson: $localJson, ')
-          ..write('serverJson: $serverJson, ')
-          ..write('createdAt: $createdAt')
-          ..write(')'))
-        .toString();
-  }
-}
-
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $LocalRecordsTable localRecords = $LocalRecordsTable(this);
   late final $OutboxEntriesTable outboxEntries = $OutboxEntriesTable(this);
   late final $SyncCursorsTable syncCursors = $SyncCursorsTable(this);
-  late final $ConflictEntriesTable conflictEntries = $ConflictEntriesTable(
-    this,
-  );
   late final Index idxRecordsParent = Index(
     'idx_records_parent',
     'CREATE INDEX idx_records_parent ON local_records (entity, parent_local_id)',
@@ -2121,7 +1716,6 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localRecords,
     outboxEntries,
     syncCursors,
-    conflictEntries,
     idxRecordsParent,
     idxRecordsDay,
     idxRecordsSort,
@@ -2468,6 +2062,7 @@ typedef $$OutboxEntriesTableCreateCompanionBuilder =
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<String?> serverJson,
       required DateTime createdAt,
     });
 typedef $$OutboxEntriesTableUpdateCompanionBuilder =
@@ -2483,6 +2078,7 @@ typedef $$OutboxEntriesTableUpdateCompanionBuilder =
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<String?> serverJson,
       Value<DateTime> createdAt,
     });
 
@@ -2547,6 +2143,11 @@ class $$OutboxEntriesTableFilterComposer
 
   ColumnFilters<String> get lastError => $composableBuilder(
     column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get serverJson => $composableBuilder(
+    column: $table.serverJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2620,6 +2221,11 @@ class $$OutboxEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get serverJson => $composableBuilder(
+    column: $table.serverJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2670,6 +2276,11 @@ class $$OutboxEntriesTableAnnotationComposer
   GeneratedColumn<String> get lastError =>
       $composableBuilder(column: $table.lastError, builder: (column) => column);
 
+  GeneratedColumn<String> get serverJson => $composableBuilder(
+    column: $table.serverJson,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 }
@@ -2716,6 +2327,7 @@ class $$OutboxEntriesTableTableManager
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<String?> serverJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => OutboxEntriesCompanion(
                 seq: seq,
@@ -2729,6 +2341,7 @@ class $$OutboxEntriesTableTableManager
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
+                serverJson: serverJson,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -2744,6 +2357,7 @@ class $$OutboxEntriesTableTableManager
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<String?> serverJson = const Value.absent(),
                 required DateTime createdAt,
               }) => OutboxEntriesCompanion.insert(
                 seq: seq,
@@ -2757,6 +2371,7 @@ class $$OutboxEntriesTableTableManager
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
+                serverJson: serverJson,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -2964,251 +2579,6 @@ typedef $$SyncCursorsTableProcessedTableManager =
       SyncCursor,
       PrefetchHooks Function()
     >;
-typedef $$ConflictEntriesTableCreateCompanionBuilder =
-    ConflictEntriesCompanion Function({
-      Value<int> id,
-      required String entity,
-      required String localId,
-      Value<String?> baseJson,
-      required String localJson,
-      required String serverJson,
-      required DateTime createdAt,
-    });
-typedef $$ConflictEntriesTableUpdateCompanionBuilder =
-    ConflictEntriesCompanion Function({
-      Value<int> id,
-      Value<String> entity,
-      Value<String> localId,
-      Value<String?> baseJson,
-      Value<String> localJson,
-      Value<String> serverJson,
-      Value<DateTime> createdAt,
-    });
-
-class $$ConflictEntriesTableFilterComposer
-    extends Composer<_$AppDatabase, $ConflictEntriesTable> {
-  $$ConflictEntriesTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<int> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get entity => $composableBuilder(
-    column: $table.entity,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get localId => $composableBuilder(
-    column: $table.localId,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get baseJson => $composableBuilder(
-    column: $table.baseJson,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get localJson => $composableBuilder(
-    column: $table.localJson,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get serverJson => $composableBuilder(
-    column: $table.serverJson,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<DateTime> get createdAt => $composableBuilder(
-    column: $table.createdAt,
-    builder: (column) => ColumnFilters(column),
-  );
-}
-
-class $$ConflictEntriesTableOrderingComposer
-    extends Composer<_$AppDatabase, $ConflictEntriesTable> {
-  $$ConflictEntriesTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<int> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get entity => $composableBuilder(
-    column: $table.entity,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get localId => $composableBuilder(
-    column: $table.localId,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get baseJson => $composableBuilder(
-    column: $table.baseJson,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get localJson => $composableBuilder(
-    column: $table.localJson,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get serverJson => $composableBuilder(
-    column: $table.serverJson,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
-    column: $table.createdAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-}
-
-class $$ConflictEntriesTableAnnotationComposer
-    extends Composer<_$AppDatabase, $ConflictEntriesTable> {
-  $$ConflictEntriesTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<int> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get entity =>
-      $composableBuilder(column: $table.entity, builder: (column) => column);
-
-  GeneratedColumn<String> get localId =>
-      $composableBuilder(column: $table.localId, builder: (column) => column);
-
-  GeneratedColumn<String> get baseJson =>
-      $composableBuilder(column: $table.baseJson, builder: (column) => column);
-
-  GeneratedColumn<String> get localJson =>
-      $composableBuilder(column: $table.localJson, builder: (column) => column);
-
-  GeneratedColumn<String> get serverJson => $composableBuilder(
-    column: $table.serverJson,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<DateTime> get createdAt =>
-      $composableBuilder(column: $table.createdAt, builder: (column) => column);
-}
-
-class $$ConflictEntriesTableTableManager
-    extends
-        RootTableManager<
-          _$AppDatabase,
-          $ConflictEntriesTable,
-          ConflictEntry,
-          $$ConflictEntriesTableFilterComposer,
-          $$ConflictEntriesTableOrderingComposer,
-          $$ConflictEntriesTableAnnotationComposer,
-          $$ConflictEntriesTableCreateCompanionBuilder,
-          $$ConflictEntriesTableUpdateCompanionBuilder,
-          (
-            ConflictEntry,
-            BaseReferences<_$AppDatabase, $ConflictEntriesTable, ConflictEntry>,
-          ),
-          ConflictEntry,
-          PrefetchHooks Function()
-        > {
-  $$ConflictEntriesTableTableManager(
-    _$AppDatabase db,
-    $ConflictEntriesTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$ConflictEntriesTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$ConflictEntriesTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () =>
-              $$ConflictEntriesTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<int> id = const Value.absent(),
-                Value<String> entity = const Value.absent(),
-                Value<String> localId = const Value.absent(),
-                Value<String?> baseJson = const Value.absent(),
-                Value<String> localJson = const Value.absent(),
-                Value<String> serverJson = const Value.absent(),
-                Value<DateTime> createdAt = const Value.absent(),
-              }) => ConflictEntriesCompanion(
-                id: id,
-                entity: entity,
-                localId: localId,
-                baseJson: baseJson,
-                localJson: localJson,
-                serverJson: serverJson,
-                createdAt: createdAt,
-              ),
-          createCompanionCallback:
-              ({
-                Value<int> id = const Value.absent(),
-                required String entity,
-                required String localId,
-                Value<String?> baseJson = const Value.absent(),
-                required String localJson,
-                required String serverJson,
-                required DateTime createdAt,
-              }) => ConflictEntriesCompanion.insert(
-                id: id,
-                entity: entity,
-                localId: localId,
-                baseJson: baseJson,
-                localJson: localJson,
-                serverJson: serverJson,
-                createdAt: createdAt,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<$ConflictEntriesTable, ConflictEntry>(table),
-                  BaseReferences<
-                    _$AppDatabase,
-                    $ConflictEntriesTable,
-                    ConflictEntry
-                  >(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback: null,
-        ),
-      );
-}
-
-typedef $$ConflictEntriesTableProcessedTableManager =
-    ProcessedTableManager<
-      _$AppDatabase,
-      $ConflictEntriesTable,
-      ConflictEntry,
-      $$ConflictEntriesTableFilterComposer,
-      $$ConflictEntriesTableOrderingComposer,
-      $$ConflictEntriesTableAnnotationComposer,
-      $$ConflictEntriesTableCreateCompanionBuilder,
-      $$ConflictEntriesTableUpdateCompanionBuilder,
-      (
-        ConflictEntry,
-        BaseReferences<_$AppDatabase, $ConflictEntriesTable, ConflictEntry>,
-      ),
-      ConflictEntry,
-      PrefetchHooks Function()
-    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3219,6 +2589,4 @@ class $AppDatabaseManager {
       $$OutboxEntriesTableTableManager(_db, _db.outboxEntries);
   $$SyncCursorsTableTableManager get syncCursors =>
       $$SyncCursorsTableTableManager(_db, _db.syncCursors);
-  $$ConflictEntriesTableTableManager get conflictEntries =>
-      $$ConflictEntriesTableTableManager(_db, _db.conflictEntries);
 }

@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:drift/drift.dart';
 
 import '../../db/app_database.dart';
+import '../../uuid.dart';
 
 /// Pedido ao servidor. Um texto `@local:<id>` no caminho ou no corpo aponta para
 /// um registro do aparelho e vira o id real na hora do envio.
@@ -13,6 +13,7 @@ class SyncRequest {
     required this.path,
     this.body,
     this.filePath,
+    this.deleteFileAfterSend = false,
   });
 
   factory SyncRequest.fromJson(Map<String, dynamic> json) => SyncRequest(
@@ -20,6 +21,7 @@ class SyncRequest {
     path: json['path'] as String,
     body: json['body'] as Map<String, dynamic>?,
     filePath: json['filePath'] as String?,
+    deleteFileAfterSend: json['deleteFileAfterSend'] as bool? ?? false,
   );
 
   final String method;
@@ -29,15 +31,48 @@ class SyncRequest {
   /// Arquivo do aparelho enviado como multipart (foto, laudo).
   final String? filePath;
 
+  /// A foto da visita sai do aparelho ao subir; o PDF do laudo fica para abrir.
+  final bool deleteFileAfterSend;
+
   Map<String, dynamic> toJson() => {
     'method': method,
     'path': path,
     if (body != null) 'body': body,
     if (filePath != null) 'filePath': filePath,
+    if (deleteFileAfterSend) 'deleteFileAfterSend': true,
   };
 
-  SyncRequest withBody(Map<String, dynamic> next) =>
-      SyncRequest(method: method, path: path, body: next, filePath: filePath);
+  SyncRequest withBody(Map<String, dynamic> next) => SyncRequest(
+    method: method,
+    path: path,
+    body: next,
+    filePath: filePath,
+    deleteFileAfterSend: deleteFileAfterSend,
+  );
+
+  /// O mesmo pedido, com as referências trocadas pelo id do servidor.
+  SyncRequest withServerIds(Map<String, int> known) => SyncRequest(
+    method: method,
+    path: path.replaceAllMapped(
+      _localRef,
+      (match) => '${known[match.group(1)!]}',
+    ),
+    body: body == null ? null : _swap(body!, known) as Map<String, dynamic>,
+    filePath: filePath,
+    deleteFileAfterSend: deleteFileAfterSend,
+  );
+
+  static Object? _swap(Object? value, Map<String, int> known) {
+    if (value is Map<String, dynamic>) {
+      return value.map((k, v) => MapEntry(k, _swap(v, known)));
+    }
+    if (value is List) return value.map((v) => _swap(v, known)).toList();
+    if (value is String) {
+      final whole = _localRef.matchAsPrefix(value);
+      if (whole != null && whole.end == value.length) return known[whole.group(1)!];
+    }
+    return value;
+  }
 }
 
 /// Referência a um registro do aparelho dentro de um pedido.
@@ -51,16 +86,8 @@ Set<String> referencedLocalIds(SyncRequest request) => _localRef
     .map((m) => m.group(1)!)
     .toSet();
 
-/// Identificador local: UUID v4.
-String newLocalId() {
-  final random = Random.secure();
-  final bytes = List.generate(16, (_) => random.nextInt(256));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
-      '${hex.substring(16, 20)}-${hex.substring(20)}';
-}
+/// Identificador local do registro.
+String newLocalId() => newUuid();
 
 /// O que a tela grava: o dado e o pedido entram juntos, na mesma transação.
 class RecordStore {
@@ -95,7 +122,7 @@ class RecordStore {
           updatedAt: _clock(),
         ),
       );
-      await _enqueue(entity: entity, localId: id, kind: 'create', request: request);
+      await _enqueue(entity: entity, localId: id, kind: OutboxKinds.create, request: request);
     });
     return id;
   }
@@ -118,7 +145,7 @@ class RecordStore {
       await _writeData(record, data, day: day, sortKey: sortKey, searchText: searchText);
 
       final mergeable = pending.where(
-        (e) => e.state == OutboxStates.pending && _absorbs(e, request, kind ?? 'update'),
+        (e) => e.state == OutboxStates.pending && _absorbs(e, request, kind ?? OutboxKinds.update),
       );
       if (mergeable.isNotEmpty) {
         final entry = mergeable.last;
@@ -132,7 +159,7 @@ class RecordStore {
       await _enqueue(
         entity: record.entity,
         localId: localId,
-        kind: kind ?? 'update',
+        kind: kind ?? OutboxKinds.update,
         request: request,
         baseJson: baseJson,
         baseEtag: record.etag,
@@ -158,7 +185,7 @@ class RecordStore {
       await _enqueue(
         entity: record.entity,
         localId: localId,
-        kind: 'delete',
+        kind: OutboxKinds.delete,
         request: request,
         baseEtag: record.etag,
       );
@@ -176,9 +203,9 @@ class RecordStore {
   }
 
   bool _absorbs(OutboxEntry entry, SyncRequest request, String kind) {
-    if (entry.kind == 'create' && kind == 'update') return true;
+    if (entry.kind == OutboxKinds.create && kind == OutboxKinds.update) return true;
     final current = SyncRequest.fromJson(_map(entry.payloadJson));
-    return entry.kind == kind && kind == 'update' &&
+    return entry.kind == kind && kind == OutboxKinds.update &&
         current.path == request.path && current.method == request.method;
   }
 
@@ -239,11 +266,4 @@ class RecordStore {
 
   static Map<String, dynamic> _map(String json) =>
       jsonDecode(json) as Map<String, dynamic>;
-}
-
-/// Situação de um pedido na fila.
-abstract final class OutboxStates {
-  static const pending = 'pending';
-  static const blocked = 'blocked';
-  static const conflict = 'conflict';
 }

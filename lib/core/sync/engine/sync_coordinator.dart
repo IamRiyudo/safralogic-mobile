@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import '../../db/app_database.dart';
 import '../../storage/account_session.dart';
 import 'changes_puller.dart';
-import 'record_store.dart';
 import 'sync_engine.dart';
 
 /// Peças do motor para a conta aberta.
