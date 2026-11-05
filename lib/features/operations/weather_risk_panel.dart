@@ -123,6 +123,13 @@ class _WeatherRiskPanelState extends State<WeatherRiskPanel> {
         }
       }
       final f = risk.forecast;
+      final fetched = risk.fetchedAt;
+      if (fetched != null) {
+        lines.add(Text(
+          'Previsão baixada em ${formatDateTime(fetched)}.',
+          style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
+        ));
+      }
       if (f != null) {
         lines.add(Text(
           'Vento ${formatNumber(f.windKmh)} km/h, chuva ${formatNumber(f.rainMm)} mm, '

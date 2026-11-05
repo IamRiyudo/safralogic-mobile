@@ -41,6 +41,21 @@ class LocalData {
     return row != null;
   }
 
+  /// Guarda a previsão da fazenda, no lugar da anterior.
+  Future<void> saveForecast(int farmId, DateTime fetchedAt, String daysJson) async {
+    final db = await _database();
+    await db.into(db.weatherForecasts).insertOnConflictUpdate(
+      WeatherForecastsCompanion.insert(farmId: Value(farmId), fetchedAt: fetchedAt, daysJson: daysJson),
+    );
+  }
+
+  /// A última previsão guardada da fazenda, ou nada se nunca foi baixada.
+  Future<({DateTime fetchedAt, String daysJson})?> forecastOf(int farmId) async {
+    final db = await _database();
+    final row = await (db.select(db.weatherForecasts)..where((f) => f.farmId.equals(farmId))).getSingleOrNull();
+    return row == null ? null : (fetchedAt: row.fetchedAt, daysJson: row.daysJson);
+  }
+
   Future<Map<String, dynamic>?> byId(String entity, int id) async {
     final row = await _row(await _database(), entity, id);
     return row == null || row.deleted ? null : _json(row);
