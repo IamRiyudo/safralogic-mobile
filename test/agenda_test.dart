@@ -45,5 +45,9 @@ void main() {
     expect(formatNumber(10), '10');
     expect(formatNumber(2.25), '2,25');
     expect(formatNumber(null), '-');
+    expect(formatNumber(1234567.89), '1.234.567,89');
+    expect(formatNumber(1000), '1.000');
+    expect(formatNumber(-2500.5), '-2.500,5');
+    expect(formatNumber(999), '999');
   });
 }

@@ -36,8 +36,12 @@ String? shortTime(String? time) =>
 /// 12.5 -> "12,5"; 10 -> "10"; 2.25 -> "2,25"
 String formatNumber(num? n) {
   if (n == null) return '-';
-  if (n == n.roundToDouble()) return n.toInt().toString();
-  var text = n.toStringAsFixed(2);
-  text = text.replaceAll(RegExp(r'0+$'), '');
-  return text.replaceAll('.', ',');
+  final parts = n.abs().toStringAsFixed(2).split('.');
+  final whole = parts[0].replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+$)'),
+    (_) => '.',
+  );
+  final decimals = parts[1].replaceAll(RegExp(r'0+$'), '');
+  final sign = n < 0 ? '-' : '';
+  return decimals.isEmpty ? '$sign$whole' : '$sign$whole,$decimals';
 }

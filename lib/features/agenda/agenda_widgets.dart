@@ -137,12 +137,15 @@ class EmptyHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodyLarge
-            ?.copyWith(color: AppColors.textoSecundario),
+    return SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.bodyLarge
+              ?.copyWith(color: AppColors.textoSecundario),
+        ),
       ),
     );
   }
@@ -362,8 +365,9 @@ class AgendaSummary extends StatelessWidget {
                 label: 'Para hoje',
                 value: _n(forToday),
                 support: late > 0
-                    ? 'operações, $late ${pluralize(late, 'atrasada', 'atrasadas')}'
-                    : 'operações',
+                    ? '${pluralize(forToday ?? 0, 'operação', 'operações')}, '
+                        '$late ${pluralize(late, 'atrasada', 'atrasadas')}'
+                    : pluralize(forToday ?? 0, 'operação', 'operações'),
                 large: true,
               ),
             ),
@@ -377,7 +381,7 @@ class AgendaSummary extends StatelessWidget {
                       child: _Indicator(
                         label: 'Próximos 7 dias',
                         value: _n(next7Days),
-                        support: 'operações',
+                        support: pluralize(next7Days ?? 0, 'operação', 'operações'),
                       ),
                     ),
                   ),
