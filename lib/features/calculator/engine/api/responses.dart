@@ -17,6 +17,7 @@ import '../enums/liming_crop.dart';
 import '../enums/simple_enums.dart';
 import '../enums/soil_region.dart';
 import '../model/inputs.dart';
+import '../model/fertilization_models.dart';
 import '../model/interpretation_models.dart';
 import '../model/results.dart';
 import '../service/crop_defaults_resolver.dart';
@@ -269,4 +270,26 @@ Json soilInterpretationJson(SoilInterpretation interpretation) => {
         'reason': item.reason,
       },
   ],
+};
+
+/// `FertilizationResponse.from`: `minimum` e `maximum` de cada dose são número JSON.
+Json fertilizationJson(FertilizationRecommendation r) => {
+  'region': r.region.code,
+  'manual': r.manual,
+  'crop': r.crop?.code,
+  'cropLabel': r.crop?.label,
+  'doses': [
+    for (final dose in r.doses)
+      {
+        'nutrient': dose.nutrient.code,
+        'nutrientLabel': dose.nutrient.label,
+        'stage': dose.stage,
+        'minimum': dose.minimum == null ? null : RawNumber(dose.minimum!),
+        'maximum': dose.maximum == null ? null : RawNumber(dose.maximum!),
+        'source': dose.source,
+        'note': dose.note,
+        'reason': dose.reason,
+      },
+  ],
+  'assumptions': r.assumptions,
 };

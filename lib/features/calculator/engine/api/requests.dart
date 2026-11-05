@@ -14,9 +14,11 @@ import '../enums/simple_enums.dart';
 import '../enums/units.dart';
 import '../enums/soil_region.dart';
 import '../model/domain_requests.dart';
+import '../model/fertilization_models.dart';
 import '../model/interpretation_models.dart';
 import '../model/inputs.dart';
 import '../model/soil_sample.dart';
+import '../service/fertilization_recommender.dart';
 import 'request_reader.dart';
 
 /// `SoilSampleRequest` (+ `toDomain`).
@@ -362,5 +364,30 @@ SoilInterpretationRequest readInterpretationInput(Object? body) {
     potentialAcidity: dec(r, 'potentialAcidity'),
     printed: printed,
     extended: extended,
+  );
+}
+
+/// O que o agrônomo informa para a adubação (`FertilizationRequestBody` do
+/// controller), no objeto `fertilization` do pedido. A validação do servidor
+/// (produtividade de 0,1 a 30 t/ha, até 3 cultivos no histórico) fica com quem
+/// monta a tela: aqui chega o valor já aceito.
+FertilizationInput readFertilizationInput(Object? body) {
+  final r = ObjectReader((body as Map?)?['fertilization'], RequestViolations());
+  final order = r.raw('croppingOrder');
+  final previous = r.raw('previousCrop');
+  final history = r.raw('cropHistory');
+  return FertilizationInput(
+    decimalOrNull(r.raw('expectedYield')),
+    order == null ? null : CroppingOrder.fromCode(order as String),
+    previous == null ? null : PreviousCrop.fromCode(previous as String),
+    [
+      if (history is List)
+        for (final item in history.whereType<Map>())
+          CropHistoryEntry(
+            PreviousCrop.fromCode(item['type'] as String),
+            JavaDecimal.fromJson(item['sacksPerHectare']!),
+            (item['yearsAgo'] as num).toInt(),
+          ),
+    ],
   );
 }

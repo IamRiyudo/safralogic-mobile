@@ -14,6 +14,7 @@ import '../service/aluminum_calcium_magnesium_liming_calculator.dart';
 import '../service/boletim100_gypsum_calculator.dart';
 import '../service/cation_balance_calculator.dart';
 import '../service/crop_defaults_resolver.dart';
+import '../service/fertilization_recommender.dart';
 import '../service/gypsum_requirement_calculator.dart';
 import '../service/liming_requirement_calculator.dart';
 import '../service/smp_liming_calculator.dart';
@@ -67,6 +68,7 @@ class CalculationEndpoints {
   static const _gypsum = GypsumRequirementCalculator();
   static const _boletim100 = Boletim100GypsumCalculator();
   static const _interpretation = SoilInterpretationService();
+  static const _fertilization = FertilizationService();
   static const _cropDefaults = CropDefaultsResolver();
 
   /// [endpoint] é o sufixo do caminho (`soil-fertility-indices`, `liming-smp`...).
@@ -107,6 +109,8 @@ class CalculationEndpoints {
         return gypsumRequirementJson(_boletim100.calculate(read.domain), SoilRegion.ofUf(read.stateUf));
       case 'interpretation':
         return soilInterpretationJson(_interpretation.interpret(readInterpretationInput(body)));
+      case 'fertilization':
+        return fertilizationJson(_fertilization.recommend(readInterpretationInput(body), readFertilizationInput(body)));
       default:
         throw ArgumentError('Endpoint desconhecido: $endpoint');
     }
