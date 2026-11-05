@@ -30,6 +30,9 @@ class AccountFolder {
 
   void close() => _name = null;
 
+  /// Nome da pasta da conta aberta; serve também para o banco da conta.
+  String? get name => _name;
+
   /// Pasta da conta aberta, ou nada se ninguém estiver dentro.
   Future<Directory?> current() async {
     await _ready;

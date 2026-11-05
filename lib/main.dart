@@ -5,6 +5,7 @@ import 'app_scope.dart';
 import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/auth/auth_service.dart';
+import 'core/db/account_database.dart';
 import 'core/storage/account_session.dart';
 import 'core/storage/json_store.dart';
 import 'core/sync/sync_queue.dart';
@@ -33,7 +34,7 @@ Future<void> main() async {
     changes: auth,
     accountId: () => auth.accountId,
     folder: folder,
-    bound: [agenda, visits, syncQueue],
+    bound: [AccountDatabase(folder: folder), agenda, visits, syncQueue],
   );
 
   final settings = AppSettings();
