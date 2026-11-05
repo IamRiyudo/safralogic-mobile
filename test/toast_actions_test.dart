@@ -121,9 +121,9 @@ void main() {
       return AppScope.of(tester.element(find.text('início')));
     }
 
-    testWidgets('quando a fila envia sozinha, avisa uma vez o que subiu', (tester) async {
+    testWidgets('quando o motor envia sozinho, avisa uma vez o que subiu', (tester) async {
       final scope = await open(tester);
-      scope.syncQueue.notices
+      scope.pending.notices
         ..record('a', 'Plantio, Talhão 7')
         ..flush();
       await tester.pump();
@@ -133,7 +133,7 @@ void main() {
       expect(find.text('Plantio, Talhão 7'), findsOneWidget);
 
       // Sem novo envio, nada reaparece.
-      scope.syncQueue.notices.flush();
+      scope.pending.notices.flush();
       await tester.pump(const Duration(seconds: 5));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(SnackBar), findsNothing);
@@ -141,36 +141,16 @@ void main() {
 
     testWidgets('vários envios viram um aviso só, com a contagem', (tester) async {
       final scope = await open(tester);
-      scope.visits.notices.record('v1', 'Visita 1');
-      scope.syncQueue.notices
+      scope.pending.notices
+        ..record('v1', 'Visita 1')
         ..record('o1', 'Plantio')
-        ..record('o2', 'Colheita');
-      scope.syncQueue.notices.flush();
+        ..record('o2', 'Colheita')
+        ..flush();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('3 registros enviados ao servidor'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
-    });
-
-    testWidgets('envio que a tela esperou e já contou não é avisado de novo', (tester) async {
-      final scope = await open(tester);
-      scope.visits.notices.silence('v1');
-      scope.visits.notices
-        ..record('v1', 'Visita 1')
-        ..flush();
-      await tester.pump();
-      expect(find.byType(SnackBar), findsNothing);
-
-      // A tela desistiu de esperar: aí o envio é avisado.
-      scope.visits.notices.silence('v2');
-      scope.visits.announceWhenSent('v2');
-      scope.visits.notices
-        ..record('v2', 'Visita 2')
-        ..flush();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Visita 2'), findsOneWidget);
     });
   });
 }

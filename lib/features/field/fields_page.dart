@@ -50,7 +50,7 @@ class _FieldsPageState extends State<FieldsPage> {
     return Scaffold(
       appBar: AppBar(title: const BrandTitle()),
       body: ListenableBuilder(
-        listenable: Listenable.merge([agenda, scope.visits, _search]),
+        listenable: Listenable.merge([agenda, scope.pending, _search]),
         builder: (context, _) {
           final snap = agenda.snapshot;
           final query = _search.text.trim().toLowerCase();
@@ -247,7 +247,7 @@ class _FieldsPageState extends State<FieldsPage> {
     final s = e.situation;
     final texts = Theme.of(context).textTheme;
     final next = s.next;
-    final waiting = scope.visits.of(f.id).length;
+    final waiting = scope.pending.waitingVisitsOf(f.id);
     final late = s.overdue;
     final label = texts.bodySmall?.copyWith(color: AppColors.textoSecundario);
 

@@ -16,7 +16,6 @@ import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/soil/review/review_repository.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 import 'package:safralogic_mobile/features/soil/soil_files.dart';
 import 'package:safralogic_mobile/features/soil/soil_repository.dart';
 
@@ -168,8 +167,6 @@ class _FakeApi extends Fake implements ApiClient {
 
 class _FakeSettings extends Fake implements AppSettings {}
 
-class _FakeQueue extends Fake implements VisitQueue {}
-
 /// Agenda que conhece só o talhão 3 (Soja, 40 ha) da Fazenda Boa Vista (GO).
 class FakeAgendaOfLaudos extends AgendaController {
   FakeAgendaOfLaudos() : super(AgendaRepository());
@@ -199,7 +196,6 @@ Future<void> pumpWithLaudos(
       auth: _FakeAuth(),
       api: _FakeApi(laudos.dio),
       agenda: FakeAgendaOfLaudos(),
-      visits: _FakeQueue(),
       settings: _FakeSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: home),
     ),

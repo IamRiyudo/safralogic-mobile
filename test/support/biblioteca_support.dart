@@ -17,7 +17,6 @@ import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'local_support.dart';
 
@@ -96,8 +95,6 @@ class StubAgenda extends Fake implements AgendaController {
   Farm? farm(int id) => farms.where((f) => f.id == id).firstOrNull;
 }
 
-class StubVisits extends Fake implements VisitQueue {}
-
 /// Monta [page] dentro do `AppScope` com o banco do aparelho em memória.
 Future<StubAuth> pumpWithLocal(
   WidgetTester tester,
@@ -120,7 +117,6 @@ Future<StubAuth> pumpWithLocal(
       auth: auth,
       api: StubApi(dio ?? Dio()),
       agenda: agenda ?? StubAgenda(),
-      visits: StubVisits(),
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: page),
     ),

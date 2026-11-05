@@ -13,7 +13,6 @@ import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'fake_backend.dart';
 import 'local_support.dart';
@@ -136,7 +135,6 @@ Future<({AgendaController agenda, int Function() syncs})> pumpScoped(
       auth: auth,
       api: api,
       agenda: agenda,
-      visits: VisitQueue(dio: Dio(), store: _MemStore()),
       settings: AppSettings(_MemStore()),
       child: MaterialApp(theme: AppTheme.light(), home: home),
     ),

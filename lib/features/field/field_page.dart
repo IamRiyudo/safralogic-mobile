@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/db/app_database.dart' show OutboxKinds;
 import '../../core/format.dart';
+import '../../core/sync/pending_sends.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/confirm_dialog.dart';
@@ -17,7 +19,6 @@ import '../agenda/operation_style.dart';
 import '../calculator/calculator_page.dart';
 import '../cycles/cycles_tab.dart';
 import '../soil/soil_tab.dart';
-import '../visit/pending_visit.dart';
 import '../visit/visit_detail_page.dart';
 import '../visit/visit_form_page.dart';
 import 'field_form_page.dart';
@@ -45,7 +46,7 @@ class _FieldPageState extends State<FieldPage> {
     final agenda = scope.agenda;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([agenda, scope.visits]),
+      listenable: Listenable.merge([agenda, scope.pending]),
       builder: (context, _) {
         final field = agenda.field(widget.fieldId);
         final farm = field == null ? null : agenda.farm(field.farmId);
@@ -110,8 +111,13 @@ class _FieldPageState extends State<FieldPage> {
   ) {
     final agenda = scope.agenda;
     final operations = agenda.operationsOf(field.id);
-    final visits = agenda.visitsOf(field.id);
-    final pending = scope.visits.of(field.id);
+    // A visita nova que espera envio aparece só em "Aguardando envio", como antes.
+    final pending = [
+      for (final i in scope.pending.items)
+        if (i.isVisitUpload && i.data['fieldId'] == field.id && (i.kind == OutboxKinds.create || i.stopped)) i,
+    ];
+    final hidden = {for (final i in pending) if (i.kind == OutboxKinds.create) ...i.ids};
+    final visits = agenda.visitsOf(field.id).where((v) => !hidden.contains(v.id)).toList();
     final situation = FieldSituation(operations);
     final crop = field.currentCrop ?? 'Sem cultura';
 
@@ -502,7 +508,7 @@ class _VisitsTab extends StatelessWidget {
 
   final Field field;
   final List<Visit> visits;
-  final List<PendingVisit> pending;
+  final List<PendingItem> pending;
 
   @override
   Widget build(BuildContext context) {
@@ -534,9 +540,8 @@ class _VisitsTab extends StatelessWidget {
         if (visits.isEmpty)
           const EmptyState(
             icon: LucideIcons.clipboardList,
-            title: 'Nenhuma visita nesta safra',
-            message:
-                'Aqui aparecem as visitas da safra em andamento. Sem safra ativa a lista fica vazia, mesmo que o talhão tenha visitas antigas.',
+            title: 'Nenhuma visita neste talhão',
+            message: 'As visitas registradas aqui e no sistema aparecem nesta lista, da mais recente para a mais antiga.',
           )
         else
           _Paged(
@@ -628,17 +633,18 @@ class _VisitRow extends StatelessWidget {
 class _PendingRow extends StatelessWidget {
   const _PendingRow({required this.visit});
 
-  final PendingVisit visit;
+  final PendingItem visit;
 
   @override
   Widget build(BuildContext context) {
-    final queue = AppScope.of(context).visits;
-    final error = visit.lastError;
+    final pending = AppScope.of(context).pending;
+    final error = visit.stopped ? visit.error : null;
+    final date = DateTime.tryParse('${visit.data['date']}');
 
     return ListRow(
-      title: visit.title,
+      title: (visit.data['title'] as String?) ?? 'Visita',
       subtitle:
-          '${formatDate(visit.date)}, ${plural(visit.photos.length, 'foto', 'fotos')}',
+          '${date == null ? '' : '${formatDate(date)}, '}${plural(visit.photoCount, 'foto', 'fotos')}',
       meta: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -654,7 +660,7 @@ class _PendingRow extends StatelessWidget {
             AppAlert(message: error),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: () => queue.retry(visit.localId),
+              onPressed: () => pending.retry(visit),
               icon: const Icon(LucideIcons.refreshCw, size: 16),
               label: const Text('Tentar enviar de novo'),
             ),
@@ -664,11 +670,13 @@ class _PendingRow extends StatelessWidget {
                 final ok = await showConfirmDialog(
                   context,
                   title: 'Descartar esta visita',
-                  message: 'Ela e as fotos serão apagadas do celular. Não dá para desfazer.',
+                  message: visit.kind == OutboxKinds.create
+                      ? 'Ela e as fotos serão apagadas do celular. Não dá para desfazer.'
+                      : 'As fotos que ainda não subiram serão apagadas do celular. Não dá para desfazer.',
                   confirmLabel: 'Descartar visita',
                   destructive: true,
                 );
-                if (ok) await queue.discard(visit.localId);
+                if (ok) await pending.discard(visit);
               },
               icon: const Icon(LucideIcons.trash2, size: 16),
               label: const Text('Descartar visita'),

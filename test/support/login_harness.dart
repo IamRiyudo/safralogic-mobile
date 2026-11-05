@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
@@ -8,7 +7,6 @@ import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/auth/login_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'fake_backend.dart';
 
@@ -42,14 +40,11 @@ Future<FakeBackend> pumpWidgetInScope(
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
   final agenda = AgendaController(AgendaRepository());
-  final visits = VisitQueue(dio: Dio());
-  addTearDown(visits.dispose);
 
   await tester.pumpWidget(AppScope(
     auth: auth,
     api: api,
     agenda: agenda,
-    visits: visits,
     settings: AppSettings(),
     child: MaterialApp(home: page),
   ));

@@ -14,11 +14,11 @@ import 'core/sync/engine/changes_puller.dart';
 import 'core/sync/engine/local_data.dart';
 import 'core/sync/engine/sync_coordinator.dart';
 import 'core/sync/engine/sync_engine.dart';
-import 'core/sync/sync_queue.dart';
+import 'core/sync/legacy_import.dart';
+import 'core/sync/pending_sends.dart';
 import 'features/agenda/agenda_controller.dart';
 import 'features/agenda/agenda_repository.dart';
 import 'features/settings/app_settings.dart';
-import 'features/visit/visit_queue.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,8 +31,19 @@ Future<void> main() async {
   final store = JsonStore.ofAccount(folder);
   final database = AccountDatabase(folder: folder);
 
+  // As filas antigas entram no banco uma vez por conta, antes da primeira rodada.
+  final imported = Expando<bool>();
   final coordinator = SyncCoordinator(() async {
     final db = await database.current;
+    if (imported[db] == null) {
+      imported[db] = true;
+      try {
+        await LegacyQueueImport(db, store).run();
+      } on Object catch (e) {
+        imported[db] = null;
+        debugPrint('Fila antiga não importada, tenta na próxima rodada: ${e.runtimeType}');
+      }
+    }
     return SyncParts(
       db: db,
       engine: SyncEngine(db: db, dio: api.dio),
@@ -48,15 +59,13 @@ Future<void> main() async {
     AgendaRepository(local: local, coordinator: coordinator),
   );
 
-  final visits = VisitQueue(dio: api.dio, store: store, onSent: agenda.refresh);
-
-  final syncQueue = SyncQueue(dio: api.dio, store: store, onSent: agenda.refresh);
+  final pending = PendingSends(database: () => database.current, coordinator: coordinator);
 
   AccountSession(
     changes: auth,
     accountId: () => auth.accountId,
     folder: folder,
-    bound: [coordinator, agenda, visits, syncQueue, database],
+    bound: [coordinator, agenda, pending, database],
   );
 
   final settings = AppSettings();
@@ -66,10 +75,11 @@ Future<void> main() async {
     auth: auth,
     api: api,
     agenda: agenda,
-    visits: visits,
-    syncQueue: syncQueue,
+    pending: pending,
     local: local,
     coordinator: coordinator,
+    database: database,
+    folder: folder,
     settings: settings,
     child: const SafraLogicApp(),
   ));

@@ -8,18 +8,15 @@ import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
 import 'package:safralogic_mobile/core/db/app_database.dart';
 import 'package:safralogic_mobile/core/sync/engine/sync_coordinator.dart';
-import 'package:safralogic_mobile/core/sync/sync_queue.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/operations/operation_form_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
 import 'support/local_support.dart';
-import 'support/sync_support.dart';
 
 class _FakeAuth extends Fake implements AuthController {}
 
@@ -30,8 +27,6 @@ class _OfflineCoordinator extends SyncCoordinator {
 }
 
 class _FakeSettings extends Fake implements AppSettings {}
-
-class _FakeQueue extends Fake implements VisitQueue {}
 
 class _FakeApi extends Fake implements ApiClient {
   _FakeApi(this.dio);
@@ -73,7 +68,6 @@ Map<String, Object?> _operationJson({int id = 99, String type = 'PLANTING'}) => 
 void main() {
   late FakeBackend backend;
   late _FakeAgenda agenda;
-  late SyncQueue syncQueue;
   late TestLocal local;
   final riskOk = {
     'availability': 'AVAILABLE',
@@ -99,8 +93,6 @@ void main() {
     FakeHandler? handler,
     bool offline = false,
   }) async {
-    syncQueue = SyncQueue(dio: Dio(), store: MemJsonStore());
-    addTearDown(syncQueue.dispose);
     backend = FakeBackend(handler ?? (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
       if (r.method == 'POST') return FakeReply(201, _operationJson());
@@ -136,8 +128,6 @@ void main() {
         auth: _FakeAuth(),
         api: _FakeApi(dio),
         agenda: agenda,
-        visits: _FakeQueue(),
-        syncQueue: syncQueue,
         settings: _FakeSettings(),
         child: MaterialApp(
           theme: AppTheme.light(),

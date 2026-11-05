@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
@@ -12,7 +11,6 @@ import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/agenda/operation_detail_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_detail_page.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
 import 'support/local_support.dart';
@@ -58,8 +56,6 @@ Future<(FakeBackend, _FakeAgenda)> _pump(
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired)
     ..dio.httpClientAdapter = backend;
   final agenda = _FakeAgenda(AgendaRepository());
-  final visits = VisitQueue(dio: Dio());
-  addTearDown(visits.dispose);
   final local = TestLocal(dio: api.dio);
   addTearDown(local.close);
   await tester.runAsync(() => local.seed('operations', {'id': 5, 'fieldId': 1, 'date': '2026-11-20'}));
@@ -71,7 +67,6 @@ Future<(FakeBackend, _FakeAgenda)> _pump(
       auth: auth,
       api: api,
       agenda: agenda,
-      visits: visits,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: page),
     ),
