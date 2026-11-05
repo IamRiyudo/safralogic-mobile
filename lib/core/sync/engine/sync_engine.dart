@@ -8,6 +8,7 @@ import '../../api/api_client.dart';
 import '../../db/app_database.dart';
 import '../send_errors.dart';
 import 'record_store.dart';
+import 'sync_entities.dart';
 import 'three_way_merge.dart';
 
 /// Como terminou uma rodada de envio.
@@ -178,7 +179,10 @@ class SyncEngine {
       }
       if (data is! Map<String, dynamic>) return;
       final serverId = data['id'] is int ? data['id'] as int : null;
-      if (serverId != null) await _absorbDownloadedCopy(entry, serverId);
+      if (serverId != null) {
+        await _absorbDownloadedCopy(entry, serverId);
+        await _pointChildrenAt(entry.localId, serverId);
+      }
       await (_db.update(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).write(
         LocalRecordsCompanion(
           serverId: serverId == null ? const Value.absent() : Value(serverId),
@@ -214,6 +218,23 @@ class SyncEngine {
           ..where((r) => r.parentLocalId.equals(copy.localId)))
         .write(LocalRecordsCompanion(parentLocalId: Value(entry.localId)));
     await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(copy.localId))).go();
+  }
+
+  /// Filho que nasceu ligado ao id temporário do pai passa a apontar para o real;
+  /// as telas agrupam pelo campo do JSON.
+  Future<void> _pointChildrenAt(String parentLocalId, int serverId) async {
+    final children = await (_db.select(_db.localRecords)
+          ..where((r) => r.parentLocalId.equals(parentLocalId)))
+        .get();
+    for (final child in children) {
+      final key = syncEntityOf(child.entity).parentKey;
+      final data = jsonDecode(child.dataJson) as Map<String, dynamic>;
+      if (key == null || data[key] == serverId) continue;
+      data[key] = serverId;
+      await (_db.update(_db.localRecords)..where((r) => r.localId.equals(child.localId))).write(
+        LocalRecordsCompanion(dataJson: Value(jsonEncode(data))),
+      );
+    }
   }
 
   Future<void> _hold(

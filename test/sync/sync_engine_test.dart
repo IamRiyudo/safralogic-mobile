@@ -33,7 +33,7 @@ void main() {
     await db.into(db.localRecords).insert(
       LocalRecordsCompanion.insert(
         localId: id,
-        entity: 'operation',
+        entity: 'operations',
         serverId: Value(serverId),
         dataJson: jsonEncode(data),
         etag: Value(etag),
@@ -58,7 +58,7 @@ void main() {
   group('grava no aparelho', () {
     test('dado e pedido entram juntos; falha no pedido desfaz o dado', () async {
       await store.create(
-        entity: 'producer',
+        entity: 'producers',
         data: {'name': 'Ana'},
         request: post('/producers', {'name': 'Ana'}),
       );
@@ -71,7 +71,7 @@ void main() {
           await db.into(db.localRecords).insert(
             LocalRecordsCompanion.insert(
               localId: 'x',
-              entity: 'producer',
+              entity: 'producers',
               dataJson: '{}',
               updatedAt: DateTime(2026),
             ),
@@ -85,7 +85,7 @@ void main() {
 
     test('editar o que ainda não subiu entra no pedido pendente', () async {
       final id = await store.create(
-        entity: 'producer',
+        entity: 'producers',
         data: {'name': 'Ana', 'city': 'A'},
         request: post('/producers', {'name': 'Ana', 'city': 'A'}),
       );
@@ -102,7 +102,7 @@ void main() {
 
     test('excluir o que nunca subiu some sem chamar o servidor', () async {
       final id = await store.create(
-        entity: 'producer',
+        entity: 'producers',
         data: {'name': 'Ana'},
         request: post('/producers', {'name': 'Ana'}),
       );
@@ -136,12 +136,12 @@ void main() {
   group('envia', () {
     test('o filho espera o pai e sai com o id real', () async {
       final farm = await store.create(
-        entity: 'farm',
+        entity: 'farms',
         data: {'name': 'Boa Vista'},
         request: post('/farms', {'name': 'Boa Vista'}),
       );
       await store.create(
-        entity: 'field',
+        entity: 'fields',
         parentLocalId: farm,
         data: {'identification': 'Talhão 1'},
         request: post('/fields', {'farmId': localRef(farm), 'identification': 'Talhão 1'}),
@@ -160,18 +160,18 @@ void main() {
 
     test('pai recusado segura o filho e deixa passar quem não depende dele', () async {
       final farm = await store.create(
-        entity: 'farm',
+        entity: 'farms',
         data: {'name': 'Recusada'},
         request: post('/farms', {'name': 'Recusada'}),
       );
       await store.create(
-        entity: 'field',
+        entity: 'fields',
         parentLocalId: farm,
         data: {},
         request: post('/fields', {'farmId': localRef(farm)}),
       );
       final other = await store.create(
-        entity: 'farm',
+        entity: 'farms',
         data: {'name': 'Boa'},
         request: post('/farms', {'name': 'Boa'}),
       );
@@ -192,12 +192,12 @@ void main() {
 
     test('sem sinal para a rodada e nada se perde; depois sobe sem duplicar', () async {
       await store.create(
-        entity: 'producer',
+        entity: 'producers',
         data: {'name': 'Ana'},
         request: post('/producers', {'name': 'Ana', 'clientRequestId': 'k1'}),
       );
       await store.create(
-        entity: 'producer',
+        entity: 'producers',
         data: {'name': 'Bia'},
         request: post('/producers', {'name': 'Bia', 'clientRequestId': 'k2'}),
       );
@@ -215,17 +215,17 @@ void main() {
 
     test('resposta perdida: a cópia baixada se junta à linha local', () async {
       final mine = await store.create(
-        entity: 'farm',
+        entity: 'farms',
         data: {'name': 'Boa Vista'},
         request: post('/farms', {'name': 'Boa Vista', 'clientRequestId': 'k1'}),
       );
       final copy = await seeded({'name': 'Boa Vista'}, serverId: 40);
       await (db.update(db.localRecords)..where((r) => r.localId.equals(copy)))
-          .write(const LocalRecordsCompanion(entity: Value('farm')));
+          .write(const LocalRecordsCompanion(entity: Value('farms')));
       await db.into(db.localRecords).insert(
         LocalRecordsCompanion.insert(
           localId: 'filho',
-          entity: 'field',
+          entity: 'fields',
           parentLocalId: Value(copy),
           dataJson: '{}',
           updatedAt: DateTime(2026),
@@ -236,7 +236,7 @@ void main() {
       await engine.upload();
 
       final farms = await (db.select(db.localRecords)
-            ..where((r) => r.entity.equals('farm')))
+            ..where((r) => r.entity.equals('farms')))
           .get();
       expect(farms.single.localId, mine);
       expect(farms.single.serverId, 40);
@@ -245,7 +245,7 @@ void main() {
 
     test('erro 500 mantém o pedido na ordem e encerra a rodada', () async {
       await store.create(
-        entity: 'producer',
+        entity: 'producers',
         data: {},
         request: post('/producers', {'name': 'Ana'}),
       );

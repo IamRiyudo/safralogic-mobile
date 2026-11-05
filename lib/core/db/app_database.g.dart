@@ -40,6 +40,16 @@ class $LocalRecordsTable extends LocalRecords
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _tempIdMeta = const VerificationMeta('tempId');
+  @override
+  late final GeneratedColumn<int> tempId = GeneratedColumn<int>(
+    'temp_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
   static const VerificationMeta _parentLocalIdMeta = const VerificationMeta(
     'parentLocalId',
   );
@@ -133,6 +143,7 @@ class $LocalRecordsTable extends LocalRecords
     localId,
     entity,
     serverId,
+    tempId,
     parentLocalId,
     day,
     sortKey,
@@ -174,6 +185,12 @@ class $LocalRecordsTable extends LocalRecords
       context.handle(
         _serverIdMeta,
         serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('temp_id')) {
+      context.handle(
+        _tempIdMeta,
+        tempId.isAcceptableOrUnknown(data['temp_id']!, _tempIdMeta),
       );
     }
     if (data.containsKey('parent_local_id')) {
@@ -256,6 +273,10 @@ class $LocalRecordsTable extends LocalRecords
         DriftSqlType.int,
         data['${effectivePrefix}server_id'],
       ),
+      tempId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}temp_id'],
+      ),
       parentLocalId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}parent_local_id'],
@@ -303,6 +324,10 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
 
   /// Nulo até o servidor confirmar a criação.
   final int? serverId;
+
+  /// Id negativo das telas para o que nasceu no aparelho. Segue válido depois de
+  /// o servidor confirmar: tela aberta com ele continua achando o registro.
+  final int? tempId;
   final String? parentLocalId;
   final DateTime? day;
   final String? sortKey;
@@ -317,6 +342,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     required this.localId,
     required this.entity,
     this.serverId,
+    this.tempId,
     this.parentLocalId,
     this.day,
     this.sortKey,
@@ -333,6 +359,9 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     map['entity'] = Variable<String>(entity);
     if (!nullToAbsent || serverId != null) {
       map['server_id'] = Variable<int>(serverId);
+    }
+    if (!nullToAbsent || tempId != null) {
+      map['temp_id'] = Variable<int>(tempId);
     }
     if (!nullToAbsent || parentLocalId != null) {
       map['parent_local_id'] = Variable<String>(parentLocalId);
@@ -362,6 +391,9 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       serverId: serverId == null && nullToAbsent
           ? const Value.absent()
           : Value(serverId),
+      tempId: tempId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tempId),
       parentLocalId: parentLocalId == null && nullToAbsent
           ? const Value.absent()
           : Value(parentLocalId),
@@ -388,6 +420,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       localId: serializer.fromJson<String>(json['localId']),
       entity: serializer.fromJson<String>(json['entity']),
       serverId: serializer.fromJson<int?>(json['serverId']),
+      tempId: serializer.fromJson<int?>(json['tempId']),
       parentLocalId: serializer.fromJson<String?>(json['parentLocalId']),
       day: serializer.fromJson<DateTime?>(json['day']),
       sortKey: serializer.fromJson<String?>(json['sortKey']),
@@ -405,6 +438,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       'localId': serializer.toJson<String>(localId),
       'entity': serializer.toJson<String>(entity),
       'serverId': serializer.toJson<int?>(serverId),
+      'tempId': serializer.toJson<int?>(tempId),
       'parentLocalId': serializer.toJson<String?>(parentLocalId),
       'day': serializer.toJson<DateTime?>(day),
       'sortKey': serializer.toJson<String?>(sortKey),
@@ -420,6 +454,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     String? localId,
     String? entity,
     Value<int?> serverId = const Value.absent(),
+    Value<int?> tempId = const Value.absent(),
     Value<String?> parentLocalId = const Value.absent(),
     Value<DateTime?> day = const Value.absent(),
     Value<String?> sortKey = const Value.absent(),
@@ -432,6 +467,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     localId: localId ?? this.localId,
     entity: entity ?? this.entity,
     serverId: serverId.present ? serverId.value : this.serverId,
+    tempId: tempId.present ? tempId.value : this.tempId,
     parentLocalId: parentLocalId.present
         ? parentLocalId.value
         : this.parentLocalId,
@@ -448,6 +484,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       localId: data.localId.present ? data.localId.value : this.localId,
       entity: data.entity.present ? data.entity.value : this.entity,
       serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      tempId: data.tempId.present ? data.tempId.value : this.tempId,
       parentLocalId: data.parentLocalId.present
           ? data.parentLocalId.value
           : this.parentLocalId,
@@ -469,6 +506,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
           ..write('localId: $localId, ')
           ..write('entity: $entity, ')
           ..write('serverId: $serverId, ')
+          ..write('tempId: $tempId, ')
           ..write('parentLocalId: $parentLocalId, ')
           ..write('day: $day, ')
           ..write('sortKey: $sortKey, ')
@@ -486,6 +524,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     localId,
     entity,
     serverId,
+    tempId,
     parentLocalId,
     day,
     sortKey,
@@ -502,6 +541,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
           other.localId == this.localId &&
           other.entity == this.entity &&
           other.serverId == this.serverId &&
+          other.tempId == this.tempId &&
           other.parentLocalId == this.parentLocalId &&
           other.day == this.day &&
           other.sortKey == this.sortKey &&
@@ -516,6 +556,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
   final Value<String> localId;
   final Value<String> entity;
   final Value<int?> serverId;
+  final Value<int?> tempId;
   final Value<String?> parentLocalId;
   final Value<DateTime?> day;
   final Value<String?> sortKey;
@@ -529,6 +570,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     this.localId = const Value.absent(),
     this.entity = const Value.absent(),
     this.serverId = const Value.absent(),
+    this.tempId = const Value.absent(),
     this.parentLocalId = const Value.absent(),
     this.day = const Value.absent(),
     this.sortKey = const Value.absent(),
@@ -543,6 +585,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     required String localId,
     required String entity,
     this.serverId = const Value.absent(),
+    this.tempId = const Value.absent(),
     this.parentLocalId = const Value.absent(),
     this.day = const Value.absent(),
     this.sortKey = const Value.absent(),
@@ -560,6 +603,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     Expression<String>? localId,
     Expression<String>? entity,
     Expression<int>? serverId,
+    Expression<int>? tempId,
     Expression<String>? parentLocalId,
     Expression<DateTime>? day,
     Expression<String>? sortKey,
@@ -574,6 +618,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
       if (localId != null) 'local_id': localId,
       if (entity != null) 'entity': entity,
       if (serverId != null) 'server_id': serverId,
+      if (tempId != null) 'temp_id': tempId,
       if (parentLocalId != null) 'parent_local_id': parentLocalId,
       if (day != null) 'day': day,
       if (sortKey != null) 'sort_key': sortKey,
@@ -590,6 +635,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     Value<String>? localId,
     Value<String>? entity,
     Value<int?>? serverId,
+    Value<int?>? tempId,
     Value<String?>? parentLocalId,
     Value<DateTime?>? day,
     Value<String?>? sortKey,
@@ -604,6 +650,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
       localId: localId ?? this.localId,
       entity: entity ?? this.entity,
       serverId: serverId ?? this.serverId,
+      tempId: tempId ?? this.tempId,
       parentLocalId: parentLocalId ?? this.parentLocalId,
       day: day ?? this.day,
       sortKey: sortKey ?? this.sortKey,
@@ -627,6 +674,9 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     }
     if (serverId.present) {
       map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (tempId.present) {
+      map['temp_id'] = Variable<int>(tempId.value);
     }
     if (parentLocalId.present) {
       map['parent_local_id'] = Variable<String>(parentLocalId.value);
@@ -664,6 +714,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
           ..write('localId: $localId, ')
           ..write('entity: $entity, ')
           ..write('serverId: $serverId, ')
+          ..write('tempId: $tempId, ')
           ..write('parentLocalId: $parentLocalId, ')
           ..write('day: $day, ')
           ..write('sortKey: $sortKey, ')
@@ -1727,6 +1778,7 @@ typedef $$LocalRecordsTableCreateCompanionBuilder =
       required String localId,
       required String entity,
       Value<int?> serverId,
+      Value<int?> tempId,
       Value<String?> parentLocalId,
       Value<DateTime?> day,
       Value<String?> sortKey,
@@ -1742,6 +1794,7 @@ typedef $$LocalRecordsTableUpdateCompanionBuilder =
       Value<String> localId,
       Value<String> entity,
       Value<int?> serverId,
+      Value<int?> tempId,
       Value<String?> parentLocalId,
       Value<DateTime?> day,
       Value<String?> sortKey,
@@ -1774,6 +1827,11 @@ class $$LocalRecordsTableFilterComposer
 
   ColumnFilters<int> get serverId => $composableBuilder(
     column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tempId => $composableBuilder(
+    column: $table.tempId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1842,6 +1900,11 @@ class $$LocalRecordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get tempId => $composableBuilder(
+    column: $table.tempId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get parentLocalId => $composableBuilder(
     column: $table.parentLocalId,
     builder: (column) => ColumnOrderings(column),
@@ -1900,6 +1963,9 @@ class $$LocalRecordsTableAnnotationComposer
 
   GeneratedColumn<int> get serverId =>
       $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<int> get tempId =>
+      $composableBuilder(column: $table.tempId, builder: (column) => column);
 
   GeneratedColumn<String> get parentLocalId => $composableBuilder(
     column: $table.parentLocalId,
@@ -1964,6 +2030,7 @@ class $$LocalRecordsTableTableManager
                 Value<String> localId = const Value.absent(),
                 Value<String> entity = const Value.absent(),
                 Value<int?> serverId = const Value.absent(),
+                Value<int?> tempId = const Value.absent(),
                 Value<String?> parentLocalId = const Value.absent(),
                 Value<DateTime?> day = const Value.absent(),
                 Value<String?> sortKey = const Value.absent(),
@@ -1977,6 +2044,7 @@ class $$LocalRecordsTableTableManager
                 localId: localId,
                 entity: entity,
                 serverId: serverId,
+                tempId: tempId,
                 parentLocalId: parentLocalId,
                 day: day,
                 sortKey: sortKey,
@@ -1992,6 +2060,7 @@ class $$LocalRecordsTableTableManager
                 required String localId,
                 required String entity,
                 Value<int?> serverId = const Value.absent(),
+                Value<int?> tempId = const Value.absent(),
                 Value<String?> parentLocalId = const Value.absent(),
                 Value<DateTime?> day = const Value.absent(),
                 Value<String?> sortKey = const Value.absent(),
@@ -2005,6 +2074,7 @@ class $$LocalRecordsTableTableManager
                 localId: localId,
                 entity: entity,
                 serverId: serverId,
+                tempId: tempId,
                 parentLocalId: parentLocalId,
                 day: day,
                 sortKey: sortKey,

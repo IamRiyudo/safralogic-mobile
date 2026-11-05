@@ -34,6 +34,10 @@ class LocalRecords extends Table {
 
   /// Nulo até o servidor confirmar a criação.
   IntColumn get serverId => integer().nullable()();
+
+  /// Id negativo das telas para o que nasceu no aparelho. Segue válido depois de
+  /// o servidor confirmar: tela aberta com ele continua achando o registro.
+  IntColumn get tempId => integer().nullable().unique()();
   TextColumn get parentLocalId => text().nullable()();
   DateTimeColumn get day => dateTime().nullable()();
   TextColumn get sortKey => text().nullable()();

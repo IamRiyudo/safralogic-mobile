@@ -107,6 +107,7 @@ class RecordStore {
     String? sortKey,
     String? searchText,
     String? localId,
+    int? tempId,
   }) async {
     final id = localId ?? newLocalId();
     await _db.transaction(() async {
@@ -114,6 +115,7 @@ class RecordStore {
         LocalRecordsCompanion.insert(
           localId: id,
           entity: entity,
+          tempId: Value(tempId),
           parentLocalId: Value(parentLocalId),
           day: Value(day),
           sortKey: Value(sortKey),
