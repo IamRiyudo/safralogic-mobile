@@ -1,20 +1,20 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
+import '../../core/format.dart';
 import '../../core/sync/engine/local_data.dart';
 import '../../core/sync/engine/record_store.dart';
 import '../agenda/models.dart';
 import 'operation_draft.dart';
+import 'weather/daily_forecast.dart';
+import 'weather/operation_weather_risk_analyzer.dart';
 
 enum ForecastAvailability { available, noForecast, unavailable }
 
-class WeatherRiskItem {
-  const WeatherRiskItem({required this.high, required this.message});
-  final bool high;
-  final String message;
-}
-
-/// Resposta de `GET /weather/operation-risk`. Só informa: nunca barra o
-/// salvamento. `safe` só vale com previsão de fato (o servidor garante).
+/// Risco climático de uma operação, calculado no aparelho com a previsão guardada.
+/// Só informa: nunca barra o salvamento. `safe` só vale com previsão de fato.
+/// [fetchedAt] é quando essa previsão foi baixada.
 class WeatherRisk {
   const WeatherRisk({
     required this.availability,
@@ -22,6 +22,7 @@ class WeatherRisk {
     required this.risks,
     this.reason,
     this.forecast,
+    this.fetchedAt,
   });
 
   final ForecastAvailability availability;
@@ -29,26 +30,7 @@ class WeatherRisk {
   final String? reason;
   final List<WeatherRiskItem> risks;
   final WeatherForecast? forecast;
-
-  factory WeatherRisk.fromJson(Map<String, dynamic> j) => WeatherRisk(
-    availability: switch (j['availability']) {
-      'AVAILABLE' => ForecastAvailability.available,
-      'NO_FORECAST' => ForecastAvailability.noForecast,
-      _ => ForecastAvailability.unavailable,
-    },
-    safe: j['safe'] == true,
-    reason: j['reason'] as String?,
-    risks: (j['risks'] as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map((r) => WeatherRiskItem(
-              high: r['level'] == 'HIGH',
-              message: (r['message'] ?? '') as String,
-            ))
-        .toList(),
-    forecast: j['forecast'] is Map<String, dynamic>
-        ? WeatherForecast.fromJson(j['forecast'] as Map<String, dynamic>)
-        : null,
-  );
+  final DateTime? fetchedAt;
 }
 
 class WeatherForecast {
@@ -65,26 +47,21 @@ class WeatherForecast {
   final double humidityPercent;
   final double minC;
   final double maxC;
-
-  factory WeatherForecast.fromJson(Map<String, dynamic> j) {
-    double n(String k) => (j[k] as num?)?.toDouble() ?? 0;
-    return WeatherForecast(
-      windKmh: n('windSpeedKmh'),
-      rainMm: n('precipitationMm'),
-      humidityPercent: n('humidityPercent'),
-      minC: n('minTemperatureCelsius'),
-      maxC: n('maxTemperatureCelsius'),
-    );
-  }
 }
 
-/// Operações: tudo grava no aparelho e sobe depois. A exceção é o risco do clima,
-/// que depende da previsão atual. Não guarda estado.
+/// Operações: tudo grava no aparelho e sobe depois. O risco do clima também fica no
+/// aparelho: usa a previsão da fazenda baixada quando havia sinal. Não guarda estado.
 class OperationsService {
-  OperationsService(this._local, this._dio);
+  OperationsService(this._local, this._dio, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final LocalData _local;
   final Dio _dio;
+  final DateTime Function() _clock;
+
+  /// Previsão guardada há menos que isso não é baixada de novo: o painel recalcula
+  /// a cada troca de talhão, tipo ou data, e o provedor não precisa de tanto.
+  static const _forecastFreshness = Duration(hours: 3);
+  static const _forecastTimeout = Duration(seconds: 6);
 
   /// Criação com `clientRequestId`: reenviar a mesma chave devolve a operação já
   /// criada, em vez de duplicar. Sem `cycleId`, o servidor usa o ciclo ativo.
@@ -170,15 +147,84 @@ class OperationsService {
     };
   }
 
+  /// Risco climático da operação. Com sinal, atualiza a previsão da fazenda no
+  /// aparelho; o cálculo é sempre feito aqui, com o que está guardado, pela mesma
+  /// regra do servidor. Sem previsão guardada, diz isso, nunca "sem risco".
   Future<WeatherRisk> assessRisk({
     required int fieldId,
     required OperationType type,
     required DateTime date,
   }) async {
-    final r = await _dio.get<dynamic>(
-      '/weather/operation-risk',
-      queryParameters: {'fieldId': fieldId, 'type': type.code, 'date': OperationDraft.dateParam(date)},
+    final field = await _local.byId('fields', fieldId);
+    final farmId = field?['farmId'] as int?;
+    if (farmId == null) {
+      return const WeatherRisk(
+        availability: ForecastAvailability.unavailable,
+        safe: false,
+        risks: [],
+        reason: 'Talhão não encontrado neste aparelho.',
+      );
+    }
+
+    await _refreshForecast(farmId);
+    final stored = await _local.forecastOf(farmId);
+    if (stored == null) {
+      return const WeatherRisk(
+        availability: ForecastAvailability.unavailable,
+        safe: false,
+        risks: [],
+        reason: 'Sem previsão guardada neste aparelho. Ela é baixada quando houver sinal; você pode salvar mesmo assim.',
+      );
+    }
+
+    final days = (jsonDecode(stored.daysJson) as List)
+        .whereType<Map<String, dynamic>>()
+        .map(DailyForecast.fromJson)
+        .toList();
+    final day = days.where((d) => dateOnly(d.date) == dateOnly(date)).firstOrNull;
+    if (day == null) {
+      return WeatherRisk(
+        availability: ForecastAvailability.noForecast,
+        safe: false,
+        risks: const [],
+        reason: 'Sem previsão guardada para ${formatDate(date)}. '
+            'A última, de ${formatDateTime(stored.fetchedAt)}, cobre outras datas.',
+        fetchedAt: stored.fetchedAt,
+      );
+    }
+
+    final risks = analyzeOperationWeather(type, day);
+    return WeatherRisk(
+      availability: ForecastAvailability.available,
+      safe: risks.isEmpty,
+      risks: risks,
+      fetchedAt: stored.fetchedAt,
+      forecast: WeatherForecast(
+        windKmh: day.windKmh,
+        rainMm: day.rainMm,
+        humidityPercent: day.humidityPercent,
+        minC: day.minC,
+        maxC: day.maxC,
+      ),
     );
-    return WeatherRisk.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  /// Baixa a previsão da fazenda quando a guardada está velha ou não existe.
+  /// Qualquer falha (sem sinal, servidor fora, fazenda ainda só no aparelho) deixa
+  /// a previsão antiga como está.
+  Future<void> _refreshForecast(int farmId) async {
+    if (farmId <= 0) return;
+    final stored = await _local.forecastOf(farmId);
+    if (stored != null && _clock().difference(stored.fetchedAt) < _forecastFreshness) return;
+    try {
+      final r = await _dio.get<dynamic>('/weather/farms/$farmId/forecast').timeout(_forecastTimeout);
+      final body = r.data;
+      if (body is! Map<String, dynamic> || body['availability'] != 'AVAILABLE') return;
+      final days = body['days'];
+      if (days is! List || days.isEmpty) return;
+      await _local.saveForecast(farmId, _clock(), jsonEncode(days));
+    } catch (_) {
+      // Sem sinal ou servidor fora: segue com o que está guardado.
+    }
   }
 }
