@@ -14,8 +14,11 @@ import '../soil/local_report.dart';
 import 'calculator_inputs.dart';
 import 'calculator_method.dart';
 import 'calculator_reading.dart';
+import 'engine/document/soil_calculation_csv.dart';
+import 'engine/document/soil_calculation_document_assembler.dart';
 import 'engine/enums/agronomic_method.dart';
 import 'engine/service/soil_diagnosis_planner.dart' show describeLayer;
+import 'local_calculation_pdf.dart';
 import 'local_calculator.dart';
 
 /// Um cálculo gravado no histórico do talhão (`CalculoAgronomico` do web).
@@ -54,6 +57,15 @@ class SavedCalculation {
   final bool automatic;
 
   String get methodLabel => savedMethodLabels[method] ?? method;
+}
+
+/// Arquivo entregue ao usuário. [onDevice] diz que o aparelho o montou sem sinal:
+/// é prévia e não o documento oficial, que sai do servidor.
+class GeneratedFile {
+  const GeneratedFile(this.bytes, {required this.onDevice});
+
+  final Uint8List bytes;
+  final bool onDevice;
 }
 
 /// Região de manual da UF e os métodos de calagem que ela indica.
@@ -211,29 +223,69 @@ class CalculatorRepository {
     );
   }
 
-  /// O PDF do cálculo é montado no servidor (o PDF local é a Onda 6).
-  Future<Uint8List> pdf(int id) async {
-    if (id < 0) {
-      throw userError('Este cálculo ainda não foi enviado ao servidor. O PDF sai depois que ele subir, com sinal.');
+  /// O PDF do cálculo. Com sinal sai o do servidor, o documento oficial. Sem
+  /// sinal, ou antes de o cálculo subir, sai uma prévia montada no aparelho a
+  /// partir do banco local, marcada "Gerado no aparelho" em toda página: nunca
+  /// vale como o oficial.
+  Future<GeneratedFile> pdf(int id) async {
+    if (id >= 0) {
+      try {
+        return GeneratedFile(await _download('/reports/soil-calculations/$id/pdf'), onDevice: false);
+      } on DioException catch (e) {
+        if (!isNetworkError(e)) rethrow;
+      }
     }
-    return _bytes('/reports/soil-calculations/$id/pdf', 'O PDF da recomendação é gerado no servidor e precisa de sinal. Tente de novo quando houver conexão.');
+    final record = await _local.byId('soil-calculations', id);
+    if (record == null) throw userError('Este cálculo não está mais neste aparelho.');
+    final document = SoilCalculationDocumentAssembler.assemble(record);
+    final header = await _pdfHeader((record['fieldId'] as num?)?.toInt());
+    return GeneratedFile(await LocalCalculationPdf.build(document, header, generatedAt: _clock()), onDevice: true);
   }
 
-  /// O CSV do talhão é montado no servidor enquanto o aparelho não monta o
-  /// documento de cada cálculo (ver `engine/document/soil_calculation_csv.dart`).
-  Future<Uint8List> csv(int fieldId) async => _bytes(
-    '/reports/fields/${await _local.refOf('fields', fieldId)}/soil-calculations/csv',
-    'O CSV do histórico é gerado no servidor e precisa de sinal. Tente de novo quando houver conexão.',
-  );
-
-  Future<Uint8List> _bytes(String path, String offlineMessage) async {
+  /// O CSV do histórico do talhão. Com sinal sai o do servidor; sem sinal, o
+  /// aparelho monta o mesmo arquivo do histórico local (porta do
+  /// `SoilCalculationDocumentAssembler`, com paridade provada em teste).
+  Future<GeneratedFile> csv(int fieldId) async {
     try {
-      final response = await _dio.get<List<int>>(path, options: Options(responseType: ResponseType.bytes));
-      return Uint8List.fromList(response.data ?? const []);
+      return GeneratedFile(
+        await _download('/reports/fields/${await _local.refOf('fields', fieldId)}/soil-calculations/csv'),
+        onDevice: false,
+      );
     } on DioException catch (e) {
-      if (isNetworkError(e)) throw userError(offlineMessage);
-      rethrow;
+      if (!isNetworkError(e)) rethrow;
     }
+    final documents = <SoilCalculationDocument>[];
+    for (var page = 0;; page++) {
+      final result = await _local.page(
+        'soil-calculations',
+        page: page,
+        size: 100,
+        parentId: fieldId,
+        order: LocalOrder.newestFirst,
+      );
+      documents.addAll(result.items.map(SoilCalculationDocumentAssembler.assemble));
+      if (result.isLast) break;
+    }
+    return GeneratedFile(_calculator.csv(documents), onDevice: true);
+  }
+
+  Future<Uint8List> _download(String path) async {
+    final response = await _dio.get<List<int>>(path, options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(response.data ?? const []);
+  }
+
+  /// Talhão e fazenda como o aparelho os tem; o que faltar sai "não informado".
+  Future<LocalPdfHeader> _pdfHeader(int? fieldId) async {
+    final field = fieldId == null ? null : await _local.byId('fields', fieldId);
+    final farmId = (field?['farmId'] as num?)?.toInt();
+    final farm = farmId == null ? null : await _local.byId('farms', farmId);
+    return LocalPdfHeader(
+      farmName: farm?['name'] as String?,
+      farmLocation: [farm?['city'], farm?['state']].whereType<String>().where((e) => e.isNotEmpty).join('/'),
+      fieldName: field?['identification'] as String?,
+      fieldArea: field?['area'] == null ? null : '${field!['area']} ha',
+      crop: field?['currentCrop'] as String?,
+    );
   }
 
   Future<RegionInfo> region(String uf) => _calculator.region(uf);
