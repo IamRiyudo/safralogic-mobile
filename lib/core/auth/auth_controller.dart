@@ -19,6 +19,9 @@ class AuthController extends ChangeNotifier {
   AuthStatus get status => _status;
   AuthUser? get user => _user;
 
+  /// Conta dentro do app, ou nada enquanto ninguém estiver logado.
+  String? get accountId => _status == AuthStatus.loggedIn ? _user?.id : null;
+
   /// Aviso que vem de fora do formulário: a sessão que expirou.
   String? get error => _error;
 

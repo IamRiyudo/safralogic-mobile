@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../api/api_client.dart';
+import '../storage/account_session.dart';
 import '../storage/json_store.dart';
 import 'send_errors.dart';
 import 'sent_notices.dart';
@@ -18,7 +19,7 @@ import 'sync_job.dart';
 /// de rede, 401, 408, 429 e 5xx continuam tentando; 409, 422 e demais 4xx
 /// param o envio com o motivo escrito, para a pessoa tentar de novo ou
 /// descartar. Nada sai da fila sem ter subido ou sem a pessoa descartar.
-class SyncQueue extends ChangeNotifier {
+class SyncQueue extends ChangeNotifier implements AccountBound {
   SyncQueue({required this._dio, JsonStore? store, this.onSent})
     : _store = store ?? JsonStore();
 
@@ -48,8 +49,13 @@ class SyncQueue extends ChangeNotifier {
       .where((j) => j.kind == kind && j.targetId == targetId)
       .firstOrNull;
 
+  /// Muda quando a conta sai: envio em andamento da conta anterior para ali.
+  int _session = 0;
+
   Future<void> start() async {
+    final session = _session;
     final json = await _store.read(_file);
+    if (session != _session) return;
     _items
       ..clear()
       ..addAll(
@@ -104,12 +110,14 @@ class SyncQueue extends ChangeNotifier {
 
   Future<void> sync() async {
     if (_syncing || _items.isEmpty) return;
+    final session = _session;
     _syncing = true;
     notifyListeners();
 
     var sentAny = false;
     try {
       for (final job in List.of(_items)) {
+        if (session != _session) return;
         if (job.blocked) continue;
         try {
           await _dio.request<dynamic>(
@@ -117,12 +125,14 @@ class SyncQueue extends ChangeNotifier {
             data: job.requestBody,
             options: Options(method: job.method),
           );
+          if (session != _session) return;
           _items.remove(job);
           await _persist();
           notices.record(job.localId, job.subtitle ?? job.title);
           sentAny = true;
           _offline = false;
         } on DioException catch (e) {
+          if (session != _session) return;
           if (isNetworkError(e)) {
             _offline = true;
             break; // sem sinal: tenta tudo de novo mais tarde
@@ -144,8 +154,10 @@ class SyncQueue extends ChangeNotifier {
         notifyListeners();
       }
     } finally {
-      _syncing = false;
-      notifyListeners();
+      if (session == _session) {
+        _syncing = false;
+        notifyListeners();
+      }
     }
 
     notices.flush();
@@ -173,6 +185,17 @@ class SyncQueue extends ChangeNotifier {
   Future<void> discard(String localId) async {
     _items.removeWhere((j) => j.localId == localId);
     await _persist();
+    notifyListeners();
+  }
+
+  @override
+  void closeAccount() {
+    _session++;
+    _timer?.cancel();
+    _timer = null;
+    _syncing = false;
+    _offline = false;
+    _items.clear();
     notifyListeners();
   }
 

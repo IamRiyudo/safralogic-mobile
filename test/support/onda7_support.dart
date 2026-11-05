@@ -97,7 +97,7 @@ class FakeAgendaRepo extends AgendaRepository {
   Future<AgendaSnapshot?> loadLocal() async => snapshot;
 
   @override
-  Future<AgendaSnapshot> sync() async {
+  Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async {
     syncs++;
     return snapshot!;
   }

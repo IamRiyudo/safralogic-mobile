@@ -72,7 +72,7 @@ class _Repo extends AgendaRepository {
   @override
   Future<AgendaSnapshot?> loadLocal() async => snapshot;
   @override
-  Future<AgendaSnapshot> sync() async => snapshot;
+  Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async => snapshot;
 }
 
 /// Sobe [home] num AppScope com a [queue] dada (e o resto de mentira).

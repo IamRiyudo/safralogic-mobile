@@ -101,7 +101,7 @@ class _Repo extends AgendaRepository {
   @override
   Future<AgendaSnapshot?> loadLocal() async => snapshot;
   @override
-  Future<AgendaSnapshot> sync() async {
+  Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async {
     syncs++;
     return snapshot;
   }

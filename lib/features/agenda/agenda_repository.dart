@@ -69,7 +69,8 @@ class AgendaRepository {
   Future<void> clearLocal() => _store.delete(_file);
 
   /// Baixa tudo de novo. Lança DioException se não houver conexão.
-  Future<AgendaSnapshot> sync() async {
+  /// Só guarda no aparelho se [isCurrent] confirmar que a conta ainda é a mesma.
+  Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async {
     final results = await Future.wait([
       _all('/farms', sort: ['name,asc', 'id,asc']),
       _all('/fields', sort: ['identification,asc', 'id,asc']),
@@ -94,7 +95,7 @@ class AgendaRepository {
       visits: visits,
       library: library,
     );
-    await _store.write(_file, snapshot.toJson());
+    if (isCurrent?.call() ?? true) await _store.write(_file, snapshot.toJson());
     return snapshot;
   }
 

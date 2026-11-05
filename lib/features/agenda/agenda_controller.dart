@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
+import '../../core/storage/account_session.dart';
 import 'agenda_repository.dart';
 import 'models.dart';
 
@@ -9,7 +10,7 @@ enum SyncState { idle, syncing, offline, error }
 
 /// Estado da agenda: mostra primeiro o que está guardado no aparelho e
 /// depois atualiza pela API, quando houver sinal.
-class AgendaController extends ChangeNotifier {
+class AgendaController extends ChangeNotifier implements AccountBound {
   AgendaController(this._repository);
 
   final AgendaRepository _repository;
@@ -21,22 +22,40 @@ class AgendaController extends ChangeNotifier {
   SyncState get sync => _sync;
   bool get hasData => _snapshot != null;
 
+  /// Muda quando a conta sai: resposta atrasada da conta anterior é ignorada.
+  int _session = 0;
+
   Future<void> start() async {
-    _snapshot = await _repository.loadLocal();
+    final session = _session;
+    final local = await _repository.loadLocal();
+    if (session != _session) return;
+    _snapshot = local;
     notifyListeners();
     await refresh();
   }
 
   Future<void> refresh() async {
+    final session = _session;
     _sync = SyncState.syncing;
     notifyListeners();
     try {
-      _snapshot = await _repository.sync();
+      final snapshot = await _repository.sync(isCurrent: () => session == _session);
+      if (session != _session) return;
+      _snapshot = snapshot;
       _sync = SyncState.idle;
     } catch (e) {
+      if (session != _session) return;
       debugPrint('Falha ao atualizar a agenda: $e');
       _sync = isNetworkError(e) ? SyncState.offline : SyncState.error;
     }
+    notifyListeners();
+  }
+
+  @override
+  void closeAccount() {
+    _session++;
+    _snapshot = null;
+    _sync = SyncState.idle;
     notifyListeners();
   }
 

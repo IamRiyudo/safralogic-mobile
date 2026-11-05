@@ -6,18 +6,24 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/storage/account_session.dart';
 import '../../core/storage/json_store.dart';
 import '../../core/sync/send_errors.dart';
 import '../../core/sync/sent_notices.dart';
 import '../agenda/models.dart';
 import 'pending_visit.dart';
 
+/// A conta saiu enquanto uma visita subia.
+class _AccountClosed implements Exception {
+  const _AccountClosed();
+}
+
 /// Fila de visitas feitas no aparelho, à espera de envio.
 ///
 /// Toda visita entra primeiro aqui (com ou sem sinal) e sobe sozinha quando a
 /// conexão existe: logo depois de salvar, a cada 30 segundos enquanto houver
 /// pendências e quando o agrônomo puxa a tela para atualizar.
-class VisitQueue extends ChangeNotifier {
+class VisitQueue extends ChangeNotifier implements AccountBound {
   VisitQueue({
     required this._dio,
     JsonStore? store,
@@ -48,8 +54,13 @@ class VisitQueue extends ChangeNotifier {
   List<PendingVisit> of(int fieldId) =>
       _items.where((v) => v.fieldId == fieldId).toList();
 
+  /// Muda quando a conta sai: envio em andamento da conta anterior para ali.
+  int _session = 0;
+
   Future<void> start() async {
+    final session = _session;
     final json = await _store.read(_file);
+    if (session != _session) return;
     final raw = (json as List? ?? const [])
         .whereType<Map<String, dynamic>>()
         .toList();
@@ -125,22 +136,28 @@ class VisitQueue extends ChangeNotifier {
 
   Future<void> sync() async {
     if (_syncing || _items.isEmpty) return;
+    final session = _session;
     _syncing = true;
     notifyListeners();
 
     var sentAny = false;
     try {
       for (final item in List.of(_items)) {
+        if (session != _session) return;
         if (item.blocked) continue;
         try {
-          await _send(item);
+          await _send(item, session);
+          if (session != _session) return;
           _items.remove(item);
           await _persist();
           await _deletePhotos(item);
           notices.record(item.localId, item.title);
           sentAny = true;
           _offline = false;
+        } on _AccountClosed {
+          return;
         } on DioException catch (e) {
+          if (session != _session) return;
           if (isNetworkError(e)) {
             _offline = true;
             break; // sem sinal: tenta tudo de novo mais tarde
@@ -164,33 +181,45 @@ class VisitQueue extends ChangeNotifier {
         notifyListeners();
       }
     } finally {
-      _syncing = false;
-      notifyListeners();
+      if (session == _session) {
+        _syncing = false;
+        notifyListeners();
+      }
     }
 
     notices.flush();
     if (sentAny) await onSent?.call();
   }
 
-  Future<void> _send(PendingVisit item) async {
+  /// A conta saiu no meio do envio: o próximo passo sairia com o token de outra.
+  void _ensureOpen(int session) {
+    if (session != _session) throw const _AccountClosed();
+  }
+
+  Future<void> _send(PendingVisit item, int session) async {
     if (!item.created) {
       // Uma tentativa anterior pode ter criado a visita sem a resposta chegar.
       // Antes de criar de novo, procura a mesma visita no servidor.
       if (item.legacyLookupPending) {
-        item.serverId = await _findExisting(item);
+        final existing = await _findExisting(item);
+        _ensureOpen(session);
+        item.serverId = existing;
         item.legacyLookupPending = false;
       }
       if (!item.created) {
         item.createAttempted = true;
         await _persist();
+        _ensureOpen(session);
         final response = await _dio.post<Map<String, dynamic>>(
           '/fields/${item.fieldId}/visits',
           data: item.toCreateRequest(),
         );
+        _ensureOpen(session);
         item.serverId = response.data!['id'] as int;
       }
       item.lastError = null;
       await _persist();
+      _ensureOpen(session);
       notifyListeners();
     }
 
@@ -199,6 +228,7 @@ class VisitQueue extends ChangeNotifier {
       final visit = await _dio.get<Map<String, dynamic>>(
         '/visits/${item.serverId}',
       );
+      _ensureOpen(session);
       item.uploadedPhotos = _photoCount(visit.data) > item.uploadedPhotos
           ? _photoCount(visit.data).clamp(0, item.photos.length)
           : item.uploadedPhotos;
@@ -214,9 +244,11 @@ class VisitQueue extends ChangeNotifier {
             ),
           }),
         );
+        _ensureOpen(session);
         item.uploadedPhotos = _photoCount(response.data)
             .clamp(item.uploadedPhotos + 1, item.photos.length);
         await _persist();
+        _ensureOpen(session);
         notifyListeners();
       }
     }
@@ -282,6 +314,17 @@ class VisitQueue extends ChangeNotifier {
     _items.remove(item);
     await _persist();
     await _deletePhotos(item);
+    notifyListeners();
+  }
+
+  @override
+  void closeAccount() {
+    _session++;
+    _timer?.cancel();
+    _timer = null;
+    _syncing = false;
+    _offline = false;
+    _items.clear();
     notifyListeners();
   }
 

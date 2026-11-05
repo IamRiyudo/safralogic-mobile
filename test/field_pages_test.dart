@@ -43,7 +43,7 @@ class _FakeRepo extends AgendaRepository {
   Future<AgendaSnapshot?> loadLocal() async => local;
 
   @override
-  Future<AgendaSnapshot> sync() async {
+  Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async {
     if (fail) {
       throw DioException(
         requestOptions: RequestOptions(),
