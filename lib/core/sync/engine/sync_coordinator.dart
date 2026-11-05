@@ -71,17 +71,15 @@ class SyncCoordinator extends ChangeNotifier implements AccountBound {
           _set(SyncActivity.offline);
           return;
         }
-        if (uploaded == UploadOutcome.serverUnavailable) {
-          _set(SyncActivity.error);
-          return;
-        }
+        // Falha do servidor no envio não impede a descida: o pedido preso para com erro
+        // visível depois de algumas rodadas, e o que há de novo no servidor chega.
         final pulled = await parts.puller.pullAll();
         if (session != _session) return;
         if (pulled == PullOutcome.offline) {
           _set(SyncActivity.offline);
           return;
         }
-        _set(SyncActivity.idle);
+        _set(uploaded == UploadOutcome.serverUnavailable ? SyncActivity.error : SyncActivity.idle);
       } while (_again);
     } catch (e) {
       if (session != _session) return;

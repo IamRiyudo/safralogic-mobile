@@ -161,11 +161,6 @@ class PendingSends extends ChangeNotifier implements AccountBound {
             state: const Value(OutboxStates.pending),
             lastError: const Value(null),
             attempts: const Value(0),
-            payloadJson: Value(
-              entry.kind == OutboxKinds.create
-                  ? jsonEncode(_requestOf(entry).withNewKey().toJson())
-                  : entry.payloadJson,
-            ),
           ),
         );
       }
