@@ -3,7 +3,6 @@ import '../../core/sync/engine/local_data.dart';
 import '../../core/sync/engine/record_store.dart';
 import '../../core/uuid.dart';
 import '../agenda/models.dart';
-import '../field/field_repository.dart';
 import '../registers/load_state.dart';
 import 'farm_models.dart';
 
@@ -98,11 +97,7 @@ class FarmsRepository {
 
   /// Some com os talhões dela, como o servidor faz.
   Future<void> delete(int id) async {
-    final fields = FieldRepository(_local);
-    for (final field in await _local.all('fields', parentId: id)) {
-      await fields.delete(field['id'] as int);
-    }
-    await _local.delete(
+    await _local.deleteTree(
       'farms',
       id,
       request: SyncRequest(

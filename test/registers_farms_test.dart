@@ -234,7 +234,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final queue = (await tester.runAsync(local.outbox))!;
-      expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), ['DELETE /fields/7', 'DELETE /farms/1']);
+      expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), ['DELETE /farms/1']);
       expect(await tester.runAsync(() => local.data.all('fields')), isEmpty);
     });
   });

@@ -154,6 +154,87 @@ void main() {
     expect(await db.select(db.outboxEntries).get(), hasLength(1));
   });
 
+  group('exclusão em cascata', () {
+    Future<LocalRecord> row(int id) =>
+        (db.select(db.localRecords)..where((r) => r.serverId.equals(id))).getSingle();
+
+    Future<void> tree() async {
+      await downloaded('farms', 1, {'name': 'Fazenda'});
+      await downloaded('fields', 2, {'identification': 'T'}, parent: (await row(1)).localId);
+      await downloaded('cycles', 3, {'name': 'Safra'}, parent: (await row(2)).localId);
+    }
+
+    const remove = SyncRequest(method: 'DELETE', path: '/farms/1');
+
+    test('tudo abaixo some na hora, com um pedido só, da raiz', () async {
+      await tree();
+
+      await local.deleteTree('farms', 1, request: remove);
+
+      expect(await local.all('farms'), isEmpty);
+      expect(await local.all('fields'), isEmpty);
+      expect(await local.all('cycles'), isEmpty);
+      final entries = await db.select(db.outboxEntries).get();
+      expect(jsonDecode(entries.single.payloadJson)['path'], '/farms/1');
+    });
+
+    test('filho que nunca subiu some com a fila dele', () async {
+      await tree();
+      final field = await local.byId('fields', 2);
+      await local.create(
+        'operations',
+        parentId: 2,
+        data: {'fieldId': field!['id']},
+        request: post('/operations', {'fieldId': 2}),
+      );
+
+      await local.deleteTree('farms', 1, request: remove);
+
+      final entries = await db.select(db.outboxEntries).get();
+      expect(entries, hasLength(1));
+      expect(await local.all('operations'), isEmpty);
+    });
+
+    test('edição pendente de um filho não sobe depois da exclusão', () async {
+      await tree();
+      await local.update(
+        'fields',
+        2,
+        data: {'id': 2, 'identification': 'Novo'},
+        request: const SyncRequest(method: 'PUT', path: '/fields/2', body: {'identification': 'Novo'}),
+      );
+
+      await local.deleteTree('farms', 1, request: remove);
+
+      expect((await db.select(db.outboxEntries).get()).single.kind, OutboxKinds.delete);
+    });
+
+    test('raiz que nunca subiu não chama o servidor', () async {
+      final farm = await local.create('farms', data: {'name': 'A'}, request: post('/farms', {}));
+      final id = farm['id'] as int;
+      await local.create(
+        'fields',
+        parentId: id,
+        data: {'farmId': id},
+        request: post('/fields', {'farmId': await local.refOf('farms', id)}),
+      );
+
+      await local.deleteTree('farms', id, request: remove);
+
+      expect(await db.select(db.outboxEntries).get(), isEmpty);
+      expect(await db.select(db.localRecords).get(), isEmpty);
+    });
+
+    test('irmão de fora da árvore fica', () async {
+      await tree();
+      await downloaded('farms', 9, {'name': 'Outra'});
+
+      await local.deleteTree('farms', 1, request: remove);
+
+      expect((await local.all('farms')).single['name'], 'Outra');
+    });
+  });
+
   test('registrar sem o registro no aparelho avisa em vez de gravar errado', () async {
     await expectLater(
       local.update(

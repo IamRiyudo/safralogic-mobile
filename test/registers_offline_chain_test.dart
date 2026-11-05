@@ -178,9 +178,6 @@ void main() {
     expect(await local.data.all('producers'), hasLength(1));
     final queue = await local.outbox();
     expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), [
-      'DELETE /fields/7',
-      'DELETE /farms/5',
-      'DELETE /farms/6',
       'DELETE /producers/1',
     ]);
   });

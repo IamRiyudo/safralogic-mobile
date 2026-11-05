@@ -154,7 +154,7 @@ void main() {
     await tester.tap(find.text('Excluir talhão').last);
     await tester.pumpAndSettle();
     final queue = (await tester.runAsync(local.outbox))!;
-    expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), ['DELETE /operations/90', 'DELETE /fields/5']);
+    expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), ['DELETE /fields/5']);
     expect(await tester.runAsync(() => local.data.byId('fields', 5)), isNull);
     expect(result, isTrue);
   });

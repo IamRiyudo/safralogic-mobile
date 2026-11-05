@@ -167,6 +167,14 @@ class LocalData {
     _onWrite();
   }
 
+  /// Exclui com tudo o que está abaixo, num pedido só: o servidor apaga em cascata.
+  Future<void> deleteTree(String entity, int id, {required SyncRequest request}) async {
+    final db = await _database();
+    final row = await _require(db, entity, id);
+    await RecordStore(db, clock: _clock).deleteTree(localId: row.localId, request: request);
+    _onWrite();
+  }
+
   /// Pedido ligado ao registro que não muda o dado: enviar uma foto, por exemplo.
   Future<void> enqueue(
     String entity,

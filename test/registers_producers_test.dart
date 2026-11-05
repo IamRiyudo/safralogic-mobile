@@ -219,9 +219,6 @@ void main() {
 
       final queue = (await tester.runAsync(local.outbox))!;
       expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), [
-        'DELETE /fields/7',
-        'DELETE /fields/8',
-        'DELETE /farms/5',
         'DELETE /producers/1',
       ]);
       expect(await tester.runAsync(() => local.data.all('farms')), isEmpty);

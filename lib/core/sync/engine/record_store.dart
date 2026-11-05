@@ -194,6 +194,40 @@ class RecordStore {
     });
   }
 
+  /// Exclui o registro e tudo o que está abaixo dele, como o servidor faz em cascata.
+  /// Vale um pedido só, o da raiz. Filho que nunca subiu some junto, com a fila dele:
+  /// sem o pai, o envio dele nunca poderia acontecer.
+  Future<void> deleteTree({
+    required String localId,
+    required SyncRequest request,
+  }) async {
+    await _db.transaction(() async {
+      final descendants = await _descendantsOf(localId);
+      await (_db.delete(_db.outboxEntries)..where((e) => e.localId.isIn(descendants))).go();
+      await (_db.delete(_db.localRecords)
+            ..where((r) => r.localId.isIn(descendants) & r.serverId.isNull()))
+          .go();
+      await (_db.update(_db.localRecords)..where((r) => r.localId.isIn(descendants))).write(
+        LocalRecordsCompanion(deleted: const Value(true), updatedAt: Value(_clock())),
+      );
+      await delete(localId: localId, request: request);
+    });
+  }
+
+  Future<List<String>> _descendantsOf(String localId) async {
+    final found = <String>[];
+    var level = [localId];
+    while (level.isNotEmpty) {
+      final parents = level;
+      final rows = await (_db.select(_db.localRecords)
+            ..where((r) => r.parentLocalId.isIn(parents)))
+          .get();
+      level = rows.map((r) => r.localId).toList();
+      found.addAll(level);
+    }
+    return found;
+  }
+
   /// Registra um pedido ligado a um registro sem mudar o dado: a foto, por exemplo.
   Future<void> enqueueFor({
     required String localId,
