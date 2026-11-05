@@ -5,6 +5,7 @@ import 'app_scope.dart';
 import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/auth/auth_service.dart';
+import 'core/sync/sync_queue.dart';
 import 'features/agenda/agenda_controller.dart';
 import 'features/agenda/agenda_repository.dart';
 import 'features/settings/app_settings.dart';
@@ -21,6 +22,8 @@ Future<void> main() async {
 
   final visits = VisitQueue(dio: api.dio, onSent: agenda.refresh);
 
+  final syncQueue = SyncQueue(dio: api.dio, onSent: agenda.refresh);
+
   final settings = AppSettings();
   await settings.load();
 
@@ -29,6 +32,7 @@ Future<void> main() async {
     api: api,
     agenda: agenda,
     visits: visits,
+    syncQueue: syncQueue,
     settings: settings,
     child: const SafraLogicApp(),
   ));

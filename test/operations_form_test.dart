@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
+import 'package:safralogic_mobile/core/sync/sync_job.dart';
+import 'package:safralogic_mobile/core/sync/sync_queue.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
@@ -13,6 +15,7 @@ import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
+import 'support/sync_support.dart';
 
 class _FakeAuth extends Fake implements AuthController {}
 
@@ -60,6 +63,7 @@ Map<String, Object?> _operationJson({int id = 99, String type = 'PLANTING'}) => 
 void main() {
   late FakeBackend backend;
   late _FakeAgenda agenda;
+  late SyncQueue syncQueue;
   final riskOk = {
     'availability': 'AVAILABLE',
     'safe': true,
@@ -83,6 +87,8 @@ void main() {
     double width = 390,
     FakeHandler? handler,
   }) async {
+    syncQueue = SyncQueue(dio: Dio(), store: MemJsonStore());
+    addTearDown(syncQueue.dispose);
     backend = FakeBackend(handler ?? (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
       if (r.method == 'POST') return FakeReply(201, _operationJson());
@@ -106,6 +112,7 @@ void main() {
         api: _FakeApi(dio),
         agenda: agenda,
         visits: _FakeQueue(),
+        syncQueue: syncQueue,
         settings: _FakeSettings(),
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -229,28 +236,26 @@ void main() {
     expect(find.text('abrir'), findsOneWidget); // voltou
   });
 
-  testWidgets('sem sinal mostra o erro no corpo, mantém o que foi digitado e reenvia a mesma chave', (tester) async {
-    var online = false;
+  testWidgets('sem sinal grava na fila com a chave do formulário, avisa e fecha', (tester) async {
     await open(tester, initialDate: DateTime(2026, 11, 20), handler: (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
-      if (r.method == 'POST') {
-        if (!online) throw StateError('offline');
-        return FakeReply(200, _operationJson());
-      }
+      if (r.method == 'POST') throw StateError('offline');
       return FakeReply(404);
     });
     await fillAndSave(tester);
-    expect(find.textContaining('Sem sinal'), findsOneWidget);
-    expect(find.text('Agendar operação'), findsOneWidget); // ainda no formulário
-    final first = backend.requests.where((r) => r.method == 'POST').single.body['clientRequestId'];
 
-    online = true;
-    await tester.tap(find.text('Salvar operação'));
-    await tester.pumpAndSettle();
     final posts = backend.requests.where((r) => r.method == 'POST').toList();
-    expect(posts.length, 2);
-    expect(posts.last.body['clientRequestId'], first);
-    expect(find.text('abrir'), findsOneWidget); // 200 do reenvio também fecha
+    expect(posts, hasLength(1));
+    final key = posts.single.body['clientRequestId'];
+    final job = syncQueue.items.single;
+    expect(job.kind, SyncKinds.createOperation);
+    expect(job.clientRequestId, key);
+    expect(job.requestBody!['clientRequestId'], key);
+    expect(job.requestBody!['fieldId'], 7);
+    expect(job.subtitle, contains('Talhão 7'));
+    expect(find.text('Salvo no aparelho, será enviado quando houver sinal.'), findsOneWidget);
+    expect(find.text('abrir'), findsOneWidget); // fechou o formulário
+    expect(agenda.refreshed, 0);
   });
 
   testWidgets('talhão sem ciclo ativo (422) mostra a mensagem do servidor na tela', (tester) async {

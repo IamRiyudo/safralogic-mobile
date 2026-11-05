@@ -51,6 +51,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     final scope = AppScope.of(context);
     scope.visits.sync().then((_) => scope.agenda.refresh());
+    scope.syncQueue.sync();
   }
 
   @override

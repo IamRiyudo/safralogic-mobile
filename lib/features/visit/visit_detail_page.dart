@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/api/api_client.dart';
 import '../../core/format.dart';
+import '../../core/sync/sync_job.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
@@ -11,6 +13,7 @@ import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
 import '../agenda/detail_widgets.dart';
 import '../agenda/models.dart';
+import '../agenda/sync_job_tile.dart';
 import '../common/error_text.dart';
 import '../field/field_page.dart';
 import 'remote_photo.dart';
@@ -20,8 +23,9 @@ import 'visit_repository.dart';
 /// Visita (`VisitaFormDialog` do web): as partes respondem "qual visita", "o
 /// que foi visto", "próximas etapas" e "fotos", cada uma numa [Surface] com
 /// título; nada solto no fundo. Visita em aberto pode ser editada e finalizada;
-/// qualquer uma pode ser excluída. As três ações pedem sinal (o servidor
-/// confere as regras); a fila offline delas é da Onda 9.
+/// qualquer uma pode ser excluída. Editar e excluir pedem sinal (o servidor
+/// confere as regras). Finalizar sem sinal vai para a `SyncQueue` e a tela
+/// mostra "Finalização aguardando envio" até subir.
 class VisitDetailPage extends StatefulWidget {
   const VisitDetailPage({
     super.key,
@@ -69,7 +73,24 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
       confirmLabel: 'Finalizar visita',
     );
     if (!ok || !mounted) return;
-    await _run(() => _repository.finalize(widget.visit.id), 'Não foi possível finalizar a visita.');
+    await _run(
+      () => _repository.finalize(widget.visit.id),
+      'Não foi possível finalizar a visita.',
+      onNoSignal: _queueFinalize,
+    );
+  }
+
+  /// `PUT /visits/{id}/finalize` é idempotente (200 também para visita já
+  /// finalizada), então o reenvio é seguro.
+  Future<void> _queueFinalize() async {
+    await AppScope.of(context).syncQueue.enqueue(
+      kind: SyncKinds.finalizeVisit,
+      method: 'PUT',
+      path: '/visits/${widget.visit.id}/finalize',
+      title: 'Finalizar visita',
+      subtitle: widget.visit.title,
+      targetId: widget.visit.id,
+    );
   }
 
   Future<void> _delete() async {
@@ -84,7 +105,11 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
     await _run(() => _repository.delete(widget.visit.id), 'Não foi possível excluir a visita.');
   }
 
-  Future<void> _run(Future<Object?> Function() action, String fallback) async {
+  Future<void> _run(
+    Future<Object?> Function() action,
+    String fallback, {
+    Future<void> Function()? onNoSignal,
+  }) async {
     final scope = AppScope.of(context);
     final navigator = Navigator.of(context);
     setState(() {
@@ -96,6 +121,11 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
       await scope.agenda.refresh();
       if (mounted) navigator.pop();
     } on Exception catch (e) {
+      if (onNoSignal != null && isNetworkError(e)) {
+        await onNoSignal();
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -109,7 +139,26 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final agenda = AppScope.of(context).agenda;
+    final scope = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([scope.agenda, scope.syncQueue]),
+      builder: (context, _) {
+        // Depois que a finalização sobe, a agenda atualizada diz que fechou.
+        final fresh = scope.agenda.snapshot?.visits
+            .where((x) => x.id == visit.id)
+            .firstOrNull;
+        final open = visit.open && fresh?.open != false;
+        final queued = open
+            ? scope.syncQueue.pendingFor(SyncKinds.finalizeVisit, visit.id)
+            : null;
+        return _page(context, open: open, queued: queued);
+      },
+    );
+  }
+
+  Widget _page(BuildContext context, {required bool open, SyncJob? queued}) {
+    final scope = AppScope.of(context);
+    final agenda = scope.agenda;
     final field = agenda.field(visit.fieldId);
     final farm = field == null ? null : agenda.farm(field.farmId);
     final v = visit;
@@ -120,7 +169,7 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Visita técnica')),
       bottomNavigationBar: _Actions(
-        open: v.open,
+        open: open && queued == null,
         busy: _busy,
         error: _error,
         onEdit: _edit,
@@ -145,7 +194,13 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                v.open
+                queued != null
+                    ? const StatusBadge(
+                        'Finalização aguardando envio',
+                        tone: BadgeTone.warning,
+                        icon: LucideIcons.cloudUpload,
+                      )
+                    : open
                     ? const StatusBadge(
                         'Em aberto',
                         tone: BadgeTone.warning,
@@ -156,6 +211,13 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
                         tone: BadgeTone.success,
                         icon: LucideIcons.circleCheck,
                       ),
+                if (queued != null && queued.blocked && queued.lastError != null)
+                  SyncJobActions(
+                    message: queued.lastError!,
+                    padding: const EdgeInsets.only(top: 12),
+                    onRetry: () => scope.syncQueue.retry(queued.localId),
+                    onDiscard: () => SyncJobTile.confirmDiscard(context, queued),
+                  ),
               ],
             ),
           ),

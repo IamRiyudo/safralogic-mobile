@@ -12,6 +12,7 @@ import '../../core/widgets/surface.dart';
 import '../agenda/agenda_controller.dart';
 import '../agenda/agenda_widgets.dart';
 import '../agenda/operation_detail_page.dart';
+import '../agenda/sync_job_tile.dart';
 import '../operations/agenda_month_view.dart';
 import '../operations/calendar_math.dart';
 import '../operations/month_calendar.dart';
@@ -44,6 +45,7 @@ class _HomePageState extends State<HomePage> {
       final scope = AppScope.of(context);
       scope.agenda.start();
       scope.visits.start();
+      scope.syncQueue.start();
     }
   }
 
@@ -80,7 +82,7 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(title: const BrandTitle()),
       body: ListenableBuilder(
-        listenable: Listenable.merge([agenda, scope.visits]),
+        listenable: Listenable.merge([agenda, scope.visits, scope.syncQueue]),
         builder: (context, _) {
           final today = dateOnly(DateTime.now());
           final overdue = agenda.overdue;
@@ -88,6 +90,7 @@ class _HomePageState extends State<HomePage> {
           final upcoming = agenda.upcoming;
           final visits = agenda.openVisits;
           final unsent = scope.visits.items;
+          final queuedJobs = scope.syncQueue.items;
           final loading =
               !agenda.hasData &&
               (agenda.sync == SyncState.syncing ||
@@ -103,6 +106,7 @@ class _HomePageState extends State<HomePage> {
             color: AppColors.marca,
             onRefresh: () async {
               await scope.visits.sync();
+              await scope.syncQueue.sync();
               await agenda.refresh();
             },
             child: ListView(
@@ -178,10 +182,10 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   const SizedBox(height: 32),
-                  if (unsent.isNotEmpty) ...[
+                  if (unsent.isNotEmpty || queuedJobs.isNotEmpty) ...[
                     SectionBlock(
                       title: 'Aguardando envio',
-                      count: unsent.length,
+                      count: unsent.length + queuedJobs.length,
                       child: Surface(
                         child: RowList(
                           children: [
@@ -194,6 +198,7 @@ class _HomePageState extends State<HomePage> {
                                 status: p.statusLabel,
                                 error: p.lastError,
                               ),
+                            for (final j in queuedJobs) SyncJobTile(job: j),
                           ],
                         ),
                       ),

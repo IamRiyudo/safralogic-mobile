@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/storage/json_store.dart';
+import '../../core/sync/send_errors.dart';
 import '../agenda/models.dart';
 import 'pending_visit.dart';
 
@@ -145,8 +146,8 @@ class VisitQueue extends ChangeNotifier {
                   'Este envio já foi usado por outra visita. '
                   'Toque para tentar de novo com um novo envio ou descartar.';
           } else {
-            item.lastError = _message(e);
-            if (_isPermanentRejection(status)) item.blocked = true;
+            item.lastError = serverMessage(e);
+            if (isPermanentRejection(status)) item.blocked = true;
           }
           await _persist();
         }
@@ -232,31 +233,8 @@ class VisitQueue extends ChangeNotifier {
     return null;
   }
 
-  /// Recusa que repetir não resolve (400, 403, 404, 409, 413, 415, 422...).
-  /// 401 (sessão), 408 e 429 (tente depois) e 5xx continuam sendo repetidos.
-  static bool _isPermanentRejection(int? status) =>
-      status != null &&
-      status >= 400 &&
-      status < 500 &&
-      status != 401 &&
-      status != 408 &&
-      status != 429;
-
   static int _photoCount(Map<String, dynamic>? visit) =>
       visit?['fotos'] is List ? (visit!['fotos'] as List).length : 0;
-
-  static String _message(DioException e) {
-    final data = e.response?.data;
-    if (data is Map) {
-      final messages = data['messages'];
-      final first = messages is List && messages.isNotEmpty
-          ? messages.first
-          : null;
-      final msg = first ?? data['message'] ?? data['detail'] ?? data['error'];
-      if (msg != null) return '$msg';
-    }
-    return 'O servidor recusou o envio (erro ${e.response?.statusCode ?? '-'}).';
-  }
 
   Future<void> _deletePhotos(PendingVisit item) async {
     for (final path in item.photos) {

@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/api/api_client.dart';
 import '../../core/format.dart';
+import '../../core/sync/sync_job.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/confirm_dialog.dart';
@@ -26,7 +28,8 @@ import 'weather_risk_panel.dart';
 ///
 /// Sem [operation] cria; com [operation] edita (o talhão não muda). A criação
 /// sai com `clientRequestId` gerado uma vez por formulário, então tentar de
-/// novo depois de um erro de rede não duplica. A fila sem sinal é da Onda 9.
+/// novo depois de um erro de rede não duplica. Sem sinal, a criação vai para a
+/// `SyncQueue` com essa mesma chave e sobe quando o sinal volta.
 class OperationFormPage extends StatefulWidget {
   const OperationFormPage({super.key, this.operation, this.fieldId, this.initialDate});
 
@@ -305,7 +308,19 @@ class _OperationFormPageState extends State<OperationFormPage> {
       if (_editing) {
         await service.update(widget.operation!.id, draft);
       } else {
-        await service.create(draft, clientRequestId: _requestId);
+        try {
+          await service.create(draft, clientRequestId: _requestId);
+        } catch (e) {
+          if (!isNetworkError(e)) rethrow;
+          await _queueOffline(scope, draft);
+          messenger.showSnackBar(const SnackBar(
+            content: Text('Salvo no aparelho, será enviado quando houver sinal.'),
+            duration: Duration(seconds: 6),
+          ));
+          _canLeave = true;
+          navigator.pop(true);
+          return;
+        }
       }
       await scope.agenda.refresh();
       messenger.showSnackBar(SnackBar(content: Text(_editing ? 'Operação atualizada.' : 'Operação agendada.')));
@@ -318,6 +333,23 @@ class _OperationFormPageState extends State<OperationFormPage> {
         _error = errorText(e, 'Não foi possível salvar a operação. Tente de novo.');
       });
     }
+  }
+
+  /// Sem sinal: grava o mesmo pedido (com a chave do formulário) na fila.
+  Future<void> _queueOffline(AppScope scope, OperationDraft draft) {
+    final place = _field?.identification;
+    return scope.syncQueue.enqueue(
+      kind: SyncKinds.createOperation,
+      method: 'POST',
+      path: '/operations',
+      title: draft.type.label,
+      subtitle: [
+        ?place,
+        '${formatDate(draft.date)} às ${draft.time}',
+      ].join(', '),
+      body: draft.toBody(),
+      clientRequestId: _requestId,
+    );
   }
 
   Future<void> _askLeave() async {
