@@ -89,13 +89,33 @@ class SyncCursors extends Table {
   Set<Column<Object>> get primaryKey => {entity};
 }
 
-@DriftDatabase(tables: [LocalRecords, OutboxEntries, SyncCursors])
+/// Previsão de 16 dias de cada fazenda, baixada quando há sinal, para o risco
+/// climático das operações ser calculado sem sinal. Os dias ficam em JSON, no
+/// formato da rota; a tela nunca filtra por eles.
+class WeatherForecasts extends Table {
+  IntColumn get farmId => integer()();
+  DateTimeColumn get fetchedAt => dateTime()();
+  TextColumn get daysJson => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {farmId};
+}
+
+@DriftDatabase(tables: [LocalRecords, OutboxEntries, SyncCursors, WeatherForecasts])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
+  /// A versão 2 só acrescenta a previsão do clima: nada do que já está no
+  /// aparelho (registros, fila) é tocado.
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) await m.createTable(weatherForecasts);
+    },
+  );
 }
 
 /// Abre o arquivo cifrado. Sem o SQLite cifrado embutido, recusa abrir: dado do

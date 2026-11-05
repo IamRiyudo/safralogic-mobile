@@ -1741,12 +1741,268 @@ class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
   }
 }
 
+class $WeatherForecastsTable extends WeatherForecasts
+    with TableInfo<$WeatherForecastsTable, WeatherForecast> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WeatherForecastsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _farmIdMeta = const VerificationMeta('farmId');
+  @override
+  late final GeneratedColumn<int> farmId = GeneratedColumn<int>(
+    'farm_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
+    'fetchedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> fetchedAt = GeneratedColumn<DateTime>(
+    'fetched_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _daysJsonMeta = const VerificationMeta(
+    'daysJson',
+  );
+  @override
+  late final GeneratedColumn<String> daysJson = GeneratedColumn<String>(
+    'days_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [farmId, fetchedAt, daysJson];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'weather_forecasts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WeatherForecast> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('farm_id')) {
+      context.handle(
+        _farmIdMeta,
+        farmId.isAcceptableOrUnknown(data['farm_id']!, _farmIdMeta),
+      );
+    }
+    if (data.containsKey('fetched_at')) {
+      context.handle(
+        _fetchedAtMeta,
+        fetchedAt.isAcceptableOrUnknown(data['fetched_at']!, _fetchedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fetchedAtMeta);
+    }
+    if (data.containsKey('days_json')) {
+      context.handle(
+        _daysJsonMeta,
+        daysJson.isAcceptableOrUnknown(data['days_json']!, _daysJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_daysJsonMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {farmId};
+  @override
+  WeatherForecast map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WeatherForecast(
+      farmId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}farm_id'],
+      )!,
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+      daysJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}days_json'],
+      )!,
+    );
+  }
+
+  @override
+  $WeatherForecastsTable createAlias(String alias) {
+    return $WeatherForecastsTable(attachedDatabase, alias);
+  }
+}
+
+class WeatherForecast extends DataClass implements Insertable<WeatherForecast> {
+  final int farmId;
+  final DateTime fetchedAt;
+  final String daysJson;
+  const WeatherForecast({
+    required this.farmId,
+    required this.fetchedAt,
+    required this.daysJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['farm_id'] = Variable<int>(farmId);
+    map['fetched_at'] = Variable<DateTime>(fetchedAt);
+    map['days_json'] = Variable<String>(daysJson);
+    return map;
+  }
+
+  WeatherForecastsCompanion toCompanion(bool nullToAbsent) {
+    return WeatherForecastsCompanion(
+      farmId: Value(farmId),
+      fetchedAt: Value(fetchedAt),
+      daysJson: Value(daysJson),
+    );
+  }
+
+  factory WeatherForecast.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WeatherForecast(
+      farmId: serializer.fromJson<int>(json['farmId']),
+      fetchedAt: serializer.fromJson<DateTime>(json['fetchedAt']),
+      daysJson: serializer.fromJson<String>(json['daysJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'farmId': serializer.toJson<int>(farmId),
+      'fetchedAt': serializer.toJson<DateTime>(fetchedAt),
+      'daysJson': serializer.toJson<String>(daysJson),
+    };
+  }
+
+  WeatherForecast copyWith({
+    int? farmId,
+    DateTime? fetchedAt,
+    String? daysJson,
+  }) => WeatherForecast(
+    farmId: farmId ?? this.farmId,
+    fetchedAt: fetchedAt ?? this.fetchedAt,
+    daysJson: daysJson ?? this.daysJson,
+  );
+  WeatherForecast copyWithCompanion(WeatherForecastsCompanion data) {
+    return WeatherForecast(
+      farmId: data.farmId.present ? data.farmId.value : this.farmId,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+      daysJson: data.daysJson.present ? data.daysJson.value : this.daysJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeatherForecast(')
+          ..write('farmId: $farmId, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('daysJson: $daysJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(farmId, fetchedAt, daysJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WeatherForecast &&
+          other.farmId == this.farmId &&
+          other.fetchedAt == this.fetchedAt &&
+          other.daysJson == this.daysJson);
+}
+
+class WeatherForecastsCompanion extends UpdateCompanion<WeatherForecast> {
+  final Value<int> farmId;
+  final Value<DateTime> fetchedAt;
+  final Value<String> daysJson;
+  const WeatherForecastsCompanion({
+    this.farmId = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+    this.daysJson = const Value.absent(),
+  });
+  WeatherForecastsCompanion.insert({
+    this.farmId = const Value.absent(),
+    required DateTime fetchedAt,
+    required String daysJson,
+  }) : fetchedAt = Value(fetchedAt),
+       daysJson = Value(daysJson);
+  static Insertable<WeatherForecast> custom({
+    Expression<int>? farmId,
+    Expression<DateTime>? fetchedAt,
+    Expression<String>? daysJson,
+  }) {
+    return RawValuesInsertable({
+      if (farmId != null) 'farm_id': farmId,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (daysJson != null) 'days_json': daysJson,
+    });
+  }
+
+  WeatherForecastsCompanion copyWith({
+    Value<int>? farmId,
+    Value<DateTime>? fetchedAt,
+    Value<String>? daysJson,
+  }) {
+    return WeatherForecastsCompanion(
+      farmId: farmId ?? this.farmId,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+      daysJson: daysJson ?? this.daysJson,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (farmId.present) {
+      map['farm_id'] = Variable<int>(farmId.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<DateTime>(fetchedAt.value);
+    }
+    if (daysJson.present) {
+      map['days_json'] = Variable<String>(daysJson.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeatherForecastsCompanion(')
+          ..write('farmId: $farmId, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('daysJson: $daysJson')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $LocalRecordsTable localRecords = $LocalRecordsTable(this);
   late final $OutboxEntriesTable outboxEntries = $OutboxEntriesTable(this);
   late final $SyncCursorsTable syncCursors = $SyncCursorsTable(this);
+  late final $WeatherForecastsTable weatherForecasts = $WeatherForecastsTable(
+    this,
+  );
   late final Index idxRecordsParent = Index(
     'idx_records_parent',
     'CREATE INDEX idx_records_parent ON local_records (entity, parent_local_id)',
@@ -1767,6 +2023,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localRecords,
     outboxEntries,
     syncCursors,
+    weatherForecasts,
     idxRecordsParent,
     idxRecordsDay,
     idxRecordsSort,
@@ -2649,6 +2906,177 @@ typedef $$SyncCursorsTableProcessedTableManager =
       SyncCursor,
       PrefetchHooks Function()
     >;
+typedef $$WeatherForecastsTableCreateCompanionBuilder =
+    WeatherForecastsCompanion Function({
+      Value<int> farmId,
+      required DateTime fetchedAt,
+      required String daysJson,
+    });
+typedef $$WeatherForecastsTableUpdateCompanionBuilder =
+    WeatherForecastsCompanion Function({
+      Value<int> farmId,
+      Value<DateTime> fetchedAt,
+      Value<String> daysJson,
+    });
+
+class $$WeatherForecastsTableFilterComposer
+    extends Composer<_$AppDatabase, $WeatherForecastsTable> {
+  $$WeatherForecastsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get farmId => $composableBuilder(
+    column: $table.farmId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get daysJson => $composableBuilder(
+    column: $table.daysJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$WeatherForecastsTableOrderingComposer
+    extends Composer<_$AppDatabase, $WeatherForecastsTable> {
+  $$WeatherForecastsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get farmId => $composableBuilder(
+    column: $table.farmId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get daysJson => $composableBuilder(
+    column: $table.daysJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$WeatherForecastsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WeatherForecastsTable> {
+  $$WeatherForecastsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get farmId =>
+      $composableBuilder(column: $table.farmId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get daysJson =>
+      $composableBuilder(column: $table.daysJson, builder: (column) => column);
+}
+
+class $$WeatherForecastsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WeatherForecastsTable,
+          WeatherForecast,
+          $$WeatherForecastsTableFilterComposer,
+          $$WeatherForecastsTableOrderingComposer,
+          $$WeatherForecastsTableAnnotationComposer,
+          $$WeatherForecastsTableCreateCompanionBuilder,
+          $$WeatherForecastsTableUpdateCompanionBuilder,
+          (
+            WeatherForecast,
+            BaseReferences<
+              _$AppDatabase,
+              $WeatherForecastsTable,
+              WeatherForecast
+            >,
+          ),
+          WeatherForecast,
+          PrefetchHooks Function()
+        > {
+  $$WeatherForecastsTableTableManager(
+    _$AppDatabase db,
+    $WeatherForecastsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WeatherForecastsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WeatherForecastsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WeatherForecastsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> farmId = const Value.absent(),
+                Value<DateTime> fetchedAt = const Value.absent(),
+                Value<String> daysJson = const Value.absent(),
+              }) => WeatherForecastsCompanion(
+                farmId: farmId,
+                fetchedAt: fetchedAt,
+                daysJson: daysJson,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> farmId = const Value.absent(),
+                required DateTime fetchedAt,
+                required String daysJson,
+              }) => WeatherForecastsCompanion.insert(
+                farmId: farmId,
+                fetchedAt: fetchedAt,
+                daysJson: daysJson,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WeatherForecastsTable, WeatherForecast>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $WeatherForecastsTable,
+                    WeatherForecast
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WeatherForecastsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WeatherForecastsTable,
+      WeatherForecast,
+      $$WeatherForecastsTableFilterComposer,
+      $$WeatherForecastsTableOrderingComposer,
+      $$WeatherForecastsTableAnnotationComposer,
+      $$WeatherForecastsTableCreateCompanionBuilder,
+      $$WeatherForecastsTableUpdateCompanionBuilder,
+      (
+        WeatherForecast,
+        BaseReferences<_$AppDatabase, $WeatherForecastsTable, WeatherForecast>,
+      ),
+      WeatherForecast,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2659,4 +3087,6 @@ class $AppDatabaseManager {
       $$OutboxEntriesTableTableManager(_db, _db.outboxEntries);
   $$SyncCursorsTableTableManager get syncCursors =>
       $$SyncCursorsTableTableManager(_db, _db.syncCursors);
+  $$WeatherForecastsTableTableManager get weatherForecasts =>
+      $$WeatherForecastsTableTableManager(_db, _db.weatherForecasts);
 }
