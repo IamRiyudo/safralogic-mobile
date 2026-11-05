@@ -73,7 +73,7 @@ class SyncEngine {
         data: await _bodyOf(resolved),
         options: Options(
           method: resolved.method,
-          headers: {if (entry.baseEtag != null) 'If-Match': entry.baseEtag},
+          headers: {'If-Match': ?entry.baseEtag},
         ),
       );
       await _confirm(entry, response);
