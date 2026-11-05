@@ -853,6 +853,21 @@ class $OutboxEntriesTable extends OutboxEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _maybeCreatedMeta = const VerificationMeta(
+    'maybeCreated',
+  );
+  @override
+  late final GeneratedColumn<bool> maybeCreated = GeneratedColumn<bool>(
+    'maybe_created',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("maybe_created" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _serverJsonMeta = const VerificationMeta(
     'serverJson',
   );
@@ -888,6 +903,7 @@ class $OutboxEntriesTable extends OutboxEntries
     state,
     attempts,
     lastError,
+    maybeCreated,
     serverJson,
     createdAt,
   ];
@@ -982,6 +998,15 @@ class $OutboxEntriesTable extends OutboxEntries
         lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
       );
     }
+    if (data.containsKey('maybe_created')) {
+      context.handle(
+        _maybeCreatedMeta,
+        maybeCreated.isAcceptableOrUnknown(
+          data['maybe_created']!,
+          _maybeCreatedMeta,
+        ),
+      );
+    }
     if (data.containsKey('server_json')) {
       context.handle(
         _serverJsonMeta,
@@ -1049,6 +1074,10 @@ class $OutboxEntriesTable extends OutboxEntries
         DriftSqlType.string,
         data['${effectivePrefix}last_error'],
       ),
+      maybeCreated: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}maybe_created'],
+      )!,
       serverJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}server_json'],
@@ -1081,6 +1110,11 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
   final int attempts;
   final String? lastError;
 
+  /// Criação que já saiu para o servidor sem resposta definitiva: ele pode ter
+  /// gravado. Enquanto for verdade, a edição não entra no corpo da criação, porque
+  /// o reenvio com a mesma chave devolve o registro antigo.
+  final bool maybeCreated;
+
   /// Em conflito: o registro como está no servidor, ao lado da edição da pessoa.
   final String? serverJson;
   final DateTime createdAt;
@@ -1096,6 +1130,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     required this.state,
     required this.attempts,
     this.lastError,
+    required this.maybeCreated,
     this.serverJson,
     required this.createdAt,
   });
@@ -1119,6 +1154,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     if (!nullToAbsent || lastError != null) {
       map['last_error'] = Variable<String>(lastError);
     }
+    map['maybe_created'] = Variable<bool>(maybeCreated);
     if (!nullToAbsent || serverJson != null) {
       map['server_json'] = Variable<String>(serverJson);
     }
@@ -1145,6 +1181,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       lastError: lastError == null && nullToAbsent
           ? const Value.absent()
           : Value(lastError),
+      maybeCreated: Value(maybeCreated),
       serverJson: serverJson == null && nullToAbsent
           ? const Value.absent()
           : Value(serverJson),
@@ -1169,6 +1206,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       state: serializer.fromJson<String>(json['state']),
       attempts: serializer.fromJson<int>(json['attempts']),
       lastError: serializer.fromJson<String?>(json['lastError']),
+      maybeCreated: serializer.fromJson<bool>(json['maybeCreated']),
       serverJson: serializer.fromJson<String?>(json['serverJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -1188,6 +1226,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       'state': serializer.toJson<String>(state),
       'attempts': serializer.toJson<int>(attempts),
       'lastError': serializer.toJson<String?>(lastError),
+      'maybeCreated': serializer.toJson<bool>(maybeCreated),
       'serverJson': serializer.toJson<String?>(serverJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -1205,6 +1244,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     String? state,
     int? attempts,
     Value<String?> lastError = const Value.absent(),
+    bool? maybeCreated,
     Value<String?> serverJson = const Value.absent(),
     DateTime? createdAt,
   }) => OutboxEntry(
@@ -1219,6 +1259,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     state: state ?? this.state,
     attempts: attempts ?? this.attempts,
     lastError: lastError.present ? lastError.value : this.lastError,
+    maybeCreated: maybeCreated ?? this.maybeCreated,
     serverJson: serverJson.present ? serverJson.value : this.serverJson,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -1237,6 +1278,9 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       state: data.state.present ? data.state.value : this.state,
       attempts: data.attempts.present ? data.attempts.value : this.attempts,
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      maybeCreated: data.maybeCreated.present
+          ? data.maybeCreated.value
+          : this.maybeCreated,
       serverJson: data.serverJson.present
           ? data.serverJson.value
           : this.serverJson,
@@ -1258,6 +1302,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('maybeCreated: $maybeCreated, ')
           ..write('serverJson: $serverJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1277,6 +1322,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     state,
     attempts,
     lastError,
+    maybeCreated,
     serverJson,
     createdAt,
   );
@@ -1295,6 +1341,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           other.state == this.state &&
           other.attempts == this.attempts &&
           other.lastError == this.lastError &&
+          other.maybeCreated == this.maybeCreated &&
           other.serverJson == this.serverJson &&
           other.createdAt == this.createdAt);
 }
@@ -1311,6 +1358,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
   final Value<String> state;
   final Value<int> attempts;
   final Value<String?> lastError;
+  final Value<bool> maybeCreated;
   final Value<String?> serverJson;
   final Value<DateTime> createdAt;
   const OutboxEntriesCompanion({
@@ -1325,6 +1373,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.maybeCreated = const Value.absent(),
     this.serverJson = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -1340,6 +1389,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.maybeCreated = const Value.absent(),
     this.serverJson = const Value.absent(),
     required DateTime createdAt,
   }) : opId = Value(opId),
@@ -1360,6 +1410,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Expression<String>? state,
     Expression<int>? attempts,
     Expression<String>? lastError,
+    Expression<bool>? maybeCreated,
     Expression<String>? serverJson,
     Expression<DateTime>? createdAt,
   }) {
@@ -1375,6 +1426,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       if (state != null) 'state': state,
       if (attempts != null) 'attempts': attempts,
       if (lastError != null) 'last_error': lastError,
+      if (maybeCreated != null) 'maybe_created': maybeCreated,
       if (serverJson != null) 'server_json': serverJson,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -1392,6 +1444,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Value<String>? state,
     Value<int>? attempts,
     Value<String?>? lastError,
+    Value<bool>? maybeCreated,
     Value<String?>? serverJson,
     Value<DateTime>? createdAt,
   }) {
@@ -1407,6 +1460,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       state: state ?? this.state,
       attempts: attempts ?? this.attempts,
       lastError: lastError ?? this.lastError,
+      maybeCreated: maybeCreated ?? this.maybeCreated,
       serverJson: serverJson ?? this.serverJson,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -1448,6 +1502,9 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     if (lastError.present) {
       map['last_error'] = Variable<String>(lastError.value);
     }
+    if (maybeCreated.present) {
+      map['maybe_created'] = Variable<bool>(maybeCreated.value);
+    }
     if (serverJson.present) {
       map['server_json'] = Variable<String>(serverJson.value);
     }
@@ -1471,6 +1528,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('maybeCreated: $maybeCreated, ')
           ..write('serverJson: $serverJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -2389,6 +2447,7 @@ typedef $$OutboxEntriesTableCreateCompanionBuilder =
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<bool> maybeCreated,
       Value<String?> serverJson,
       required DateTime createdAt,
     });
@@ -2405,6 +2464,7 @@ typedef $$OutboxEntriesTableUpdateCompanionBuilder =
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<bool> maybeCreated,
       Value<String?> serverJson,
       Value<DateTime> createdAt,
     });
@@ -2470,6 +2530,11 @@ class $$OutboxEntriesTableFilterComposer
 
   ColumnFilters<String> get lastError => $composableBuilder(
     column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get maybeCreated => $composableBuilder(
+    column: $table.maybeCreated,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2548,6 +2613,11 @@ class $$OutboxEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get maybeCreated => $composableBuilder(
+    column: $table.maybeCreated,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get serverJson => $composableBuilder(
     column: $table.serverJson,
     builder: (column) => ColumnOrderings(column),
@@ -2603,6 +2673,11 @@ class $$OutboxEntriesTableAnnotationComposer
   GeneratedColumn<String> get lastError =>
       $composableBuilder(column: $table.lastError, builder: (column) => column);
 
+  GeneratedColumn<bool> get maybeCreated => $composableBuilder(
+    column: $table.maybeCreated,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get serverJson => $composableBuilder(
     column: $table.serverJson,
     builder: (column) => column,
@@ -2654,6 +2729,7 @@ class $$OutboxEntriesTableTableManager
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<bool> maybeCreated = const Value.absent(),
                 Value<String?> serverJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => OutboxEntriesCompanion(
@@ -2668,6 +2744,7 @@ class $$OutboxEntriesTableTableManager
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
+                maybeCreated: maybeCreated,
                 serverJson: serverJson,
                 createdAt: createdAt,
               ),
@@ -2684,6 +2761,7 @@ class $$OutboxEntriesTableTableManager
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<bool> maybeCreated = const Value.absent(),
                 Value<String?> serverJson = const Value.absent(),
                 required DateTime createdAt,
               }) => OutboxEntriesCompanion.insert(
@@ -2698,6 +2776,7 @@ class $$OutboxEntriesTableTableManager
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
+                maybeCreated: maybeCreated,
                 serverJson: serverJson,
                 createdAt: createdAt,
               ),
