@@ -190,7 +190,8 @@ void main() {
       laudos = await Laudos.open();
       final created = await laudos.soil.upload(3, pdfBytes(size: 33), 'solo.pdf');
       expect((await laudos.soil.pdf(created)).length, 33);
-      expect(laudos.backend.requests, isEmpty);
+      expect(laudos.backend.requests.where((r) => r.method == 'GET'), isEmpty,
+          reason: 'abre do aparelho, sem baixar; o envio do laudo pode correr ao lado');
     });
 
     test('excluir o laudo apaga o PDF baixado', () async {
