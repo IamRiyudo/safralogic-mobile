@@ -28,6 +28,7 @@ const _limingBody = {
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Laudos laudos;
   CalculatorRepository repository() => CalculatorRepository(local: laudos.local.data, dio: laudos.dio);
 
@@ -112,22 +113,37 @@ void main() {
     expect(laudos.backend.where('DELETE', '/agro-calculations/4'), hasLength(1));
   });
 
-  test('PDF e CSV vêm do servidor: sem sinal ou antes de subir, a mensagem é clara', () async {
+  test('sem sinal, o PDF vira prévia do aparelho e o CSV sai do histórico local', () async {
     laudos = await Laudos.open();
     final calculator = repository();
     final pending = await calculator.save(3, CalcMethod.limingBase, _limingBody);
-    Future<String> message(Future<Object?> call) async {
-      try {
-        await call;
-      } on DioException catch (e) {
-        return (e.response!.data as Map)['messages'].first as String;
-      }
-      return 'abriu';
-    }
 
-    expect(await message(calculator.pdf(pending.id)), contains('ainda não foi enviado ao servidor'));
-    expect(await message(calculator.pdf(9)), contains('precisa de sinal'));
-    expect(await message(calculator.csv(3)), contains('precisa de sinal'));
+    final pdf = await calculator.pdf(pending.id);
+    expect(pdf.onDevice, isTrue);
+    expect(String.fromCharCodes(pdf.bytes.take(5)), '%PDF-');
+
+    final csv = await calculator.csv(3);
+    expect(csv.onDevice, isTrue);
+    final text = utf8.decode(csv.bytes.sublist(3));
+    expect(csv.bytes.take(3), [0xEF, 0xBB, 0xBF]);
+    expect(text, startsWith('"Data";"Cálculo";"Método";"Tipo";"Campo";"Valor";"Unidade"\r\n'));
+    expect(text, contains('"Necessidade de calagem pelo método da saturação por bases"'));
+    expect(text, contains('"entrada";"Área";"12,5";"ha"'));
+
+    await expectLater(calculator.pdf(9), throwsA(isA<DioException>()));
+  });
+
+  test('com sinal, PDF e CSV seguem os do servidor, sem marca de aparelho', () async {
+    laudos = await Laudos.open(handler: (_) => FakeReply(200, 'arquivo'));
+    await laudos.seed(
+      'soil-calculations',
+      {'id': 9, 'fieldId': 3, 'method': 'LIMING_SMP_INDEX', 'result': {}, 'createdAt': '2026-11-05T10:00:00'},
+      parentEntity: 'fields',
+      parentId: 3,
+    );
+    final calculator = repository();
+    expect((await calculator.pdf(9)).onDevice, isFalse);
+    expect(laudos.backend.where('GET', '/reports/soil-calculations/9/pdf'), hasLength(1));
   });
 
   group('recálculo do servidor', () {

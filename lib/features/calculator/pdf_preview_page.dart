@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -11,8 +10,16 @@ import '../common/error_text.dart';
 import 'calculator_repository.dart';
 import 'calculator_share.dart';
 
-/// Recomendação em PDF de um cálculo gravado, com o bloco de assinatura do
-/// responsável técnico; abre no visor e pode ser compartilhada.
+/// Monta o visor do PDF. Os testes trocam por um texto, porque o PDFium nativo
+/// não existe no `flutter test`.
+@visibleForTesting
+Widget Function(Uint8List bytes, String name) calculationPdfViewer =
+    (bytes, name) => PdfViewer.data(bytes, sourceName: name);
+
+/// Recomendação em PDF de um cálculo gravado; abre no visor e pode ser
+/// compartilhada. Com sinal é o documento oficial do servidor, com o bloco de
+/// assinatura do responsável técnico. Sem sinal é uma prévia montada no
+/// aparelho, avisada na tela, marcada em toda página e com outro nome de arquivo.
 class CalculationPdfPage extends StatefulWidget {
   const CalculationPdfPage({super.key, required this.calculation});
 
@@ -23,18 +30,20 @@ class CalculationPdfPage extends StatefulWidget {
 }
 
 class _CalculationPdfPageState extends State<CalculationPdfPage> {
-  Future<Uint8List>? _bytes;
+  Future<GeneratedFile>? _file;
 
-  String get _fileName => 'recomendacao-calculo-${widget.calculation.id}.pdf';
+  String _fileName(GeneratedFile file) => file.onDevice
+      ? 'previa-gerada-no-aparelho-calculo-${widget.calculation.id}.pdf'
+      : 'recomendacao-calculo-${widget.calculation.id}.pdf';
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _bytes ??= CalculatorRepository.of(context).pdf(widget.calculation.id);
+    _file ??= CalculatorRepository.of(context).pdf(widget.calculation.id);
   }
 
   void _retry() => setState(() {
-        _bytes = CalculatorRepository.of(context).pdf(widget.calculation.id);
+        _file = CalculatorRepository.of(context).pdf(widget.calculation.id);
       });
 
   @override
@@ -50,9 +59,9 @@ class _CalculationPdfPageState extends State<CalculationPdfPage> {
               onPressed: () async {
                 final toast = AppToast.of(context);
                 try {
-                  final bytes = await _bytes;
-                  if (bytes == null || !buttonContext.mounted) return;
-                  await shareBytes(buttonContext, bytes: bytes, fileName: _fileName, mimeType: 'application/pdf');
+                  final file = await _file;
+                  if (file == null || !buttonContext.mounted) return;
+                  await shareBytes(buttonContext, bytes: file.bytes, fileName: _fileName(file), mimeType: 'application/pdf');
                 } on Exception catch (e) {
                   toast.show(errorText(e, 'Não foi possível compartilhar o PDF.'), kind: ToastKind.error);
                 }
@@ -61,8 +70,8 @@ class _CalculationPdfPageState extends State<CalculationPdfPage> {
           ),
         ],
       ),
-      body: FutureBuilder<Uint8List>(
-        future: _bytes,
+      body: FutureBuilder<GeneratedFile>(
+        future: _file,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Padding(
@@ -81,7 +90,21 @@ class _CalculationPdfPageState extends State<CalculationPdfPage> {
               child: Skeleton(height: 320, radius: 16),
             );
           }
-          return PdfViewer.data(data, sourceName: _fileName);
+          final viewer = calculationPdfViewer(data.bytes, _fileName(data));
+          if (!data.onDevice) return viewer;
+          return Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: AppAlert(
+                  kind: AlertKind.info,
+                  message: 'Prévia gerada no aparelho, sem sinal. Serve para consulta no campo e não vale como o '
+                      'documento oficial, que sai do servidor quando houver sinal.',
+                ),
+              ),
+              Expanded(child: viewer),
+            ],
+          );
         },
       ),
     );

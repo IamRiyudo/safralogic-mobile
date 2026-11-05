@@ -7,6 +7,7 @@ import '../../core/data/paged_list.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
@@ -18,8 +19,9 @@ import 'calculator_share.dart';
 import 'pdf_preview_page.dart';
 
 /// Cálculos gravados do talhão: lidos do aparelho (20 por página, do mais
-/// recente ao mais antigo), com PDF por cálculo, CSV do talhão e exclusão. O PDF
-/// e o CSV vêm do servidor e precisam de sinal.
+/// recente ao mais antigo), com PDF por cálculo, CSV do talhão e exclusão. Com
+/// sinal, o PDF e o CSV vêm do servidor (oficiais); sem sinal, o aparelho monta
+/// uma prévia do PDF e o CSV, e a tela avisa.
 class CalculatorHistoryPage extends StatefulWidget {
   const CalculatorHistoryPage({super.key, required this.fieldId});
 
@@ -65,12 +67,19 @@ class _CalculatorHistoryPageState extends State<CalculatorHistoryPage> {
       _actionError = null;
     });
     try {
-      final bytes = await _repository!.csv(widget.fieldId);
+      final file = await _repository!.csv(widget.fieldId);
       if (!buttonContext.mounted) return;
+      if (file.onDevice) {
+        AppToast.of(buttonContext).show(
+          'Sem sinal: o CSV foi montado no aparelho, do histórico daqui. O arquivo oficial sai do servidor quando houver sinal.',
+        );
+      }
       await shareBytes(
         buttonContext,
-        bytes: bytes,
-        fileName: 'calculos-talhao-${widget.fieldId}.csv',
+        bytes: file.bytes,
+        fileName: file.onDevice
+            ? 'calculos-talhao-${widget.fieldId}-gerado-no-aparelho.csv'
+            : 'calculos-talhao-${widget.fieldId}.csv',
         mimeType: 'text/csv',
       );
     } on Exception catch (e) {

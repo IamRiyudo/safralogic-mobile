@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/features/calculator/calculator_history_page.dart';
 import 'package:safralogic_mobile/features/calculator/calculator_page.dart';
+import 'package:safralogic_mobile/features/calculator/pdf_preview_page.dart';
 
 import 'support/fake_backend.dart';
 import 'support/laudos_support.dart';
@@ -188,14 +189,17 @@ void main() {
       expect(laudos.backend.where('DELETE', '/agro-calculations/2'), hasLength(1));
     });
 
-    testWidgets('CSV sem sinal diz que o histórico é gerado no servidor', (tester) async {
+    testWidgets('CSV sem sinal é montado no aparelho e a tela avisa que o oficial vem do servidor', (tester) async {
       await _pump(tester, const CalculatorHistoryPage(fieldId: 3), history: items);
       await tester.tap(find.text('Exportar CSV'));
       await settleDb(tester);
-      expect(find.textContaining('O CSV do histórico é gerado no servidor e precisa de sinal'), findsOneWidget);
+      expect(find.textContaining('Sem sinal: o CSV foi montado no aparelho'), findsOneWidget);
     });
 
-    testWidgets('PDF de cálculo que ainda não subiu diz que sai depois do envio', (tester) async {
+    testWidgets('PDF de cálculo que ainda não subiu abre como prévia do aparelho, avisada na tela', (tester) async {
+      final original = calculationPdfViewer;
+      calculationPdfViewer = (bytes, name) => Text('visor: $name, ${bytes.length > 4 ? String.fromCharCodes(bytes.take(5)) : ''}');
+      addTearDown(() => calculationPdfViewer = original);
       final laudos = await _pump(tester, const CalculatorPage(fieldId: 3));
       await _fillLiming(tester);
       await tester.tap(find.text('Salvar'));
@@ -204,7 +208,10 @@ void main() {
       await settleDb(tester);
       await tester.tap(find.text('Ver PDF'));
       await settleDb(tester);
-      expect(find.textContaining('ainda não foi enviado ao servidor'), findsOneWidget);
+      expect(find.textContaining('Prévia gerada no aparelho, sem sinal'), findsOneWidget);
+      expect(find.textContaining('não vale como o documento oficial'), findsOneWidget);
+      expect(find.textContaining('visor: previa-gerada-no-aparelho-calculo-'), findsOneWidget);
+      expect(find.textContaining('%PDF-'), findsOneWidget);
       expect(laudos.backend.requests.where((r) => r.path.contains('/pdf')), isEmpty);
     });
   });
