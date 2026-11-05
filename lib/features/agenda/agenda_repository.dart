@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 
-import '../../core/data/paged_list.dart';
-import '../../core/storage/json_store.dart';
+import '../../core/sync/engine/local_data.dart';
+import '../../core/sync/engine/sync_coordinator.dart';
 import 'models.dart';
 
 /// Retrato dos dados do agrônomo guardado no aparelho.
@@ -51,96 +51,66 @@ class AgendaSnapshot {
   }
 }
 
-/// Busca fazendas, talhões, operações e visitas na API e guarda uma cópia
-/// no aparelho, para a agenda e a ficha do talhão abrirem sem sinal.
+/// O retrato que as telas leem, montado do banco do aparelho. A atualização pelo
+/// servidor fica com o motor: aqui só se pede uma rodada e se relê.
 class AgendaRepository {
-  AgendaRepository({required this._dio, JsonStore? store})
-      : _store = store ?? JsonStore();
+  AgendaRepository({this._local, this._coordinator});
 
-  final Dio _dio;
-  final JsonStore _store;
+  final LocalData? _local;
+  final SyncCoordinator? _coordinator;
 
-  static const _file = 'agenda';
-  static const _pageSize = 200;
+  /// Avisa quando algo mudou no aparelho, por edição ou por dado que desceu.
+  Stream<void> get changes => _local?.changes ?? const Stream.empty();
 
-  Future<AgendaSnapshot?> loadLocal() async =>
-      AgendaSnapshot.fromJson(await _store.read(_file));
+  /// Nada, enquanto a primeira descida não terminou: a tela mostra o esqueleto.
+  Future<AgendaSnapshot?> loadLocal() async {
+    final local = _local;
+    if (local == null || !await local.hasSynced()) return null;
+    return _read(local);
+  }
 
-  Future<void> clearLocal() => _store.delete(_file);
+  /// Os dados da conta são apagados junto com o banco, ao sair.
+  Future<void> clearLocal() async {}
 
-  /// Baixa tudo de novo. Lança DioException se não houver conexão.
-  /// Só guarda no aparelho se [isCurrent] confirmar que a conta ainda é a mesma.
+  /// Roda a sincronização e relê. Lança DioException se não houver conexão, para
+  /// quem chama manter o que já mostra e dizer que está sem sinal.
   Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async {
-    final results = await Future.wait([
-      _all('/farms', sort: ['name,asc', 'id,asc']),
-      _all('/fields', sort: ['identification,asc', 'id,asc']),
-      _all('/operations', sort: ['date,asc', 'id,asc']),
-      _all('/agricultural-libraries', sort: ['name,asc', 'id,asc']),
-    ]);
-    final farms = results[0].map(Farm.fromJson).toList();
-    final fields = results[1].map(Field.fromJson).toList();
-    final operations = results[2].map(Operation.fromJson).toList();
-    final library = results[3].map(LibraryItem.fromJson).toList();
-
-    // Busca talhão por talhão para trazer só a safra ativa. A rota geral
-    // GET /visits entra junto do motor de sincronização.
-    final visitLists = await Future.wait(fields.map(_visitsOf));
-    final visits = visitLists.expand((l) => l).map(Visit.fromJson).toList();
-
-    final snapshot = AgendaSnapshot(
-      syncedAt: DateTime.now(),
-      farms: farms,
-      fields: fields,
-      operations: operations,
-      visits: visits,
-      library: library,
-    );
-    if (isCurrent?.call() ?? true) await _store.write(_file, snapshot.toJson());
-    return snapshot;
-  }
-
-  /// Visitas do ciclo ativo do talhão. Sem ciclo ativo o backend novo responde
-  /// 200 vazio; o 404 só vem de backend antigo e continua tratado como "sem visitas".
-  Future<List<Map<String, dynamic>>> _visitsOf(Field field) async {
-    try {
-      return await _page('/fields/${field.id}/visits', {'size': 50, 'sort': 'date,desc'});
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) return const [];
-      rethrow;
-    }
-  }
-
-  /// Todas as páginas de uma lista. Parar na primeira cortaria os registros
-  /// mais novos sem aviso. O `id` no fim da ordem impede que dois registros de
-  /// mesmo valor troquem de lugar entre uma página e outra.
-  Future<List<Map<String, dynamic>>> _all(
-    String path, {
-    required List<String> sort,
-  }) async {
-    final items = <Map<String, dynamic>>[];
-    for (var page = 0; ; page++) {
-      final response = await _dio.get<dynamic>(
-        path,
-        queryParameters: {'page': page, 'size': _pageSize, 'sort': sort},
+    final coordinator = _coordinator;
+    await coordinator?.sync();
+    if (coordinator?.activity == SyncActivity.offline) {
+      throw DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.connectionError,
       );
-      final data = response.data;
-      if (data is! Map<String, dynamic>) {
-        return (data as List? ?? const []).whereType<Map<String, dynamic>>().toList();
-      }
-      final result = PageResult<Map<String, dynamic>>.fromJson(data, (item) => item);
-      items.addAll(result.items);
-      if (result.isLast || result.items.isEmpty) return items;
     }
+    final local = _local;
+    if (local == null) {
+      return AgendaSnapshot(
+        syncedAt: DateTime.now(),
+        farms: const [],
+        fields: const [],
+        operations: const [],
+        visits: const [],
+      );
+    }
+    return _read(local);
   }
 
-  /// As listas da API vêm paginadas: os itens ficam em "content".
-  Future<List<Map<String, dynamic>>> _page(
-    String path,
-    Map<String, dynamic> query,
-  ) async {
-    final response = await _dio.get<dynamic>(path, queryParameters: query);
-    final data = response.data;
-    final content = data is Map<String, dynamic> ? data['content'] : data;
-    return (content as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+  Future<AgendaSnapshot> _read(LocalData local) async {
+    final results = await Future.wait([
+      local.all('farms'),
+      local.all('fields'),
+      local.all('operations', order: LocalOrder.oldestFirst),
+      local.all('visits', order: LocalOrder.newestFirst),
+      local.all('library'),
+    ]);
+    return AgendaSnapshot(
+      syncedAt: DateTime.now(),
+      farms: results[0].map(Farm.fromJson).toList(),
+      fields: results[1].map(Field.fromJson).toList(),
+      operations: results[2].map(Operation.fromJson).toList(),
+      visits: results[3].map(Visit.fromJson).toList(),
+      library: results[4].map(LibraryItem.fromJson).toList(),
+    );
   }
 }

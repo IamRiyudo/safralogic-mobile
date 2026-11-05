@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 
 import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
+import 'core/sync/engine/local_data.dart';
+import 'core/sync/engine/sync_coordinator.dart';
 import 'core/sync/sync_queue.dart';
 import 'features/agenda/agenda_controller.dart';
 import 'features/settings/app_settings.dart';
@@ -21,6 +23,8 @@ class AppScope extends InheritedWidget {
     required this.visits,
     required this.settings,
     SyncQueue? syncQueue,
+    this._local,
+    this.coordinator,
     required super.child,
   }) : syncQueue = syncQueue ?? SyncQueue(dio: Dio());
 
@@ -30,6 +34,14 @@ class AppScope extends InheritedWidget {
   final VisitQueue visits;
   final SyncQueue syncQueue;
   final AppSettings settings;
+
+  /// Motor de sincronização; teste que não o exercita omite.
+  final SyncCoordinator? coordinator;
+
+  final LocalData? _local;
+
+  /// Dados do aparelho: toda leitura e escrita dos repositórios passa por aqui.
+  LocalData get local => _local!;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

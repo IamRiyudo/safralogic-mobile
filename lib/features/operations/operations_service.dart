@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import '../../core/sync/engine/local_data.dart';
+import '../../core/sync/engine/record_store.dart';
 import '../agenda/models.dart';
 import 'operation_draft.dart';
 
@@ -76,39 +78,97 @@ class WeatherForecast {
   }
 }
 
-/// Chamadas de operação à API (as mesmas do `recursos.ts` do web). Não guarda
-/// estado: quem chama atualiza a agenda depois.
+/// Operações: tudo grava no aparelho e sobe depois. A exceção é o risco do clima,
+/// que depende da previsão atual. Não guarda estado.
 class OperationsService {
-  OperationsService(this._dio);
+  OperationsService(this._local, this._dio);
 
+  final LocalData _local;
   final Dio _dio;
 
-  /// Criação com `clientRequestId`: reenviar a mesma chave devolve 200 com a
-  /// operação já criada, em vez de duplicar (contrato da branch
-  /// `feat/backend-para-o-app`). Sem `cycleId`, o servidor usa o ciclo ativo.
+  /// Criação com `clientRequestId`: reenviar a mesma chave devolve a operação já
+  /// criada, em vez de duplicar. Sem `cycleId`, o servidor usa o ciclo ativo.
   Future<Operation> create(OperationDraft draft, {required String clientRequestId}) async {
-    final r = await _dio.post<dynamic>(
-      '/operations',
-      data: {...draft.toBody(), 'clientRequestId': clientRequestId},
+    final body = draft.toBody();
+    final saved = await _local.create(
+      'operations',
+      parentId: draft.fieldId,
+      data: {...body, 'status': 'PENDING'},
+      request: SyncRequest(
+        method: 'POST',
+        path: '/operations',
+        body: {...await _withRefs(body), 'clientRequestId': clientRequestId},
+      ),
     );
-    return Operation.fromJson(r.data as Map<String, dynamic>);
+    return Operation.fromJson(saved);
   }
 
-  Future<Operation> update(int id, OperationDraft draft) async {
-    final r = await _dio.put<dynamic>('/operations/$id', data: draft.toBody());
-    return Operation.fromJson(r.data as Map<String, dynamic>);
+  Future<void> update(int id, OperationDraft draft) async {
+    final body = draft.toBody();
+    await _local.update(
+      'operations',
+      id,
+      data: {...?await _local.byId('operations', id), ...body},
+      request: SyncRequest(
+        method: 'PUT',
+        path: '/operations/${await _local.refOf('operations', id)}',
+        body: await _withRefs(body),
+      ),
+    );
   }
 
   /// PATCH: muda só data e hora e preserva o resto (o PUT apagaria o que faltasse).
-  Future<Operation> reschedule(int id, DateTime date, String hhmm) async {
-    final r = await _dio.patch<dynamic>(
-      '/operations/$id/reschedule',
-      data: {'date': OperationDraft.dateParam(date), 'time': OperationDraft.timeParam(hhmm)},
+  Future<void> reschedule(int id, DateTime date, String hhmm) async {
+    final body = {'date': OperationDraft.dateParam(date), 'time': OperationDraft.timeParam(hhmm)};
+    await _local.update(
+      'operations',
+      id,
+      data: {...?await _local.byId('operations', id), ...body},
+      request: SyncRequest(
+        method: 'PATCH',
+        path: '/operations/${await _local.refOf('operations', id)}/reschedule',
+        body: body,
+      ),
     );
-    return Operation.fromJson(r.data as Map<String, dynamic>);
   }
 
-  Future<void> delete(int id) => _dio.delete<dynamic>('/operations/$id');
+  Future<void> finalize(int id) => _changeStatus(id, 'finalize', 'COMPLETED');
+
+  Future<void> reopen(int id) => _changeStatus(id, 'reopen', 'PENDING');
+
+  Future<void> _changeStatus(int id, String action, String status) async {
+    await _local.update(
+      'operations',
+      id,
+      kind: action,
+      data: {...?await _local.byId('operations', id), 'status': status},
+      request: SyncRequest(
+        method: 'PUT',
+        path: '/operations/${await _local.refOf('operations', id)}/$action',
+      ),
+    );
+  }
+
+  Future<void> delete(int id) async {
+    await _local.delete(
+      'operations',
+      id,
+      request: SyncRequest(
+        method: 'DELETE',
+        path: '/operations/${await _local.refOf('operations', id)}',
+      ),
+    );
+  }
+
+  /// Talhão e safra podem ter nascido no aparelho e ainda não ter id do servidor.
+  Future<Map<String, dynamic>> _withRefs(Map<String, dynamic> body) async {
+    final cycleId = body['cycleId'] as int?;
+    return {
+      ...body,
+      'fieldId': await _local.refOf('fields', body['fieldId'] as int),
+      if (cycleId != null) 'cycleId': await _local.refOf('cycles', cycleId),
+    };
+  }
 
   Future<WeatherRisk> assessRisk({
     required int fieldId,

@@ -21,7 +21,7 @@ import 'support/text_fit.dart';
 
 /// Agenda sem rede nem disco, com o retrato e o estado de sincronização à mão.
 class _FakeAgenda extends AgendaController {
-  _FakeAgenda(this._snap, this._state) : super(AgendaRepository(dio: Dio()));
+  _FakeAgenda(this._snap, this._state) : super(AgendaRepository());
 
   final AgendaSnapshot? _snap;
   final SyncState _state;

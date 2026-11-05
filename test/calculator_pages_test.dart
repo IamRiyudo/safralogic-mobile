@@ -54,7 +54,7 @@ Future<FakeBackend> _pump(
     AppScope(
       auth: auth,
       api: api,
-      agenda: _FakeAgenda(AgendaRepository(dio: api.dio)),
+      agenda: _FakeAgenda(AgendaRepository()),
       visits: visits,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: page),

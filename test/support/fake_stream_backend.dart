@@ -137,7 +137,7 @@ Future<void> pumpWithStreamBackend(
     AppScope(
       auth: auth,
       api: api,
-      agenda: AgendaController(AgendaRepository(dio: api.dio)),
+      agenda: AgendaController(AgendaRepository()),
       visits: visits,
       settings: AppSettings(),
       child: MediaQuery(

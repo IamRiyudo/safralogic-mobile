@@ -95,7 +95,7 @@ class _MemStore extends JsonStore {
 }
 
 class _Repo extends AgendaRepository {
-  _Repo(this.snapshot) : super(dio: Dio());
+  _Repo(this.snapshot) : super();
   final AgendaSnapshot snapshot;
   int syncs = 0;
   @override

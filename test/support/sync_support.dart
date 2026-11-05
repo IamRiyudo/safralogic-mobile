@@ -67,7 +67,7 @@ class ScriptedAdapter implements HttpClientAdapter {
 }
 
 class _Repo extends AgendaRepository {
-  _Repo(this.snapshot) : super(dio: Dio());
+  _Repo(this.snapshot) : super();
   final AgendaSnapshot snapshot;
   @override
   Future<AgendaSnapshot?> loadLocal() async => snapshot;

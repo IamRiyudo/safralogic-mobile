@@ -46,6 +46,7 @@ class _HomePageState extends State<HomePage> {
       scope.agenda.start();
       scope.visits.start();
       scope.syncQueue.start();
+      scope.coordinator?.start();
     }
   }
 

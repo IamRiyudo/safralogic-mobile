@@ -60,6 +60,24 @@ class _Bound implements AccountBound {
   void closeAccount() => closed++;
 }
 
+class _SlowRepository extends AgendaRepository {
+  _SlowRepository(this._gate);
+
+  final Future<void> _gate;
+
+  @override
+  Future<AgendaSnapshot> sync({bool Function()? isCurrent}) async {
+    await _gate;
+    return AgendaSnapshot(
+      syncedAt: DateTime(2026),
+      farms: const [],
+      fields: const [],
+      operations: const [],
+      visits: const [],
+    );
+  }
+}
+
 void main() {
   late Directory base;
   late AccountFolder folder;
@@ -245,21 +263,15 @@ void main() {
     });
 
     test('resposta atrasada da agenda não entra na conta seguinte', () async {
-      folder.open('conta-a');
-      final server = HeldServer();
-      final dio = Dio(BaseOptions(baseUrl: 'http://test'))..httpClientAdapter = server;
-      final agenda = AgendaController(AgendaRepository(dio: dio, store: store));
+      final gate = Completer<void>();
+      final agenda = AgendaController(_SlowRepository(gate.future));
 
       final refreshing = agenda.refresh();
-      await server.waitForRequest(4);
       agenda.closeAccount();
-      folder.close();
-      folder.open('conta-b');
-      server.releaseAll();
+      gate.complete();
       await refreshing;
 
       expect(agenda.snapshot, isNull);
-      expect(await store.read('agenda'), isNull);
     });
   });
 }

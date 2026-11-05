@@ -13,6 +13,7 @@ import 'package:safralogic_mobile/features/home/home_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
+import 'support/local_support.dart';
 import 'support/fake_backend.dart';
 
 class _FakeAuth extends Fake implements AuthController {}
@@ -24,7 +25,7 @@ class _FakeApi extends Fake implements ApiClient {
 }
 
 class _Agenda extends AgendaController {
-  _Agenda(this._snap) : super(AgendaRepository(dio: Dio()));
+  _Agenda(this._snap) : super(AgendaRepository());
   final AgendaSnapshot _snap;
   @override
   AgendaSnapshot? get snapshot => _snap;
@@ -72,8 +73,11 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'http://teste'))..httpClientAdapter = backend;
     final queue = _Queue();
     addTearDown(queue.dispose);
+    final local = TestLocal(dio: dio);
+    addTearDown(local.close);
     await tester.pumpWidget(
       AppScope(
+        local: local.data,
         auth: _FakeAuth(),
         api: _FakeApi(dio),
         agenda: _Agenda(AgendaSnapshot(

@@ -34,7 +34,7 @@ class _MemStore extends JsonStore {
 }
 
 class _FakeRepo extends AgendaRepository {
-  _FakeRepo(this.local, {this.fail = false}) : super(dio: Dio());
+  _FakeRepo(this.local, {this.fail = false}) : super();
 
   final AgendaSnapshot? local;
   final bool fail;

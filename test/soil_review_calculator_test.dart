@@ -75,7 +75,7 @@ Future<SpyBackend> _pump(WidgetTester tester, SpyHandler handler) async {
     AppScope(
       auth: auth,
       api: api,
-      agenda: _FakeAgenda(AgendaRepository(dio: api.dio)),
+      agenda: _FakeAgenda(AgendaRepository()),
       visits: visits,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: const CalculatorPage(fieldId: 1)),

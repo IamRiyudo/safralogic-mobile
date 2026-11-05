@@ -33,6 +33,15 @@ class LocalData {
     yield* db.tableUpdates(TableUpdateQuery.onTable(db.localRecords)).map((_) {});
   }
 
+  /// Se a primeira descida já terminou: sem ela, lista vazia não quer dizer nada.
+  Future<bool> hasSynced() async {
+    final db = await _database();
+    final last = syncEntities.last.path;
+    final row = await (db.select(db.syncCursors)..where((c) => c.entity.equals(last)))
+        .getSingleOrNull();
+    return row != null;
+  }
+
   Future<Map<String, dynamic>?> byId(String entity, int id) async {
     final row = await _row(await _database(), entity, id);
     return row == null || row.deleted ? null : _json(row);

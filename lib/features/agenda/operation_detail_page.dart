@@ -1,9 +1,7 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
-import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
@@ -72,18 +70,10 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
       _erro = null;
     });
     try {
-      await scope.api.dio.put<dynamic>(
-        '/operations/${o.id}/${concluir ? 'finalize' : 'reopen'}',
-      );
-      await scope.agenda.refresh();
+      final service = OperationsService(scope.local, scope.api.dio);
+      await (concluir ? service.finalize(o.id) : service.reopen(o.id));
       toast.show(concluir ? 'Operação finalizada' : 'Operação reaberta', description: o.type.label);
       if (mounted) navigator.pop();
-    } on DioException catch (e) {
-      _falhou(
-        isNetworkError(e)
-            ? 'Sem conexão. Para concluir ou reabrir uma operação é preciso estar com internet.'
-            : 'O servidor não aceitou a mudança (erro ${e.response?.statusCode ?? '-'}).',
-      );
     } on Object {
       _falhou('Não foi possível salvar a mudança. Tente de novo.');
     }
@@ -126,8 +116,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
       _erro = null;
     });
     try {
-      await OperationsService(scope.api.dio).delete(o.id);
-      await scope.agenda.refresh();
+      await OperationsService(scope.local, scope.api.dio).delete(o.id);
       toast.show('Operação excluída', description: o.type.label);
       if (mounted) navigator.pop();
     } catch (e) {

@@ -1,10 +1,13 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
-import 'package:safralogic_mobile/core/sync/sync_job.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
+import 'package:safralogic_mobile/core/sync/engine/sync_coordinator.dart';
 import 'package:safralogic_mobile/core/sync/sync_queue.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
@@ -15,9 +18,16 @@ import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
+import 'support/local_support.dart';
 import 'support/sync_support.dart';
 
 class _FakeAuth extends Fake implements AuthController {}
+
+class _OfflineCoordinator extends SyncCoordinator {
+  _OfflineCoordinator() : super(() => throw UnimplementedError());
+  @override
+  SyncActivity get activity => SyncActivity.offline;
+}
 
 class _FakeSettings extends Fake implements AppSettings {}
 
@@ -64,6 +74,7 @@ void main() {
   late FakeBackend backend;
   late _FakeAgenda agenda;
   late SyncQueue syncQueue;
+  late TestLocal local;
   final riskOk = {
     'availability': 'AVAILABLE',
     'safe': true,
@@ -86,6 +97,7 @@ void main() {
     DateTime? initialDate,
     double width = 390,
     FakeHandler? handler,
+    bool offline = false,
   }) async {
     syncQueue = SyncQueue(dio: Dio(), store: MemJsonStore());
     addTearDown(syncQueue.dispose);
@@ -106,8 +118,21 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final dio = Dio(BaseOptions(baseUrl: 'http://teste'))..httpClientAdapter = backend;
+    local = TestLocal(dio: dio);
+    addTearDown(local.close);
+    await tester.runAsync(() async {
+      for (final field in _fields) {
+        await local.seed('fields', {'id': field.id, 'farmId': field.farmId, 'identification': field.identification});
+      }
+      if (operation != null) {
+        await local.seed('cycles', {'id': 5, 'fieldId': 7});
+        await local.seed('operations', {..._operationJson(id: operation.id, type: operation.type.code)});
+      }
+    });
     await tester.pumpWidget(
       AppScope(
+        local: local.data,
+        coordinator: offline ? _OfflineCoordinator() : null,
         auth: _FakeAuth(),
         api: _FakeApi(dio),
         agenda: agenda,
@@ -210,7 +235,7 @@ void main() {
     expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
   });
 
-  testWidgets('criar envia o corpo do tipo, o clientRequestId e atualiza a agenda', (tester) async {
+  testWidgets('criar envia o corpo do tipo e o clientRequestId', (tester) async {
     await open(tester, initialDate: DateTime(2026, 11, 20));
     await pickOption(tester, 'Selecione a fazenda', 'Fazenda Boa Vista');
     await pickOption(tester, 'Selecione o talhão', 'Talhão 7');
@@ -232,39 +257,39 @@ void main() {
       body['clientRequestId'],
       matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')),
     );
-    expect(agenda.refreshed, 1);
     expect(find.text('abrir'), findsOneWidget); // voltou
   });
 
   testWidgets('sem sinal grava na fila com a chave do formulário, avisa e fecha', (tester) async {
-    await open(tester, initialDate: DateTime(2026, 11, 20), handler: (r) {
+    await open(tester, initialDate: DateTime(2026, 11, 20), offline: true, handler: (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
       if (r.method == 'POST') throw StateError('offline');
       return FakeReply(404);
     });
     await fillAndSave(tester);
 
-    final posts = backend.requests.where((r) => r.method == 'POST').toList();
-    expect(posts, hasLength(1));
-    final key = posts.single.body['clientRequestId'];
-    final job = syncQueue.items.single;
-    expect(job.kind, SyncKinds.createOperation);
-    expect(job.clientRequestId, key);
-    expect(job.requestBody!['clientRequestId'], key);
-    expect(job.requestBody!['fieldId'], 7);
-    expect(job.subtitle, contains('Talhão 7'));
+    final entry = (await tester.runAsync(local.outbox))!.single;
+    final body = jsonDecode(entry.payloadJson)['body'] as Map<String, dynamic>;
+    expect(entry.kind, OutboxKinds.create);
+    expect(entry.state, OutboxStates.pending);
+    expect(body['fieldId'], 7);
+    expect(body['clientRequestId'], isNotEmpty);
     expect(find.text('Salvo no aparelho, será enviado quando houver sinal.'), findsOneWidget);
     expect(find.text('abrir'), findsOneWidget); // fechou o formulário
-    expect(agenda.refreshed, 0);
   });
 
-  testWidgets('talhão sem ciclo ativo (422) mostra a mensagem do servidor na tela', (tester) async {
+  testWidgets('recusa do servidor fecha o formulário e fica parada na fila, com o motivo', (tester) async {
     await open(tester, initialDate: DateTime(2026, 11, 20), handler: (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
       return FakeReply(422, {'messages': ['Este talhão não tem ciclo ativo.']});
     });
     await fillAndSave(tester);
-    expect(find.text('Este talhão não tem ciclo ativo.'), findsOneWidget);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+
+    final entry = (await tester.runAsync(local.outbox))!.single;
+    expect(entry.state, OutboxStates.blocked);
+    expect(entry.lastError, 'Este talhão não tem ciclo ativo.');
+    expect(find.text('abrir'), findsOneWidget);
   });
 
   testWidgets('área acima da do talhão é recusada antes de enviar', (tester) async {
@@ -382,6 +407,5 @@ void main() {
     expect(body['dosage'], '2 L/ha');
     expect(body.containsKey('clientRequestId'), isFalse);
     expect(body['time'], '07:30:00');
-    expect(agenda.refreshed, 1);
   });
 }

@@ -41,7 +41,7 @@ Future<FakeBackend> pumpWidgetInScope(
   final service = buildAuthService(backend);
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
-  final agenda = AgendaController(AgendaRepository(dio: api.dio));
+  final agenda = AgendaController(AgendaRepository());
   final visits = VisitQueue(dio: Dio());
   addTearDown(visits.dispose);
 

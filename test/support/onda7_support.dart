@@ -88,7 +88,7 @@ Dio dioFor(HttpClientAdapter backend) =>
     Dio(BaseOptions(baseUrl: 'http://fake.test'))..httpClientAdapter = backend;
 
 class FakeAgendaRepo extends AgendaRepository {
-  FakeAgendaRepo(this.snapshot) : super(dio: Dio());
+  FakeAgendaRepo(this.snapshot) : super();
 
   final AgendaSnapshot? snapshot;
   int syncs = 0;

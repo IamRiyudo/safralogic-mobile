@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../core/api/api_client.dart';
@@ -25,14 +27,43 @@ class AgendaController extends ChangeNotifier implements AccountBound {
   /// Muda quando a conta sai: resposta atrasada da conta anterior é ignorada.
   int _session = 0;
 
+  StreamSubscription<void>? _changes;
+
   Future<void> start() async {
     final session = _session;
     final local = await _repository.loadLocal();
     if (session != _session) return;
     _snapshot = local;
     notifyListeners();
+    await _changes?.cancel();
+    _changes = _repository.changes.listen((_) => _reload(session));
     await refresh();
   }
+
+  /// Relê o banco quando algo muda, por edição ou por dado que desceu. Rajadas viram
+  /// uma leitura só.
+  void _reload(int session) {
+    if (_reloading) {
+      _reloadAgain = true;
+      return;
+    }
+    _reloading = true;
+    _repository.loadLocal().then((snapshot) {
+      if (session == _session && snapshot != null) {
+        _snapshot = snapshot;
+        notifyListeners();
+      }
+    }).whenComplete(() {
+      _reloading = false;
+      if (_reloadAgain) {
+        _reloadAgain = false;
+        _reload(session);
+      }
+    });
+  }
+
+  bool _reloading = false;
+  bool _reloadAgain = false;
 
   Future<void> refresh() async {
     final session = _session;
@@ -54,6 +85,8 @@ class AgendaController extends ChangeNotifier implements AccountBound {
   @override
   void closeAccount() {
     _session++;
+    _changes?.cancel();
+    _changes = null;
     _snapshot = null;
     _sync = SyncState.idle;
     notifyListeners();
