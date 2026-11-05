@@ -5,7 +5,6 @@ import '../../app_scope.dart';
 import '../../core/data/paged_list.dart';
 import '../../core/widgets/app_alert.dart';
 import '../producers/producers_repository.dart';
-import '../registers/agenda_refresh.dart';
 import '../registers/paged_surface.dart';
 import 'farm_form_page.dart';
 import 'farm_models.dart';
@@ -35,7 +34,7 @@ class _FarmsTabState extends State<FarmsTab> {
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
-    _repo = widget.repository ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    _repo = widget.repository ?? FarmsRepository(AppScope.of(context).local);
     _list = PagedList<FarmDetails>(_repo.loader())..refresh();
   }
 
@@ -53,7 +52,6 @@ class _FarmsTabState extends State<FarmsTab> {
     );
     if (saved == null) return;
     await _list.refresh();
-    if (mounted) await refreshAgenda(context);
   }
 
   Future<void> _open(FarmDetails f) async {

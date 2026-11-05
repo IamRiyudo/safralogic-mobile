@@ -37,6 +37,30 @@ class Producer {
 
 String? _blankToNull(Object? v) => v is String && v.trim().isNotEmpty ? v : null;
 
+/// CPF ou CNPJ com os dígitos verificadores certos. O servidor confere de novo, mas
+/// aqui a pessoa corrige na hora, sem esperar o envio.
+bool isValidDocument(String raw) {
+  final d = raw.replaceAll(RegExp(r'\D'), '');
+  if (d.length != 11 && d.length != 14) return false;
+  if (RegExp(r'^(\d)\1+$').hasMatch(d)) return false;
+  final digits = d.split('').map(int.parse).toList();
+  int check(int length, List<int> weights) {
+    var sum = 0;
+    for (var i = 0; i < length; i++) {
+      sum += digits[i] * weights[i];
+    }
+    final rest = sum % 11;
+    return rest < 2 ? 0 : 11 - rest;
+  }
+
+  if (d.length == 11) {
+    return check(9, [10, 9, 8, 7, 6, 5, 4, 3, 2]) == digits[9] &&
+        check(10, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) == digits[10];
+  }
+  return check(12, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) == digits[12] &&
+      check(13, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) == digits[13];
+}
+
 /// "12345678909" -> "123.456.789-09"; 14 dígitos viram CNPJ; o resto passa.
 String formatDocument(String raw) {
   final d = raw.replaceAll(RegExp(r'\D'), '');

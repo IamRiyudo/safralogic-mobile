@@ -30,6 +30,14 @@ class PageResult<T> {
   final int totalElements;
   final int pageNumber;
   final bool isLast;
+
+  /// A mesma página com os itens trocados por outro tipo.
+  PageResult<R> withItems<R>(List<R> next) => PageResult(
+        items: next,
+        totalElements: totalElements,
+        pageNumber: pageNumber,
+        isLast: isLast,
+      );
 }
 
 /// Busca uma página pelo número, começando em zero.

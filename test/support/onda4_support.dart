@@ -8,6 +8,7 @@ import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
 import 'package:safralogic_mobile/core/storage/json_store.dart';
+import 'package:safralogic_mobile/core/sync/engine/local_data.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
@@ -114,6 +115,7 @@ Future<({AgendaController agenda, int Function() syncs})> pumpScoped(
   Widget home,
   AgendaSnapshot snapshot, {
   double width = 390,
+  LocalData? local,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
@@ -126,6 +128,7 @@ Future<({AgendaController agenda, int Function() syncs})> pumpScoped(
   await agenda.start();
   await tester.pumpWidget(
     AppScope(
+      local: local,
       auth: auth,
       api: api,
       agenda: agenda,

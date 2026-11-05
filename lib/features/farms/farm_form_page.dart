@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/brazilian_states.dart';
+import '../../core/uuid.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../common/error_text.dart';
@@ -35,6 +36,9 @@ class _FarmFormPageState extends State<FarmFormPage> {
   late final _city = TextEditingController(text: widget.farm?.city);
   late String? _uf = stateByCode(widget.farm?.state)?.code;
   late Producer? _producer = widget.fixedProducer;
+
+  /// Uma chave por formulário: reenviar o mesmo cadastro nunca duplica a fazenda.
+  final _requestId = newUuid();
 
   bool _saving = false;
   bool _saved = false;
@@ -78,7 +82,7 @@ class _FarmFormPageState extends State<FarmFormPage> {
   }
 
   Future<void> _pickProducer() async {
-    final repo = widget.producers ?? ProducersRepository(dio: AppScope.of(context).api.dio);
+    final repo = widget.producers ?? ProducersRepository(AppScope.of(context).local);
     final picked = await Navigator.of(context).push<Producer>(
       MaterialPageRoute(
         builder: (_) => EntityPickerPage<Producer>(
@@ -103,7 +107,7 @@ class _FarmFormPageState extends State<FarmFormPage> {
       _saving = true;
       _error = null;
     });
-    final repo = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    final repo = widget.farms ?? FarmsRepository(AppScope.of(context).local);
     final toast = AppToast.of(context);
     try {
       final saved = await repo.save(
@@ -112,6 +116,7 @@ class _FarmFormPageState extends State<FarmFormPage> {
         city: _city.text,
         state: _uf!,
         producerId: _producer?.id,
+        clientRequestId: _requestId,
       );
       if (!mounted) return;
       setState(() => _saved = true);

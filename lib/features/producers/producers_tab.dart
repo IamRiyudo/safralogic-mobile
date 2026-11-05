@@ -16,8 +16,8 @@ import 'producer_models.dart';
 import 'producer_page.dart';
 import 'producers_repository.dart';
 
-/// Produtores do agrônomo (`ProdutoresPage` do web): busca no servidor por
-/// nome ou documento, 20 por página, "Novo produtor" e a ficha ao tocar.
+/// Produtores do agrônomo (`ProdutoresPage` do web): busca no aparelho por
+/// nome ou e-mail, 20 por página, "Novo produtor" e a ficha ao tocar.
 class ProducersTab extends StatefulWidget {
   const ProducersTab({super.key, this.repository});
 
@@ -40,7 +40,7 @@ class _ProducersTabState extends State<ProducersTab> {
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
-    _repo = widget.repository ?? ProducersRepository(dio: AppScope.of(context).api.dio);
+    _repo = widget.repository ?? ProducersRepository(AppScope.of(context).local);
     _list = _newList('');
   }
 
@@ -98,7 +98,7 @@ class _ProducersTabState extends State<ProducersTab> {
                   const FieldLabel('Buscar produtor'),
                   AppTextField(
                     controller: _search,
-                    hint: 'Nome ou documento',
+                    hint: 'Nome ou e-mail',
                     textInputAction: TextInputAction.search,
                     onChanged: _onSearch,
                   ),
@@ -115,7 +115,7 @@ class _ProducersTabState extends State<ProducersTab> {
                 ? EmptyState(
                     icon: LucideIcons.searchX,
                     title: 'Nada encontrado para “${_search.text.trim()}”',
-                    message: 'Busque pelo nome ou pelo documento do produtor.',
+                    message: 'Busque pelo nome ou pelo e-mail do produtor.',
                     action: OutlinedButton(
                       onPressed: () {
                         _search.clear();

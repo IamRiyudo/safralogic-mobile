@@ -22,7 +22,6 @@ import '../map/farm_location_page.dart';
 import '../map/farm_map.dart';
 import '../producers/producer_models.dart';
 import '../producers/producers_repository.dart';
-import '../registers/agenda_refresh.dart';
 import '../registers/load_state.dart';
 import '../registers/paged_surface.dart';
 import 'farm_form_page.dart';
@@ -60,8 +59,8 @@ class _FarmPageState extends State<FarmPage> {
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
-    _repo = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
-    _producers = widget.producers ?? ProducersRepository(dio: AppScope.of(context).api.dio);
+    _repo = widget.farms ?? FarmsRepository(AppScope.of(context).local);
+    _producers = widget.producers ?? ProducersRepository(AppScope.of(context).local);
     _fields = PagedList<Field>(_repo.fieldsLoader(widget.farmId));
     _load();
   }
@@ -95,7 +94,6 @@ class _FarmPageState extends State<FarmPage> {
     );
     if (saved == null || !mounted) return;
     setState(() => _state = Loaded.value(saved));
-    await refreshAgenda(context);
   }
 
   Future<void> _editLocation(FarmDetails f) async {
@@ -123,7 +121,6 @@ class _FarmPageState extends State<FarmPage> {
     try {
       await _repo.delete(f.id);
       if (!mounted) return;
-      await refreshAgenda(context);
       toast.show('Fazenda excluída', description: f.name);
       if (mounted) Navigator.of(context).pop();
     } on Exception catch (e) {

@@ -87,7 +87,7 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
       _saving = true;
       _error = null;
     });
-    final repo = widget.repository ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    final repo = widget.repository ?? FarmsRepository(AppScope.of(context).local);
     final toast = AppToast.of(context);
     try {
       final saved = await repo.saveLocation(

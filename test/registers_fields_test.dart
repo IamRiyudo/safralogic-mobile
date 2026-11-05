@@ -1,34 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/farms/farm_models.dart';
-import 'package:safralogic_mobile/features/farms/farms_repository.dart';
 import 'package:safralogic_mobile/features/field/field_form_page.dart';
-import 'package:safralogic_mobile/features/field/field_repository.dart';
 
-import 'support/register_backend.dart';
-
-Widget _host(Widget child) => MaterialApp(theme: AppTheme.light(), home: child);
-
-Map<String, Object?> _fieldJson(int id) => {
-      'id': id,
-      'farmId': 1,
-      'identification': 'Talhão 12',
-      'area': 150.5,
-      'currentCrop': 'Soja',
-      'soilType': 'Argiloso',
-    };
+import 'support/local_support.dart';
+import 'support/register_local.dart';
 
 void main() {
+  late TestLocal local;
+  late Repos repos;
   final farm = FarmDetails.fromJson(farmJson(1, 'Boa Vista'));
 
+  setUp(() {
+    local = TestLocal();
+    repos = Repos(local);
+  });
+  tearDown(() => local.close());
+
+  Future<void> seedFarm(WidgetTester tester) => tester.runAsync(() async {
+    await seedRow(local, 'producers', producerJson(1, 'Ana Souza'));
+    await seedRow(local, 'farms', farmJson(1, 'Boa Vista'), parentEntity: 'producers', parentId: 1);
+  });
+
   testWidgets('talhão novo: exige nome, área e solo e conta o que falta', (tester) async {
-    final b = RegisterBackend((r) => (201, _fieldJson(5)));
-    await tester.pumpWidget(_host(FieldFormPage(
-      fixedFarm: farm,
-      repository: FieldRepository(dio: b.dio),
-    )));
+    await tester.pumpWidget(host(FieldFormPage(fixedFarm: farm, repository: repos.fields)));
 
     expect(find.text('Faltam 3 itens para salvar o talhão: o nome, a área e o tipo de solo.'), findsOneWidget);
     await tester.tap(find.text('Salvar talhão'));
@@ -37,15 +33,11 @@ void main() {
     expect(find.text('Dê um nome ao talhão, como "Talhão 12" ou "Pivô 1".'), findsOneWidget);
     expect(find.text('Digite a área do talhão em hectares.'), findsOneWidget);
     expect(find.text('Digite o tipo de solo.'), findsOneWidget);
-    expect(b.requests, isEmpty);
+    expect(local.writes, 0);
   });
 
-  testWidgets('área acima do que a coluna aguenta é recusada no campo, sem enviar', (tester) async {
-    final b = RegisterBackend((r) => (201, _fieldJson(5)));
-    await tester.pumpWidget(_host(FieldFormPage(
-      fixedFarm: farm,
-      repository: FieldRepository(dio: b.dio),
-    )));
+  testWidgets('área acima do que a coluna aguenta é recusada no campo, sem gravar', (tester) async {
+    await tester.pumpWidget(host(FieldFormPage(fixedFarm: farm, repository: repos.fields)));
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'Talhão 1');
     await tester.enterText(fields.at(1), '100000000');
@@ -54,7 +46,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('A área máxima é 99.999.999,9999 ha.'), findsOneWidget);
-    expect(b.requests, isEmpty);
+    expect(local.writes, 0);
 
     // O limite em si passa.
     await tester.enterText(fields.at(1), '99999999,9999');
@@ -63,14 +55,14 @@ void main() {
   });
 
   testWidgets('área com vírgula vai como número e a fazenda fixa vai no corpo', (tester) async {
-    final b = RegisterBackend((r) => (201, _fieldJson(5)));
+    await seedFarm(tester);
     Field? saved;
-    await tester.pumpWidget(_host(Builder(
+    await tester.pumpWidget(host(Builder(
       builder: (context) => Scaffold(
         body: TextButton(
           onPressed: () async {
             saved = await Navigator.of(context).push<Field>(MaterialPageRoute(
-              builder: (_) => FieldFormPage(fixedFarm: farm, repository: FieldRepository(dio: b.dio)),
+              builder: (_) => FieldFormPage(fixedFarm: farm, repository: repos.fields),
             ));
           },
           child: const Text('abrir'),
@@ -89,21 +81,23 @@ void main() {
     await tester.tap(find.text('Salvar talhão'));
     await tester.pumpAndSettle();
 
-    expect(b.where('POST', '/fields').single.body, {
+    final entry = (await tester.runAsync(local.outbox))!.single;
+    expect(pathOf(entry), '/fields');
+    expect(bodyOf(entry)['clientRequestId'], matches(RegExp(r'^[0-9a-f-]{36}$')));
+    expect(bodyOf(entry)..remove('clientRequestId'), {
       'farmId': 1,
       'identification': 'Talhão 12',
       'area': 150.5,
       'soilType': 'Argiloso',
     });
-    expect(saved?.id, 5);
+    expect(saved!.id, isNegative);
+    expect(saved!.farmId, 1);
   });
 
   testWidgets('edição preenche os campos e não manda a fazenda', (tester) async {
-    final b = RegisterBackend((r) => (200, _fieldJson(5)));
-    await tester.pumpWidget(_host(FieldFormPage(
-      field: Field.fromJson(_fieldJson(5)),
-      repository: FieldRepository(dio: b.dio),
-    )));
+    await seedFarm(tester);
+    await tester.runAsync(() => seedRow(local, 'fields', fieldJson(5), parentEntity: 'farms', parentId: 1));
+    await tester.pumpWidget(host(FieldFormPage(field: Field.fromJson(fieldJson(5)), repository: repos.fields)));
 
     expect(find.text('Fazenda'), findsNothing);
     expect(tester.widget<TextField>(find.byType(TextField).at(1)).controller!.text, '150,5');
@@ -111,18 +105,16 @@ void main() {
     await tester.tap(find.text('Salvar talhão'));
     await tester.pumpAndSettle();
 
-    final body = b.where('PUT', '/fields/5').single.body as Map;
-    expect(body.containsKey('farmId'), isFalse);
-    expect(body['area'], 200.0);
-    expect(body['currentCrop'], 'Soja');
+    final entry = (await tester.runAsync(local.outbox))!.single;
+    expect(methodOf(entry), 'PUT');
+    expect(pathOf(entry), '/fields/5');
+    expect(bodyOf(entry).containsKey('farmId'), isFalse);
+    expect(bodyOf(entry)['area'], 200.0);
+    expect(bodyOf(entry)['currentCrop'], 'Soja');
   });
 
-  testWidgets('sem escolher a fazenda, o talhão novo não é enviado', (tester) async {
-    final b = RegisterBackend((r) => (201, _fieldJson(5)));
-    await tester.pumpWidget(_host(FieldFormPage(
-      repository: FieldRepository(dio: b.dio),
-      farms: FarmsRepository(dio: b.dio),
-    )));
+  testWidgets('sem escolher a fazenda, o talhão novo não é gravado', (tester) async {
+    await tester.pumpWidget(host(FieldFormPage(repository: repos.fields, farms: repos.farms)));
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'Talhão 12');
     await tester.enterText(fields.at(1), '10');
@@ -131,20 +123,24 @@ void main() {
     await tester.pump();
 
     expect(find.text('Escolha a fazenda do talhão.'), findsOneWidget);
-    expect(b.requests, isEmpty);
+    expect(local.writes, 0);
   });
 
-  testWidgets('excluir talhão: confirma, chama o servidor e devolve true', (tester) async {
-    final b = RegisterBackend((r) => (204, null));
+  testWidgets('excluir talhão: confirma, grava no aparelho e devolve true', (tester) async {
+    await seedFarm(tester);
+    await tester.runAsync(() async {
+      await seedRow(local, 'fields', fieldJson(5), parentEntity: 'farms', parentId: 1);
+      await seedRow(local, 'operations', {'id': 90, 'fieldId': 5, 'date': '2026-11-20'}, parentEntity: 'fields', parentId: 5);
+    });
     bool? result;
-    await tester.pumpWidget(_host(Builder(
+    await tester.pumpWidget(host(Builder(
       builder: (context) => Scaffold(
         body: TextButton(
           onPressed: () async {
             result = await deleteFieldWithConfirm(
               context,
-              Field.fromJson(_fieldJson(5)),
-              repository: FieldRepository(dio: b.dio),
+              Field.fromJson(fieldJson(5)),
+              repository: repos.fields,
             );
           },
           child: const Text('apagar'),
@@ -153,37 +149,13 @@ void main() {
     )));
     await tester.tap(find.text('apagar'));
     await tester.pumpAndSettle();
-    expect(b.requests, isEmpty);
+    expect(await tester.runAsync(local.outbox), isEmpty);
 
     await tester.tap(find.text('Excluir talhão').last);
     await tester.pumpAndSettle();
-    expect(b.where('DELETE', '/fields/5'), hasLength(1));
+    final queue = (await tester.runAsync(local.outbox))!;
+    expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), ['DELETE /operations/90', 'DELETE /fields/5']);
+    expect(await tester.runAsync(() => local.data.byId('fields', 5)), isNull);
     expect(result, isTrue);
-  });
-
-  testWidgets('recusa do servidor ao excluir talhão aparece escrita', (tester) async {
-    final b = RegisterBackend((r) => (403, {'message': 'Sem permissão para excluir este talhão'}));
-    bool? result;
-    await tester.pumpWidget(_host(Builder(
-      builder: (context) => Scaffold(
-        body: TextButton(
-          onPressed: () async {
-            result = await deleteFieldWithConfirm(
-              context,
-              Field.fromJson(_fieldJson(5)),
-              repository: FieldRepository(dio: b.dio),
-            );
-          },
-          child: const Text('apagar'),
-        ),
-      ),
-    )));
-    await tester.tap(find.text('apagar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Excluir talhão').last);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Sem permissão para excluir este talhão'), findsOneWidget);
-    expect(result, isNull);
   });
 }

@@ -3,6 +3,7 @@ import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/field/field_page.dart';
 
+import 'support/local_support.dart';
 import 'support/onda4_support.dart';
 
 AgendaSnapshot get _snap => AgendaSnapshot(
@@ -16,7 +17,9 @@ AgendaSnapshot get _snap => AgendaSnapshot(
 void main() {
   for (final w in [320.0, 390.0, 1024.0]) {
     testWidgets('ficha em $w px tem as quatro abas, sem estourar, e troca entre elas', (tester) async {
-      await pumpScoped(tester, const FieldPage(fieldId: 3), _snap, width: w);
+      final local = TestLocal();
+      addTearDown(local.close);
+      await pumpScoped(tester, const FieldPage(fieldId: 3), _snap, width: w, local: local.data);
       for (final label in ['Visitas', 'Operações', 'Safras', 'Laudos']) {
         expect(find.textContaining(label), findsWidgets, reason: label);
       }
