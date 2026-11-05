@@ -82,8 +82,8 @@ class AgendaRepository {
     final operations = results[2].map(Operation.fromJson).toList();
     final library = results[3].map(LibraryItem.fromJson).toList();
 
-    // O backend ainda não tem a lista de visitas de todos os talhões
-    // (card WEB-02), então busca talhão por talhão.
+    // Busca talhão por talhão para trazer só a safra ativa. A rota geral
+    // GET /visits entra junto do motor de sincronização.
     final visitLists = await Future.wait(fields.map(_visitsOf));
     final visits = visitLists.expand((l) => l).map(Visit.fromJson).toList();
 
