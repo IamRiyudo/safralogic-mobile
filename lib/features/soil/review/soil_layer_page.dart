@@ -145,7 +145,7 @@ class _SoilLayerPageState extends State<SoilLayerPage> {
         _revision++;
         _resetDrafts();
         _success = changed > 0
-            ? 'Correções salvas. A conferência abaixo já usa os novos valores.'
+            ? 'Correções guardadas no aparelho. A conferência dos índices é refeita quando elas subirem.'
             : 'Leitura confirmada como está.';
       });
       widget.onChanged(revised);
@@ -153,7 +153,7 @@ class _SoilLayerPageState extends State<SoilLayerPage> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = errorText(e, 'Não foi possível salvar. Verifique a conexão e tente de novo.');
+        _error = errorText(e, 'Não foi possível guardar a correção. Tente de novo.');
       });
     }
   }

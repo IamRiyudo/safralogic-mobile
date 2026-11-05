@@ -16,6 +16,7 @@ import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'fake_backend.dart';
+import 'local_support.dart';
 
 /// Pedido que chegou ao backend falso, com a consulta e o corpo.
 class SpyRequest {
@@ -126,9 +127,12 @@ Future<({AgendaController agenda, int Function() syncs})> pumpScoped(
   final repo = _Repo(snapshot);
   final agenda = AgendaController(repo);
   await agenda.start();
+  // Banco do aparelho em memória: as abas que leem dele (laudos) abrem vazias.
+  final memory = TestLocal();
+  addTearDown(memory.close);
   await tester.pumpWidget(
     AppScope(
-      local: local,
+      local: local ?? memory.data,
       auth: auth,
       api: api,
       agenda: agenda,

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import '../../app_scope.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/surface.dart';
@@ -31,11 +30,11 @@ class _CalculationPdfPageState extends State<CalculationPdfPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _bytes ??= CalculatorRepository(AppScope.of(context).api.dio).pdf(widget.calculation.id);
+    _bytes ??= CalculatorRepository.of(context).pdf(widget.calculation.id);
   }
 
   void _retry() => setState(() {
-        _bytes = CalculatorRepository(AppScope.of(context).api.dio).pdf(widget.calculation.id);
+        _bytes = CalculatorRepository.of(context).pdf(widget.calculation.id);
       });
 
   @override

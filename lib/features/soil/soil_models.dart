@@ -30,6 +30,7 @@ class SoilAnalysis {
     required this.createdAt,
     this.state,
     this.labName,
+    this.localPdfPath,
   });
 
   final int id;
@@ -40,6 +41,12 @@ class SoilAnalysis {
   final ExtractionState? state;
   final String? labName;
 
+  /// O PDF escolhido no aparelho, enquanto o laudo não subiu.
+  final String? localPdfPath;
+
+  /// Ainda só neste aparelho: a leitura por IA só acontece depois de enviar.
+  bool get waitingUpload => id < 0;
+
   factory SoilAnalysis.fromJson(Map<String, dynamic> j) => SoilAnalysis(
         id: j['id'] as int,
         fieldId: j['fieldId'] as int,
@@ -48,6 +55,7 @@ class SoilAnalysis {
         createdAt: DateTime.tryParse('${j['createdAt']}') ?? DateTime(1970),
         state: ExtractionState.parse(j['extractionStatus']),
         labName: j['labName'] as String?,
+        localPdfPath: j['localPdfPath'] as String?,
       );
 }
 

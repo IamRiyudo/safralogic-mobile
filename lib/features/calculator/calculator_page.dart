@@ -101,6 +101,14 @@ class _CalculatorPageState extends State<CalculatorPage> {
   String? _savedKey;
   String? _saveError;
 
+  /// O resultado cru que a tela mostra, para trocar pelo oficial se o servidor
+  /// recalcular o cálculo salvo com outro valor.
+  Map<String, dynamic>? _readingRaw;
+
+  /// Cálculos salvos que ainda não subiram, com o que a tela mostrou de cada um.
+  final Map<int, ({String value, String unit})> _awaitingServer = {};
+  StreamSubscription<void>? _changes;
+
   bool get _boletim100 => _method == CalcMethod.gypsum && _values['gypsumMethod'] == 'GYPSUM_BOLETIM_100';
 
   String? get _currentKey =>
@@ -111,15 +119,16 @@ class _CalculatorPageState extends State<CalculatorPage> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    final dio = AppScope.of(context).api.dio;
-    _repository = CalculatorRepository(dio);
-    _soilReview = SoilReviewRepository(dio);
+    _repository = CalculatorRepository.of(context);
+    _soilReview = SoilReviewRepository.of(context);
+    _changes = _repository!.changes.listen((_) => _checkRecalculated());
     _bootstrap();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _changes?.cancel();
     for (final c in _controllers.values) {
       c.dispose();
     }
@@ -148,7 +157,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
       _tolerate(() => _uf == null ? Future<RegionInfo?>.value(null) : _repository!.region(_uf!)),
       _tolerate(() => _repository!.cropDefaults(_uf, field.currentCrop)),
       // Laudos já lidos: se a consulta falhar, o seletor some e digitar continua possível.
-      _tolerate(() => SoilRepository(AppScope.of(context).api.dio).page(widget.fieldId, 0, size: 100)),
+      _tolerate(() => SoilRepository.of(context).page(widget.fieldId, 0, size: 100)),
     ]);
     if (!mounted) return;
     _region = results[0] as RegionInfo?;
@@ -265,6 +274,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
       if (!mounted || id != _requestId) return;
       setState(() {
         _reading = readResult(_method, result);
+        _readingRaw = result;
         _readingKey = key;
         _calcError = null;
         _calculating = false;
@@ -298,10 +308,11 @@ class _CalculatorPageState extends State<CalculatorPage> {
     });
     final toast = AppToast.of(context);
     try {
-      await _repository!.save(widget.fieldId, _method, body,
+      final saved = await _repository!.save(widget.fieldId, _method, body,
           boletim100: _boletim100, soilAnalysisLayerId: _soilLayerId);
       if (!mounted) return;
-      toast.show('Cálculo salvo no histórico');
+      _awaitingServer[saved.id] = savedSummary(saved.method, saved.result);
+      toast.show('Cálculo salvo no histórico', description: 'Sobe com sinal e o servidor confere o resultado.');
       setState(() {
         _saving = false;
         _savedKey = key;
@@ -312,6 +323,30 @@ class _CalculatorPageState extends State<CalculatorPage> {
         _saving = false;
         _saveError = errorText(e, 'Não foi possível salvar o cálculo no histórico.');
       });
+    }
+  }
+
+  /// O servidor recalcula o cálculo salvo quando ele sobe, e o valor dele é o
+  /// oficial: se diferir do que a tela mostrou, troca e avisa.
+  Future<void> _checkRecalculated() async {
+    for (final entry in _awaitingServer.entries.toList()) {
+      final recalculated = await _repository!.recalculation(
+        entry.key,
+        shownValue: entry.value.value,
+        shownUnit: entry.value.unit,
+      );
+      if (!mounted) return;
+      if (recalculated == null) {
+        // Subiu e confere: nada a avisar. Sem linha confirmada ainda, segue esperando.
+        if (await _repository!.isConfirmed(entry.key)) _awaitingServer.remove(entry.key);
+        continue;
+      }
+      _awaitingServer.remove(entry.key);
+      final raw = _readingRaw;
+      if (_savedKey != null && _savedKey == _currentKey && raw != null) {
+        setState(() => _reading = readResult(_method, {...recalculated.official.result, 'method': raw['method']}));
+      }
+      AppToast.of(context).show(recalculated.message, kind: ToastKind.warning);
     }
   }
 
