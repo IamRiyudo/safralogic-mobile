@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../field/fields_page.dart';
+import '../more/more_page.dart';
 import 'home_page.dart';
 
-/// Abas principais do app: Agenda e Talhões.
+/// Abas principais do app. Cadastros e Assistente entram com as telas deles.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -41,21 +43,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return Scaffold(
       body: IndexedStack(
         index: _aba,
-        children: const [HomePage(), FieldsPage()],
+        children: const [HomePage(), FieldsPage(), MorePage()],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _aba,
         onDestinationSelected: (i) => setState(() => _aba = i),
+        // Um ícone de traço só nos dois estados: o ativo muda de cor pelo tema
+        // (`navigationBarTheme`), como no `Sidebar.tsx`.
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.event_note_outlined),
-            selectedIcon: Icon(Icons.event_note),
-            label: 'Agenda',
+            icon: Icon(LucideIcons.calendarDays),
+            label: 'Agendamento',
           ),
           NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map),
+            icon: Icon(LucideIcons.landPlot),
             label: 'Talhões',
+          ),
+          NavigationDestination(
+            icon: Icon(LucideIcons.ellipsis),
+            label: 'Mais',
           ),
         ],
       ),

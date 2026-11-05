@@ -13,15 +13,25 @@ import '../settings/settings_page.dart';
 class MorePage extends StatelessWidget {
   const MorePage({super.key});
 
+  /// Único "Sair" do app. Avisa das visitas ainda não enviadas.
   Future<void> _signOut(BuildContext context) async {
-    final auth = AppScope.of(context).auth;
+    final scope = AppScope.of(context);
+    final unsent = scope.visits.items.length;
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Sair do SafraLogic?',
-      message: 'Visitas ainda não enviadas continuam guardadas neste aparelho.',
+      title: 'Sair do app?',
+      message: unsent == 0
+          ? 'Os dados guardados neste aparelho serão apagados.'
+          : unsent == 1
+              ? 'Há 1 visita ainda não enviada. Se sair agora, ela será perdida.'
+              : 'Há $unsent visitas ainda não enviadas. Se sair agora, elas serão perdidas.',
       confirmLabel: 'Sair',
+      destructive: true,
     );
-    if (confirmed) await auth.logout();
+    if (!confirmed) return;
+    await scope.visits.clear();
+    await scope.agenda.clear();
+    await scope.auth.logout();
   }
 
   @override

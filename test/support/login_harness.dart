@@ -17,12 +17,27 @@ Future<FakeBackend> pumpLogin(
   WidgetTester tester,
   FakeHandler handler, {
   double width = 390,
+}) {
+  return pumpWidgetInScope(
+    tester,
+    const LoginPage(),
+    handler: handler,
+    width: width,
+  );
+}
+
+/// Monta uma tela dentro do AppScope, como o main.dart, com backend falso.
+Future<FakeBackend> pumpWidgetInScope(
+  WidgetTester tester,
+  Widget page, {
+  FakeHandler? handler,
+  double width = 390,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
-  final backend = FakeBackend(handler);
+  final backend = FakeBackend(handler ?? (_) => FakeReply(200));
   final service = buildAuthService(backend);
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
@@ -36,7 +51,7 @@ Future<FakeBackend> pumpLogin(
     agenda: agenda,
     visits: visits,
     settings: AppSettings(),
-    child: const MaterialApp(home: LoginPage()),
+    child: MaterialApp(home: page),
   ));
   await tester.pump();
   return backend;
