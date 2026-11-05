@@ -17,7 +17,6 @@ import '../farms/farm_page.dart';
 import '../farms/farm_row.dart';
 import '../farms/farms_repository.dart';
 import '../field/field_situation.dart';
-import '../registers/agenda_refresh.dart';
 import '../registers/load_state.dart';
 import '../registers/paged_surface.dart';
 import 'producer_form_page.dart';
@@ -51,8 +50,8 @@ class _ProducerPageState extends State<ProducerPage> {
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
-    _repo = widget.repository ?? ProducersRepository(dio: AppScope.of(context).api.dio);
-    _farms = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    _repo = widget.repository ?? ProducersRepository(AppScope.of(context).local);
+    _farms = widget.farms ?? FarmsRepository(AppScope.of(context).local);
     _farmList = PagedList<FarmDetails>(_farms.loader(producerId: widget.producerId));
     _load();
   }
@@ -75,8 +74,16 @@ class _ProducerPageState extends State<ProducerPage> {
   }
 
   Future<void> _edit(Producer p) async {
+    final document = await _repo.unsentDocument(p.id);
+    if (!mounted) return;
     final saved = await Navigator.of(context).push<Producer>(
-      MaterialPageRoute(builder: (_) => ProducerFormPage(producer: p, repository: widget.repository)),
+      MaterialPageRoute(
+        builder: (_) => ProducerFormPage(
+          producer: p,
+          repository: widget.repository,
+          unsentDocument: document,
+        ),
+      ),
     );
     if (saved != null && mounted) setState(() => _state = Loaded.value(saved));
   }
@@ -99,7 +106,6 @@ class _ProducerPageState extends State<ProducerPage> {
     try {
       await _repo.delete(p.id);
       if (!mounted) return;
-      await refreshAgenda(context);
       toast.show('Produtor excluído', description: p.name);
       if (mounted) Navigator.of(context).pop();
     } on Exception catch (e) {
@@ -118,17 +124,14 @@ class _ProducerPageState extends State<ProducerPage> {
         builder: (_) => FarmFormPage(fixedProducer: p, farms: widget.farms),
       ),
     );
-    if (saved != null) {
-      await _farmList.refresh();
-      if (mounted) await refreshAgenda(context);
-    }
+    if (saved != null) await _load();
   }
 
   Future<void> _openFarm(FarmDetails f) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => FarmPage(farmId: f.id, farms: widget.farms, producers: widget.repository)),
     );
-    if (mounted) await _farmList.refresh();
+    if (mounted) await _load();
   }
 
   @override

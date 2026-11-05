@@ -12,7 +12,6 @@ import 'package:safralogic_mobile/core/auth/auth_service.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'fake_backend.dart';
 
@@ -130,15 +129,12 @@ Future<void> pumpWithStreamBackend(
   // para a sessão que ele grava não ser apagada.
   final api = await buildFakeApi(backend);
   final auth = AuthController(authService);
-  final visits = VisitQueue(dio: Dio());
-  addTearDown(visits.dispose);
 
   await tester.pumpWidget(
     AppScope(
       auth: auth,
       api: api,
-      agenda: AgendaController(AgendaRepository(dio: api.dio)),
-      visits: visits,
+      agenda: AgendaController(AgendaRepository()),
       settings: AppSettings(),
       child: MediaQuery(
         data: MediaQueryData(

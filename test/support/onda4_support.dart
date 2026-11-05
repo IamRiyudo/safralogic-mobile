@@ -8,13 +8,14 @@ import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
 import 'package:safralogic_mobile/core/storage/json_store.dart';
+import 'package:safralogic_mobile/core/sync/engine/local_data.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'fake_backend.dart';
+import 'local_support.dart';
 
 /// Pedido que chegou ao backend falso, com a consulta e o corpo.
 class SpyRequest {
@@ -95,7 +96,7 @@ class _MemStore extends JsonStore {
 }
 
 class _Repo extends AgendaRepository {
-  _Repo(this.snapshot) : super(dio: Dio());
+  _Repo(this.snapshot) : super();
   final AgendaSnapshot snapshot;
   int syncs = 0;
   @override
@@ -114,6 +115,7 @@ Future<({AgendaController agenda, int Function() syncs})> pumpScoped(
   Widget home,
   AgendaSnapshot snapshot, {
   double width = 390,
+  LocalData? local,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
@@ -124,12 +126,15 @@ Future<({AgendaController agenda, int Function() syncs})> pumpScoped(
   final repo = _Repo(snapshot);
   final agenda = AgendaController(repo);
   await agenda.start();
+  // Banco do aparelho em memória: as abas que leem dele (laudos) abrem vazias.
+  final memory = TestLocal();
+  addTearDown(memory.close);
   await tester.pumpWidget(
     AppScope(
+      local: local ?? memory.data,
       auth: auth,
       api: api,
       agenda: agenda,
-      visits: VisitQueue(dio: Dio(), store: _MemStore()),
       settings: AppSettings(_MemStore()),
       child: MaterialApp(theme: AppTheme.light(), home: home),
     ),

@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
-import '../../core/api/api_client.dart';
 import '../../core/area_limits.dart';
 import '../../core/format.dart';
-import '../../core/sync/sync_job.dart';
+import '../../core/sync/engine/sync_coordinator.dart';
+import '../../core/uuid.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
@@ -17,7 +17,6 @@ import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
 import '../agenda/operation_style.dart';
 import '../common/error_text.dart';
-import '../visit/pending_visit.dart';
 import 'operation_draft.dart';
 import 'operations_service.dart';
 import 'option_sheet.dart';
@@ -29,9 +28,8 @@ import 'weather_risk_panel.dart';
 /// demais pedem produto e dosagem.
 ///
 /// Sem [operation] cria; com [operation] edita (o talhão não muda). A criação
-/// sai com `clientRequestId` gerado uma vez por formulário, então tentar de
-/// novo depois de um erro de rede não duplica. Sem sinal, a criação vai para a
-/// `SyncQueue` com essa mesma chave e sobe quando o sinal volta.
+/// sai com `clientRequestId` gerado uma vez por formulário: grava no aparelho e
+/// sobe depois, e reenviar não duplica.
 class OperationFormPage extends StatefulWidget {
   const OperationFormPage({super.key, this.operation, this.fieldId, this.initialDate});
 
@@ -62,7 +60,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
   final _destination = TextEditingController();
 
   /// Uma chave por formulário: o reenvio depois de falha de rede é o mesmo pedido.
-  final String _requestId = PendingVisit.newClientRequestId();
+  final String _requestId = newUuid();
 
   OperationType _type = OperationType.planting;
   int? _farmId;
@@ -310,24 +308,18 @@ class _OperationFormPageState extends State<OperationFormPage> {
       _saving = true;
       _error = null;
     });
-    final service = OperationsService(scope.api.dio);
+    final service = OperationsService(scope.local, scope.api.dio);
     try {
       if (_editing) {
         await service.update(widget.operation!.id, draft);
       } else {
-        try {
-          await service.create(draft, clientRequestId: _requestId);
-        } catch (e) {
-          if (!isNetworkError(e)) rethrow;
-          await _queueOffline(scope, draft);
-          toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
-          _canLeave = true;
-          navigator.pop(true);
-          return;
-        }
+        await service.create(draft, clientRequestId: _requestId);
       }
-      await scope.agenda.refresh();
-      toast.show(_editing ? 'Operação salva' : 'Operação agendada', description: _type.label);
+      if (scope.coordinator?.activity == SyncActivity.offline) {
+        toast.show('Salvo no aparelho, será enviado quando houver sinal.', kind: ToastKind.warning);
+      } else {
+        toast.show(_editing ? 'Operação salva' : 'Operação agendada', description: _type.label);
+      }
       _canLeave = true;
       navigator.pop(true);
     } catch (e) {
@@ -340,22 +332,6 @@ class _OperationFormPageState extends State<OperationFormPage> {
   }
 
   /// Sem sinal: grava o mesmo pedido (com a chave do formulário) na fila.
-  Future<void> _queueOffline(AppScope scope, OperationDraft draft) {
-    final place = _field?.identification;
-    return scope.syncQueue.enqueue(
-      kind: SyncKinds.createOperation,
-      method: 'POST',
-      path: '/operations',
-      title: draft.type.label,
-      subtitle: [
-        ?place,
-        '${formatDate(draft.date)} às ${draft.time}',
-      ].join(', '),
-      body: draft.toBody(),
-      clientRequestId: _requestId,
-    );
-  }
-
   Future<void> _askLeave() async {
     final leave = await showConfirmDialog(
       context,
@@ -529,7 +505,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
               ],
             ),
             WeatherRiskPanel(
-              service: OperationsService(AppScope.of(context).api.dio),
+              service: OperationsService(AppScope.of(context).local, AppScope.of(context).api.dio),
               fieldId: _fieldId,
               type: _type,
               date: _date,

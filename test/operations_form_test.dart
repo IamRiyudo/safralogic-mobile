@@ -1,27 +1,32 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
-import 'package:safralogic_mobile/core/sync/sync_job.dart';
-import 'package:safralogic_mobile/core/sync/sync_queue.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
+import 'package:safralogic_mobile/core/sync/engine/sync_coordinator.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/operations/operation_form_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
-import 'support/sync_support.dart';
+import 'support/local_support.dart';
 
 class _FakeAuth extends Fake implements AuthController {}
 
-class _FakeSettings extends Fake implements AppSettings {}
+class _OfflineCoordinator extends SyncCoordinator {
+  _OfflineCoordinator() : super(() => throw UnimplementedError());
+  @override
+  SyncActivity get activity => SyncActivity.offline;
+}
 
-class _FakeQueue extends Fake implements VisitQueue {}
+class _FakeSettings extends Fake implements AppSettings {}
 
 class _FakeApi extends Fake implements ApiClient {
   _FakeApi(this.dio);
@@ -63,7 +68,7 @@ Map<String, Object?> _operationJson({int id = 99, String type = 'PLANTING'}) => 
 void main() {
   late FakeBackend backend;
   late _FakeAgenda agenda;
-  late SyncQueue syncQueue;
+  late TestLocal local;
   final riskOk = {
     'availability': 'AVAILABLE',
     'safe': true,
@@ -86,9 +91,8 @@ void main() {
     DateTime? initialDate,
     double width = 390,
     FakeHandler? handler,
+    bool offline = false,
   }) async {
-    syncQueue = SyncQueue(dio: Dio(), store: MemJsonStore());
-    addTearDown(syncQueue.dispose);
     backend = FakeBackend(handler ?? (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
       if (r.method == 'POST') return FakeReply(201, _operationJson());
@@ -106,13 +110,24 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final dio = Dio(BaseOptions(baseUrl: 'http://teste'))..httpClientAdapter = backend;
+    local = TestLocal(dio: dio);
+    addTearDown(local.close);
+    await tester.runAsync(() async {
+      for (final field in _fields) {
+        await local.seed('fields', {'id': field.id, 'farmId': field.farmId, 'identification': field.identification});
+      }
+      if (operation != null) {
+        await local.seed('cycles', {'id': 5, 'fieldId': 7});
+        await local.seed('operations', {..._operationJson(id: operation.id, type: operation.type.code)});
+      }
+    });
     await tester.pumpWidget(
       AppScope(
+        local: local.data,
+        coordinator: offline ? _OfflineCoordinator() : null,
         auth: _FakeAuth(),
         api: _FakeApi(dio),
         agenda: agenda,
-        visits: _FakeQueue(),
-        syncQueue: syncQueue,
         settings: _FakeSettings(),
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -210,7 +225,7 @@ void main() {
     expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
   });
 
-  testWidgets('criar envia o corpo do tipo, o clientRequestId e atualiza a agenda', (tester) async {
+  testWidgets('criar envia o corpo do tipo e o clientRequestId', (tester) async {
     await open(tester, initialDate: DateTime(2026, 11, 20));
     await pickOption(tester, 'Selecione a fazenda', 'Fazenda Boa Vista');
     await pickOption(tester, 'Selecione o talhão', 'Talhão 7');
@@ -232,39 +247,39 @@ void main() {
       body['clientRequestId'],
       matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')),
     );
-    expect(agenda.refreshed, 1);
     expect(find.text('abrir'), findsOneWidget); // voltou
   });
 
   testWidgets('sem sinal grava na fila com a chave do formulário, avisa e fecha', (tester) async {
-    await open(tester, initialDate: DateTime(2026, 11, 20), handler: (r) {
+    await open(tester, initialDate: DateTime(2026, 11, 20), offline: true, handler: (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
       if (r.method == 'POST') throw StateError('offline');
       return FakeReply(404);
     });
     await fillAndSave(tester);
 
-    final posts = backend.requests.where((r) => r.method == 'POST').toList();
-    expect(posts, hasLength(1));
-    final key = posts.single.body['clientRequestId'];
-    final job = syncQueue.items.single;
-    expect(job.kind, SyncKinds.createOperation);
-    expect(job.clientRequestId, key);
-    expect(job.requestBody!['clientRequestId'], key);
-    expect(job.requestBody!['fieldId'], 7);
-    expect(job.subtitle, contains('Talhão 7'));
+    final entry = (await tester.runAsync(local.outbox))!.single;
+    final body = jsonDecode(entry.payloadJson)['body'] as Map<String, dynamic>;
+    expect(entry.kind, OutboxKinds.create);
+    expect(entry.state, OutboxStates.pending);
+    expect(body['fieldId'], 7);
+    expect(body['clientRequestId'], isNotEmpty);
     expect(find.text('Salvo no aparelho, será enviado quando houver sinal.'), findsOneWidget);
     expect(find.text('abrir'), findsOneWidget); // fechou o formulário
-    expect(agenda.refreshed, 0);
   });
 
-  testWidgets('talhão sem ciclo ativo (422) mostra a mensagem do servidor na tela', (tester) async {
+  testWidgets('recusa do servidor fecha o formulário e fica parada na fila, com o motivo', (tester) async {
     await open(tester, initialDate: DateTime(2026, 11, 20), handler: (r) {
       if (r.path == '/weather/operation-risk') return FakeReply(200, riskOk);
       return FakeReply(422, {'messages': ['Este talhão não tem ciclo ativo.']});
     });
     await fillAndSave(tester);
-    expect(find.text('Este talhão não tem ciclo ativo.'), findsOneWidget);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+
+    final entry = (await tester.runAsync(local.outbox))!.single;
+    expect(entry.state, OutboxStates.blocked);
+    expect(entry.lastError, 'Este talhão não tem ciclo ativo.');
+    expect(find.text('abrir'), findsOneWidget);
   });
 
   testWidgets('área acima da do talhão é recusada antes de enviar', (tester) async {
@@ -312,48 +327,57 @@ void main() {
     expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
   });
 
-  testWidgets('risco climático aparece com data e talhão, e risco alto não bloqueia', (tester) async {
+  Map<String, Object?> forecastDays(String date, {double rain = 0}) => {
+    'farmId': 1,
+    'availability': 'AVAILABLE',
+    'fetchedAt': '2026-11-05T18:07:00Z',
+    'days': [
+      {
+        'date': date,
+        'windSpeedKmh': 8.0,
+        'precipitationMm': rain,
+        'precipitationProbabilityPercent': 10,
+        'humidityPercent': 60.0,
+        'maxTemperatureCelsius': 31.0,
+        'minTemperatureCelsius': 19.0,
+      },
+    ],
+  };
+
+  testWidgets('risco climático vem da previsão baixada da fazenda, e risco médio não bloqueia', (tester) async {
     await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20), handler: (r) {
-      if (r.path == '/weather/operation-risk') {
-        return FakeReply(200, {
-          'availability': 'AVAILABLE',
-          'safe': false,
-          'risks': [
-            {'level': 'HIGH', 'message': 'Vento de 18 km/h inadequado (deriva).'},
-          ],
-          'forecast': null,
-        });
-      }
+      if (r.path == '/weather/farms/1/forecast') return FakeReply(200, forecastDays('2026-11-20', rain: 12));
       return FakeReply(201, _operationJson());
     });
-    expect(find.textContaining('Risco alto: Vento de 18 km/h'), findsOneWidget);
-    final risk = backend.requests.firstWhere((r) => r.path == '/weather/operation-risk');
-    expect(risk.path, '/weather/operation-risk');
+    expect(find.textContaining('Risco médio: Chuva forte de 12,0 mm'), findsOneWidget);
+    expect(find.textContaining('Previsão baixada em'), findsOneWidget);
+    expect(backend.requests.where((r) => r.path == '/weather/operation-risk'), isEmpty);
     await pickTime(tester);
     await tester.tap(find.text('Salvar operação'));
     await tester.pumpAndSettle();
     expect(backend.requests.where((r) => r.method == 'POST'), hasLength(1));
   });
 
-  testWidgets('sem previsão mostra o motivo e falha na consulta não impede salvar', (tester) async {
+  testWidgets('sem sinal e sem previsão guardada diz isso e deixa salvar', (tester) async {
     await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20), handler: (r) {
-      if (r.path == '/weather/operation-risk') {
-        return FakeReply(200, {'availability': 'NO_FORECAST', 'safe': false, 'reason': 'Data fora da janela de previsão.', 'risks': []});
-      }
-      return FakeReply(404);
+      if (r.method == 'POST') return FakeReply(201, _operationJson());
+      throw StateError('offline');
     });
-    expect(find.text('Data fora da janela de previsão.'), findsOneWidget);
+    expect(find.textContaining('Sem previsão guardada neste aparelho'), findsOneWidget);
+    expect(find.textContaining('Condições favoráveis'), findsNothing);
+    await pickTime(tester);
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+    expect(backend.requests.where((r) => r.method == 'POST'), hasLength(1));
   });
 
-  testWidgets('motivo do servidor com data ISO aparece no formato do app (02/11/2026)', (tester) async {
+  testWidgets('data fora dos dias guardados mostra a data no formato do app (20/11/2026)', (tester) async {
     await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20), handler: (r) {
-      if (r.path == '/weather/operation-risk') {
-        return FakeReply(200, {'availability': 'NO_FORECAST', 'safe': false, 'reason': 'Sem previsão disponível para 2026-11-02', 'risks': []});
-      }
+      if (r.path == '/weather/farms/1/forecast') return FakeReply(200, forecastDays('2026-11-02'));
       return FakeReply(404);
     });
-    expect(find.text('Sem previsão disponível para 02/11/2026'), findsOneWidget);
-    expect(find.textContaining('2026-11-02'), findsNothing);
+    expect(find.textContaining('Sem previsão guardada para 20/11/2026'), findsOneWidget);
+    expect(find.textContaining('2026-11-20'), findsNothing);
   });
 
   testWidgets('editar manda PUT com o ciclo da operação e sem clientRequestId', (tester) async {
@@ -382,6 +406,5 @@ void main() {
     expect(body['dosage'], '2 L/ha');
     expect(body.containsKey('clientRequestId'), isFalse);
     expect(body['time'], '07:30:00');
-    expect(agenda.refreshed, 1);
   });
 }

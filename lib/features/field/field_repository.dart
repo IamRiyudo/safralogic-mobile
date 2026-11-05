@@ -1,13 +1,13 @@
-import 'package:dio/dio.dart';
-
+import '../../core/sync/engine/local_data.dart';
+import '../../core/sync/engine/record_store.dart';
+import '../../core/uuid.dart';
 import '../agenda/models.dart';
 
-/// Escrita de talhão em `/fields`. A leitura da agenda continua no
-/// `AgendaRepository`, que guarda o snapshot para uso sem sinal.
+/// Escrita de talhão no aparelho. A leitura da lista e da ficha vem da agenda.
 class FieldRepository {
-  FieldRepository({required this._dio});
+  FieldRepository(this._local);
 
-  final Dio _dio;
+  final LocalData _local;
 
   /// Na edição a fazenda não muda (`UpdateFieldRequest` não tem `farmId`).
   Future<Field> save({
@@ -17,19 +17,57 @@ class FieldRepository {
     required double area,
     required String soilType,
     String crop = '',
+    String? clientRequestId,
   }) async {
-    final body = <String, Object?>{
-      if (id == null) 'farmId': farmId,
+    final trimmedCrop = crop.trim();
+    final fields = {
       'identification': identification.trim(),
       'area': area,
       'soilType': soilType.trim(),
-      if (crop.trim().isNotEmpty) 'currentCrop': crop.trim(),
     };
-    final response = id == null
-        ? await _dio.post<dynamic>('/fields', data: body)
-        : await _dio.put<dynamic>('/fields/$id', data: body);
-    return Field.fromJson(response.data as Map<String, dynamic>);
+    if (id != null) {
+      // A cultura em branco vai como nulo: sem isso, a edição seguida de um
+      // cadastro que ainda não subiu manteria a cultura antiga no pedido.
+      final data = {...?await _local.byId('fields', id), ...fields, 'currentCrop': trimmedCrop.isEmpty ? null : trimmedCrop};
+      await _local.update(
+        'fields',
+        id,
+        data: data,
+        request: SyncRequest(
+          method: 'PUT',
+          path: '/fields/${await _local.refOf('fields', id)}',
+          body: {...fields, 'currentCrop': trimmedCrop.isEmpty ? null : trimmedCrop},
+        ),
+      );
+      return Field.fromJson(data);
+    }
+    final saved = await _local.create(
+      'fields',
+      parentId: farmId,
+      data: {...fields, 'farmId': farmId, 'currentCrop': ?(trimmedCrop.isEmpty ? null : trimmedCrop)},
+      request: SyncRequest(
+        method: 'POST',
+        path: '/fields',
+        body: {
+          ...fields,
+          'farmId': await _local.refOf('farms', farmId!),
+          'currentCrop': ?(trimmedCrop.isEmpty ? null : trimmedCrop),
+          'clientRequestId': clientRequestId ?? newUuid(),
+        },
+      ),
+    );
+    return Field.fromJson(saved);
   }
 
-  Future<void> delete(int id) => _dio.delete<void>('/fields/$id');
+  /// Some com o que está dentro dele, como o servidor faz.
+  Future<void> delete(int id) async {
+    await _local.deleteTree(
+      'fields',
+      id,
+      request: SyncRequest(
+        method: 'DELETE',
+        path: '/fields/${await _local.refOf('fields', id)}',
+      ),
+    );
+  }
 }

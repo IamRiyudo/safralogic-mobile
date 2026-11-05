@@ -22,9 +22,11 @@ enum SyncActivity { idle, syncing, offline, error }
 /// segundos enquanto houver pendência. Sobe antes de baixar, para o servidor já
 /// devolver o que acabou de receber.
 class SyncCoordinator extends ChangeNotifier implements AccountBound {
-  SyncCoordinator(this._parts);
+  SyncCoordinator(this._parts, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final Future<SyncParts> Function() _parts;
+  final DateTime Function() _clock;
+  DateTime? _lastUploadAt;
 
   SyncActivity _activity = SyncActivity.idle;
   int _pending = 0;
@@ -38,6 +40,10 @@ class SyncCoordinator extends ChangeNotifier implements AccountBound {
 
   /// Pedidos à espera de envio.
   int get pending => _pending;
+
+  /// Quando a última rodada subiu tudo o que dava, sem falta de sinal nem erro do
+  /// servidor. Vale desde que o app abriu.
+  DateTime? get lastUploadAt => _lastUploadAt;
 
   /// Pedidos parados, que esperam uma decisão da pessoa.
   int get attention => _attention;
@@ -67,21 +73,20 @@ class SyncCoordinator extends ChangeNotifier implements AccountBound {
         final uploaded = await parts.engine.upload();
         if (session != _session) return;
         await _refreshCounts(parts.db);
+        if (uploaded == UploadOutcome.finished) _lastUploadAt = _clock();
         if (uploaded == UploadOutcome.offline) {
           _set(SyncActivity.offline);
           return;
         }
-        if (uploaded == UploadOutcome.serverUnavailable) {
-          _set(SyncActivity.error);
-          return;
-        }
+        // Falha do servidor no envio não impede a descida: o pedido preso para com erro
+        // visível depois de algumas rodadas, e o que há de novo no servidor chega.
         final pulled = await parts.puller.pullAll();
         if (session != _session) return;
         if (pulled == PullOutcome.offline) {
           _set(SyncActivity.offline);
           return;
         }
-        _set(SyncActivity.idle);
+        _set(uploaded == UploadOutcome.serverUnavailable ? SyncActivity.error : SyncActivity.idle);
       } while (_again);
     } catch (e) {
       if (session != _session) return;
@@ -112,6 +117,7 @@ class SyncCoordinator extends ChangeNotifier implements AccountBound {
     _again = false;
     _pending = 0;
     _attention = 0;
+    _lastUploadAt = null;
     _activity = SyncActivity.idle;
     notifyListeners();
   }

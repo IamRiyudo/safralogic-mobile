@@ -18,6 +18,36 @@ class SyncEntity {
   final List<String> searchKeys;
 }
 
+/// Colunas de filtro e ordem de uma linha, tiradas do JSON do registro.
+class RecordColumns {
+  RecordColumns(SyncEntity entity, Map<String, dynamic> data)
+    : day = _day(entity, data),
+      sortKey = _sort(entity, data),
+      searchText = _search(entity, data);
+
+  final DateTime? day;
+  final String? sortKey;
+  final String? searchText;
+
+  static DateTime? _day(SyncEntity entity, Map<String, dynamic> data) {
+    final raw = entity.dayKey == null ? null : data[entity.dayKey];
+    return raw is String ? DateTime.tryParse(raw) : null;
+  }
+
+  static String? _sort(SyncEntity entity, Map<String, dynamic> data) {
+    final raw = entity.sortKey == null ? null : data[entity.sortKey];
+    return raw is String ? searchable(raw) : null;
+  }
+
+  static String? _search(SyncEntity entity, Map<String, dynamic> data) {
+    final parts = entity.searchKeys.map((k) => data[k]).whereType<String>();
+    return parts.isEmpty ? null : searchable(parts.join(' '));
+  }
+}
+
+/// A configuração de uma entidade pelo caminho dela.
+SyncEntity syncEntityOf(String path) => syncEntities.firstWhere((e) => e.path == path);
+
 const syncEntities = [
   SyncEntity('library', sortKey: 'name', searchKeys: ['name']),
   SyncEntity('producers', sortKey: 'name', searchKeys: ['name', 'email']),

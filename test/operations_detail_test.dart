@@ -4,21 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/api/api_client.dart';
 import 'package:safralogic_mobile/core/auth/auth_controller.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
 import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/agenda/operation_detail_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
+import 'support/local_support.dart';
 
 class _FakeAuth extends Fake implements AuthController {}
 
 class _FakeSettings extends Fake implements AppSettings {}
-
-class _FakeQueue extends Fake implements VisitQueue {}
 
 class _FakeApi extends Fake implements ApiClient {
   _FakeApi(this.dio);
@@ -59,6 +58,7 @@ Operation _op({bool pending = true}) => Operation(
 void main() {
   late FakeBackend backend;
   late _Agenda agenda;
+  late TestLocal local;
 
   Future<void> open(WidgetTester tester, Operation op, FakeHandler handler, {double width = 390}) async {
     tester.view.physicalSize = Size(width, 1400);
@@ -67,12 +67,15 @@ void main() {
     backend = FakeBackend(handler);
     agenda = _Agenda();
     final dio = Dio(BaseOptions(baseUrl: 'http://teste'))..httpClientAdapter = backend;
+    local = TestLocal(dio: dio);
+    addTearDown(local.close);
+    await tester.runAsync(() => local.seed('operations', {'id': op.id, 'fieldId': op.fieldId, 'date': '2026-11-20'}));
     await tester.pumpWidget(
       AppScope(
+        local: local.data,
         auth: _FakeAuth(),
         api: _FakeApi(dio),
         agenda: agenda,
-        visits: _FakeQueue(),
         settings: _FakeSettings(),
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -110,7 +113,7 @@ void main() {
     expect(find.text('Excluir operação'), findsOneWidget);
   });
 
-  testWidgets('excluir pergunta antes, manda DELETE, atualiza a agenda e fecha', (tester) async {
+  testWidgets('excluir pergunta antes, manda DELETE e fecha', (tester) async {
     await open(tester, _op(), (_) => FakeReply(204));
     await tester.ensureVisible(find.text('Excluir operação'));
     await tester.tap(find.text('Excluir operação'));
@@ -125,28 +128,20 @@ void main() {
     await tester.tap(find.text('Excluir').last);
     await tester.pumpAndSettle();
     expect(backend.requests.singleWhere((r) => r.method == 'DELETE').path, '/operations/55');
-    expect(agenda.refreshed, 1);
     expect(find.text('abrir'), findsOneWidget);
   });
 
-  testWidgets('excluir sem sinal mostra o erro na tela e Tentar de novo repete sem perguntar', (tester) async {
-    var online = false;
-    await open(tester, _op(), (r) {
-      if (!online) throw StateError('offline');
-      return FakeReply(204);
-    });
+  testWidgets('excluir sem sinal some da lista, fecha e fica na fila', (tester) async {
+    await open(tester, _op(), (r) => throw StateError('offline'));
     await tester.ensureVisible(find.text('Excluir operação'));
     await tester.tap(find.text('Excluir operação'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Excluir').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Sem sinal'), findsOneWidget);
-    expect(agenda.refreshed, 0);
-    online = true;
-    await tester.tap(find.text('Tentar de novo'));
-    await tester.pumpAndSettle();
-    expect(backend.requests.where((r) => r.method == 'DELETE'), hasLength(2));
+
     expect(find.text('abrir'), findsOneWidget);
+    expect(await tester.runAsync(() => local.data.byId('operations', 55)), isNull);
+    expect((await tester.runAsync(local.outbox))!.single.kind, OutboxKinds.delete);
   });
 
   testWidgets('reagendar manda só data e hora por PATCH', (tester) async {
@@ -175,11 +170,10 @@ void main() {
     final patch = backend.requests.singleWhere((r) => r.method == 'PATCH');
     expect(patch.path, '/operations/55/reschedule');
     expect(patch.body, {'date': '2026-11-21', 'time': '07:30:00'});
-    expect(agenda.refreshed, 1);
-    expect(find.text('abrir'), findsOneWidget);
+        expect(find.text('abrir'), findsOneWidget);
   });
 
-  testWidgets('reagendar recusado pelo servidor mostra a mensagem dele', (tester) async {
+  testWidgets('reagendar recusado pelo servidor fica parado na fila, com o motivo', (tester) async {
     await open(tester, _op(), (r) {
       if (r.method == 'PATCH') return FakeReply(400, {'messages': ['Operação concluída não pode ser reagendada.']});
       return FakeReply(200, {'availability': 'UNAVAILABLE', 'safe': false, 'risks': []});
@@ -194,7 +188,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Reagendar'));
     await tester.pumpAndSettle();
-    expect(find.text('Operação concluída não pode ser reagendada.'), findsOneWidget);
-    expect(agenda.refreshed, 0);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    final entry = (await tester.runAsync(local.outbox))!.single;
+    expect(entry.state, OutboxStates.blocked);
+    expect(entry.lastError, 'Operação concluída não pode ser reagendada.');
   });
 }

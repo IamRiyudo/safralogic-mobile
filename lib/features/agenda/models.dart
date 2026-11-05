@@ -252,17 +252,27 @@ class LibraryItem {
 /// Item diagnóstico de uma visita: item da biblioteca + severidade.
 /// O backend liga o item à biblioteca pelo nome.
 class DiagnosticItem {
-  const DiagnosticItem({required this.name, required this.nivel, this.type});
+  const DiagnosticItem({required this.name, required this.nivel, this.type, this.libraryItemId});
 
   final String name;
   final String nivel;
   final String? type;
 
+  /// Id do item na biblioteca (o do servidor, ou o temporário de um item criado
+  /// sem sinal). Vale mais que o nome: sobrevive a um item renomeado em outro aparelho.
+  final int? libraryItemId;
+
   factory DiagnosticItem.fromJson(Map<String, dynamic> j) => DiagnosticItem(
         name: (j['name'] ?? '') as String,
         nivel: (j['nivel'] ?? 'LEVE') as String,
         type: j['type'] as String?,
+        libraryItemId: (j['libraryItemId'] ?? j['id']) as int?,
       );
 
-  Map<String, dynamic> toJson() => {'name': name, 'nivel': nivel, 'type': type};
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'nivel': nivel,
+        'type': type,
+        if (libraryItemId != null) 'libraryItemId': libraryItemId,
+      };
 }

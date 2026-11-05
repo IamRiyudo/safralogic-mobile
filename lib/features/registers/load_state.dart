@@ -21,7 +21,14 @@ class Loaded<T> {
 
   bool get isLoading => value == null && error == null;
 
-  bool get notFound => error is DioException && (error as DioException).response?.statusCode == 404;
+  bool get notFound =>
+      error is RecordNotOnDevice ||
+      (error is DioException && (error as DioException).response?.statusCode == 404);
+}
+
+/// O registro pedido não está no aparelho: foi excluído, ou nunca chegou.
+class RecordNotOnDevice implements Exception {
+  const RecordNotOnDevice();
 }
 
 /// Corpo de ficha enquanto o registro não chegou.

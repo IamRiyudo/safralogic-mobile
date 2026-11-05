@@ -84,8 +84,7 @@ class _RescheduleBodyState extends State<_RescheduleBody> {
       _error = null;
     });
     try {
-      await OperationsService(scope.api.dio).reschedule(widget.operation.id, _date, _time);
-      await scope.agenda.refresh();
+      await OperationsService(scope.local, scope.api.dio).reschedule(widget.operation.id, _date, _time);
       toast.show('Operação reagendada', description: widget.operation.type.label);
       navigator.pop(true);
     } catch (e) {
@@ -122,7 +121,7 @@ class _RescheduleBodyState extends State<_RescheduleBody> {
             FieldBox(text: _time, icon: LucideIcons.clock, onTap: _pickTime),
             const SizedBox(height: 16),
             WeatherRiskPanel(
-              service: OperationsService(AppScope.of(context).api.dio),
+              service: OperationsService(AppScope.of(context).local, AppScope.of(context).api.dio),
               fieldId: op.fieldId,
               type: op.type,
               date: _date,

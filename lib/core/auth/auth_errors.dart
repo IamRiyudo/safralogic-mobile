@@ -1,6 +1,10 @@
 /// O servidor recusou a renovação: é preciso entrar de novo.
 class SessionExpiredException implements Exception {}
 
+/// O dono da conta pediu a limpeza remota (aparelho perdido): o servidor recusou
+/// a renovação com o código `REMOTE_WIPE_REQUESTED`. O app apaga os dados locais.
+class RemoteWipeRequestedException implements Exception {}
+
 /// Sem conexão com o servidor (sem sinal, modo avião, backend fora do ar).
 class OfflineException implements Exception {}
 

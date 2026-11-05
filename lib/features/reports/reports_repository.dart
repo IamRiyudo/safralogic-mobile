@@ -3,153 +3,183 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../app_scope.dart';
 import '../../core/data/paged_list.dart';
+import '../../core/sync/engine/local_data.dart';
+import '../../core/sync/engine/record_store.dart';
 import 'report_models.dart';
 
-/// Quanto o servidor leva, no máximo, para montar um relatório com IA
-/// (`spring.http.client.read-timeout=300s`), mais folga de rede.
-const reportGenerationTimeout = Duration(seconds: 330);
+/// O relatório ainda está na fila: o PDF só existe depois que o servidor o gera.
+class ReportNotReadyException implements Exception {
+  const ReportNotReadyException();
+}
 
-/// Fala com `/reports` do backend.
-///
-/// A lista usa `GET /reports/paged` (branch `feat/backend-para-o-app`). Enquanto
-/// essa rota não está no servidor (404), cai para `GET /reports`, que devolve a
-/// lista inteira (ou, depois, uma página): os dois formatos são aceitos e a
-/// paginação de 20 em 20 vale nos dois, no cliente quando o servidor não pagina.
+/// O PDF não está guardado no aparelho e não há sinal para baixá-lo.
+class ReportNotCachedException implements Exception {
+  const ReportNotCachedException();
+}
+
+/// Relatórios do aparelho. A lista e o pedido de geração passam pelo banco local
+/// (o pedido sobe quando houver sinal); a montagem do PDF, com ou sem IA, acontece
+/// no servidor. O PDF já baixado fica na pasta da conta e abre sem sinal.
+/// O servidor leva até 300 s gerando com IA; a folga cobre a ida e a volta.
+const _generationWaitSeconds = 330;
+
 class ReportsRepository {
-  ReportsRepository({required this._dio, Future<Directory> Function()? tempDir})
-      : _tempDir = tempDir ?? getTemporaryDirectory;
+  ReportsRepository({
+    required this._local,
+    required this._dio,
+    Future<Directory> Function()? cacheDir,
+  }) : _cacheDir = cacheDir ?? getTemporaryDirectory;
+
+  /// Guarda os PDFs na pasta da conta aberta, que sai junto com a conta.
+  factory ReportsRepository.of(AppScope scope) {
+    return ReportsRepository(
+      local: scope.local,
+      dio: scope.api.dio,
+      cacheDir: () async => await scope.folder?.current() ?? await getTemporaryDirectory(),
+    );
+  }
 
   static const pageSize = 20;
+  static const _entity = 'reports';
 
+  final LocalData _local;
   final Dio _dio;
-  final Future<Directory> Function() _tempDir;
-
-  bool _pagedRouteMissing = false;
-  List<Report>? _wholeList;
+  final Future<Directory> Function() _cacheDir;
 
   /// Uma página do histórico, do mais recente ao mais antigo.
   Future<PageResult<Report>> listPage(int page) async {
-    if (!_pagedRouteMissing) {
-      try {
-        final response = await _dio.get<dynamic>(
-          '/reports/paged',
-          queryParameters: {'page': page, 'size': pageSize},
-        );
-        return _parse(response.data, page);
-      } on DioException catch (e) {
-        final status = e.response?.statusCode;
-        if (status != 404 && status != 405) rethrow;
-        _pagedRouteMissing = true;
-      }
-    }
-    if (page == 0) _wholeList = null;
-    // Lista inteira já baixada: as páginas seguintes saem dela, sem outro pedido.
-    final cached = _wholeList;
-    if (page > 0 && cached != null) return _slice(cached, page);
-    final response = await _dio.get<dynamic>(
-      '/reports',
-      queryParameters: {'page': page, 'size': pageSize},
+    final result = await _local.page(
+      _entity,
+      page: page,
+      size: pageSize,
+      order: LocalOrder.newestFirst,
     );
-    return _parse(response.data, page);
-  }
-
-  PageResult<Report> _parse(Object? data, int page) {
-    if (data is Map<String, dynamic>) {
-      return PageResult.fromJson(data, Report.fromJson);
-    }
-    // Lista inteira: ordena e fatia aqui.
-    final all = _wholeList ??= ((data as List?) ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(Report.fromJson)
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return _slice(all, page);
-  }
-
-  PageResult<Report> _slice(List<Report> all, int page) {
-    final from = (page * pageSize).clamp(0, all.length);
-    final to = (from + pageSize).clamp(0, all.length);
     return PageResult(
-      items: all.sublist(from, to),
-      totalElements: all.length,
-      pageNumber: page,
-      isLast: to >= all.length,
+      items: result.items.map(Report.fromJson).toList(),
+      totalElements: result.totalElements,
+      pageNumber: result.pageNumber,
+      isLast: result.isLast,
     );
   }
 
-  /// Gera o relatório. Com IA a chamada pode levar até 5 minutos; [cancel]
-  /// interrompe a espera (o servidor pode terminar mesmo assim).
-  Future<Report> generate({
+  /// Registra o pedido de relatório: aparece na lista na hora, como "na fila", e o
+  /// servidor monta o PDF quando o pedido subir. [clientRequestId] é gerado uma
+  /// vez por formulário: reenviar devolve o relatório já arquivado, sem refazer.
+  Future<Report> requestGeneration({
     required int farmId,
     required int fieldId,
     int? cycleId,
     required ReportType type,
     bool useAi = false,
     String? observation,
-    CancelToken? cancel,
+    required String clientRequestId,
+    DateTime? now,
   }) async {
     final note = observation?.trim();
-    final response = await _dio.post<Map<String, dynamic>>(
-      '/reports/generate',
+    final moment = now ?? DateTime.now();
+    final saved = await _local.create(
+      _entity,
       data: {
         'farmId': farmId,
-        'fieldIds': [fieldId],
+        'fieldId': fieldId,
         'cycleId': cycleId,
         'type': type.wire,
         'useAi': useAi,
         if (note != null && note.isNotEmpty) 'observation': note,
+        'fileName': 'relatorio-${type.wire}-${_stamp(moment)}.pdf',
+        'createdAt': moment.toIso8601String(),
       },
-      cancelToken: cancel,
-      options: Options(
-        receiveTimeout: reportGenerationTimeout,
-        sendTimeout: const Duration(seconds: 30),
+      request: SyncRequest(
+        method: 'POST',
+        path: '/reports/generate',
+        waitSeconds: _generationWaitSeconds,
+        body: {
+          'farmId': await _local.refOf('farms', farmId),
+          'fieldIds': [await _local.refOf('fields', fieldId)],
+          'cycleId': cycleId == null ? null : await _local.refOf('cycles', cycleId),
+          'type': type.wire,
+          'useAi': useAi,
+          if (note != null && note.isNotEmpty) 'observation': note,
+          'clientRequestId': clientRequestId,
+        },
       ),
     );
-    return Report.fromJson(response.data!);
+    return Report.fromJson(saved);
   }
 
-  /// Baixa o PDF com o token e guarda na pasta temporária do app. O arquivo
-  /// existente com o mesmo id é reaproveitado, pois o relatório não muda.
+  static String _stamp(DateTime d) =>
+      '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
+
+  /// O PDF no aparelho, ou nada se ainda não foi baixado.
+  Future<File?> cachedPdf(Report report) async {
+    final id = await _serverIdOf(report);
+    if (id == null) return null;
+    final file = await _fileOf(id);
+    return await file.exists() && await file.length() > 0 ? file : null;
+  }
+
+  /// Abre o PDF guardado ou o baixa com o token. O relatório não muda depois de
+  /// gerado, então o arquivo existente vale para sempre. Lança
+  /// [ReportNotReadyException] se o pedido ainda não subiu e
+  /// [ReportNotCachedException] se faltam o arquivo e o sinal.
   Future<File> downloadPdf(Report report) async {
-    final dir = Directory('${(await _tempDir()).path}/relatorios');
-    await dir.create(recursive: true);
-    final file = File('${dir.path}/${report.id}.pdf');
+    final id = await _serverIdOf(report);
+    if (id == null) throw const ReportNotReadyException();
+    final file = await _fileOf(id);
     if (await file.exists() && await file.length() > 0) return file;
-    final response = await _dio.get<List<int>>(
-      '/reports/${report.id}/pdf',
-      options: Options(
-        responseType: ResponseType.bytes,
-        receiveTimeout: const Duration(seconds: 120),
-      ),
-    );
+    final Response<List<int>> response;
+    try {
+      response = await _dio.get<List<int>>(
+        '/reports/$id/pdf',
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(seconds: 120),
+        ),
+      );
+    } on DioException catch (e) {
+      if (_noSignal(e)) throw const ReportNotCachedException();
+      rethrow;
+    }
     await file.writeAsBytes(response.data ?? const [], flush: true);
     return file;
   }
 
-  /// Safras do talhão (`GET /fields/{id}/cycles`, lista simples).
+  static bool _noSignal(DioException e) =>
+      e.type == DioExceptionType.connectionError ||
+      e.type == DioExceptionType.connectionTimeout ||
+      e.type == DioExceptionType.receiveTimeout ||
+      e.type == DioExceptionType.sendTimeout;
+
+  /// O id do servidor. A tela pode estar aberta com o id de quando o pedido ainda
+  /// estava na fila: o banco guarda o dado oficial depois da confirmação.
+  Future<int?> _serverIdOf(Report report) async {
+    if (report.id > 0) return report.id;
+    final current = await _local.byId(_entity, report.id);
+    final id = (current?['id'] as num?)?.toInt();
+    return id != null && id > 0 ? id : null;
+  }
+
+  Future<File> _fileOf(int id) async {
+    final dir = Directory('${(await _cacheDir()).path}/relatorios');
+    await dir.create(recursive: true);
+    return File('${dir.path}/$id.pdf');
+  }
+
+  /// Safras do talhão, do aparelho.
   Future<List<CycleInfo>> cyclesOf(int fieldId) async {
-    final response = await _dio.get<dynamic>('/fields/$fieldId/cycles');
-    final data = response.data;
-    final list = data is Map<String, dynamic> ? data['content'] : data;
-    return (list as List? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(CycleInfo.fromJson)
-        .toList();
+    final cycles = await _local.all('cycles', parentId: fieldId, order: LocalOrder.newestFirst);
+    return cycles.map(CycleInfo.fromJson).toList();
   }
 
   /// Produtor da fazenda, ou nulo se não der para achar (a mensagem do envio
   /// então sai sem o nome).
   Future<ProducerContact?> producerOfFarm(int farmId) async {
-    try {
-      final farm = await _dio.get<Map<String, dynamic>>('/farms/$farmId');
-      final producerId = (farm.data?['producerId'] as num?)?.toInt();
-      if (producerId == null) return null;
-      final producer = await _dio.get<Map<String, dynamic>>('/producers/$producerId');
-      final data = producer.data;
-      return data == null ? null : ProducerContact.fromJson(data);
-    } on DioException {
-      return null;
-    }
+    final farm = await _local.byId('farms', farmId);
+    final producerId = (farm?['producerId'] as num?)?.toInt();
+    if (producerId == null) return null;
+    final producer = await _local.byId('producers', producerId);
+    return producer == null ? null : ProducerContact.fromJson(producer);
   }
 }

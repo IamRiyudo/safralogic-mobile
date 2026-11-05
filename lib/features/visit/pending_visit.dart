@@ -3,7 +3,10 @@ import 'dart:math';
 import '../../core/uuid.dart';
 import '../agenda/models.dart';
 
-/// Visita registrada no aparelho e ainda não enviada (toda ou em parte).
+/// Visita da fila antiga em JSON (`fila_visitas.json`), registrada no aparelho e
+/// ainda não enviada (toda ou em parte). O app não grava mais nela: a visita agora
+/// nasce no banco. Fica só para a migração (`JsonQueueMigration`) ler o que uma
+/// versão anterior deixou.
 ///
 /// O envio acontece em etapas, e cada etapa fica gravada aqui, para que
 /// repetir o envio depois de uma falha nunca crie uma segunda visita:

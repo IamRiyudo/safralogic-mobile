@@ -2,9 +2,11 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
+import 'package:drift/remote.dart' show DriftRemoteException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/common.dart' show SqliteException;
 
 import '../storage/account_session.dart';
 import '../storage/json_store.dart';
@@ -60,6 +62,9 @@ class AccountDatabase implements AccountBound {
   final Future<Directory> Function() _baseDir;
   final DatabaseOpener _opener;
 
+  /// SQLITE_NOTADB: é como o sqlite3mc responde a uma chave errada.
+  static const _notADatabase = 26;
+
   Future<AppDatabase>? _opening;
   String? _openedFor;
 
@@ -72,7 +77,12 @@ class AccountDatabase implements AccountBound {
     if (account == null) throw StateError('Nenhuma conta aberta.');
     if (_openedFor != account) {
       _openedFor = account;
-      _opening = _open(account);
+      _opening = _open(account).catchError((Object error) {
+        // Erro passageiro: a próxima leitura tenta abrir de novo.
+        _openedFor = null;
+        _opening = null;
+        throw error;
+      });
     }
     return _opening!;
   }
@@ -92,10 +102,19 @@ class AccountDatabase implements AccountBound {
     }
     try {
       return await _connect(file, key);
-    } on Exception {
+    } on Exception catch (e) {
+      // Só a chave errada põe o arquivo de lado: disco cheio ou banco ocupado
+      // passam, e trocar a chave deixaria a fila ilegível para sempre.
+      if (!_isWrongKey(e)) rethrow;
       await _setAside(file);
       return _connect(file, await _keys.create(account));
     }
+  }
+
+  /// O banco roda em outro isolate: o erro do SQLite chega embrulhado.
+  static bool _isWrongKey(Exception error) {
+    final cause = error is DriftRemoteException ? error.remoteCause : error;
+    return cause is SqliteException && cause.resultCode == _notADatabase;
   }
 
   /// Força a primeira leitura aqui, onde dá para reagir a um arquivo ilegível.

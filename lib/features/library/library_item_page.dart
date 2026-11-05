@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
+import '../../core/uuid.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
@@ -32,6 +33,9 @@ class _LibraryItemPageState extends State<LibraryItemPage> {
   late LibraryType _type = _initialType;
   bool _saving = false;
   String? _error;
+
+  /// Uma chave por formulário: salvar duas vezes não cria dois itens.
+  final String _requestId = newUuid();
 
   bool get _editing => widget.item != null;
 
@@ -68,7 +72,11 @@ class _LibraryItemPageState extends State<LibraryItemPage> {
     try {
       final saved = _editing
           ? await widget.repository.update(widget.item!.id, name: _name.text, type: _type)
-          : await widget.repository.create(name: _name.text, type: _type);
+          : await widget.repository.create(
+              name: _name.text,
+              type: _type,
+              clientRequestId: _requestId,
+            );
       if (!mounted) return;
       toast.show('Item salvo', description: saved.name);
       Navigator.of(context).pop(saved);

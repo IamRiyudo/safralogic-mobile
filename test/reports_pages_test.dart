@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -11,30 +11,11 @@ import 'package:safralogic_mobile/features/reports/reports_page.dart';
 import 'package:safralogic_mobile/features/reports/reports_repository.dart';
 import 'package:safralogic_mobile/features/reports/send_report_page.dart';
 
-import 'reports_repository_test.dart' show reportJson, pageJson;
+import 'reports_repository_test.dart' show reportJson;
+import 'support/biblioteca_support.dart';
 import 'support/fake_backend.dart';
-import 'support/onda7_support.dart';
-
-/// Repositório com o PDF e o produtor trocados, para não tocar no disco.
-class _TestRepo extends ReportsRepository {
-  _TestRepo(Dio dio, {this.producer, this.pdfFails = false}) : super(dio: dio);
-
-  final ProducerContact? producer;
-  bool pdfFails;
-  int downloads = 0;
-
-  @override
-  Future<File> downloadPdf(Report report) async {
-    downloads++;
-    if (pdfFails) {
-      throw DioException(requestOptions: RequestOptions(), type: DioExceptionType.connectionError);
-    }
-    return File('/tmp/relatorio-${report.id}.pdf');
-  }
-
-  @override
-  Future<ProducerContact?> producerOfFarm(int farmId) async => producer;
-}
+import 'support/local_support.dart';
+import 'support/onda7_support.dart' show dioFor, sampleSnapshot;
 
 class _Shared {
   File? file;
@@ -50,7 +31,7 @@ class _Shared {
   }
 }
 
-Widget _pdfStub(BuildContext context, File file) => Text('PDF aberto: ${file.path}');
+Widget _pdfStub(BuildContext context, File file) => Text('PDF aberto: ${file.path.split('/').last}');
 
 /// Deixa abrir folhas, diálogos e telas sem `pumpAndSettle`, que não termina
 /// com o esqueleto pulsando.
@@ -59,46 +40,72 @@ Future<void> _settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 600));
 }
 
-/// Rola a lista até o item ficar na tela (a lista monta itens além da borda).
+/// Deixa o disco responder: cada passo de arquivo termina fora do relógio do teste
+/// e a continuação só roda no quadro seguinte.
+Future<void> _io(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
   await tester.scrollUntilVisible(finder, 400, scrollable: find.byType(Scrollable).first);
   await tester.ensureVisible(finder);
   await tester.pump();
 }
 
-QueryBackend _backend({
-  List<Map<String, dynamic>>? items,
-  int? total,
-  FakeReply Function(QueryRequest)? other,
-}) {
-  final list = items ?? [reportJson(1), reportJson(2, useAi: true, type: 'management')];
-  return QueryBackend((r) {
-    if (r.path == '/reports/paged') {
-      return FakeReply(200, pageJson(list, page: (r.query['page'] as int?) ?? 0, total: total ?? list.length));
+class _Env {
+  _Env(this.local, this.tmp, this.repo, this.agenda);
+  final TestLocal local;
+  final Directory tmp;
+  final ReportsRepository repo;
+  final StubAgenda agenda;
+
+  /// PDF já baixado deste relatório.
+  void cache(int id) => File('${tmp.path}/relatorios/$id.pdf')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('%PDF-1.4');
+}
+
+Future<_Env> _env(
+  WidgetTester tester, {
+  List<Map<String, dynamic>> reports = const [],
+  Dio? dio,
+}) async {
+  final local = TestLocal();
+  addTearDown(local.close);
+  final tmp = Directory.systemTemp.createTempSync('relatorios_pages');
+  addTearDown(() => tmp.deleteSync(recursive: true));
+  await tester.runAsync(() async {
+    await seedFarmTree(local);
+    for (final r in reports) {
+      await seedIndexed(local, 'reports', r);
     }
-    if (r.path == '/fields/3/cycles') {
-      return FakeReply(200, [
-        {'id': 11, 'name': 'Soja 2025/26', 'status': 'ACTIVE'},
-        {'id': 10, 'name': 'Milho 2025', 'status': 'COMPLETED'},
-      ]);
-    }
-    return other?.call(r) ?? FakeReply(404);
   });
+  final snapshot = sampleSnapshot();
+  final repo = ReportsRepository(
+    local: local.data,
+    dio: dio ?? dioFor(FakeBackend.offline()),
+    cacheDir: () async => tmp,
+  );
+  return _Env(local, tmp, repo, StubAgenda(farms: snapshot.farms, fields: snapshot.fields));
+}
+
+Future<List<Map<String, dynamic>>> _requests(WidgetTester tester, TestLocal local) async {
+  final entries = (await tester.runAsync(local.outbox))!;
+  return [for (final e in entries) jsonDecode(e.payloadJson) as Map<String, dynamic>];
 }
 
 void main() {
   group('lista', () {
     for (final w in [320.0, 390.0, 1024.0]) {
       testWidgets('mostra relatórios, talhão, fazenda e selo escrito em $w px', (tester) async {
-        final backend = _backend(items: [
+        final env = await _env(tester, reports: [
           reportJson(1),
-          reportJson(2, farmId: 2, fieldId: 5, useAi: true, type: 'full-season'),
+          reportJson(2, farmId: 2, fieldId: 5, useAi: true, type: 'full-season', at: '2026-11-04T10:00:00'),
         ]);
-        await pumpInScope(
-          tester,
-          ReportsPage(repository: _TestRepo(dioFor(backend))),
-          width: w,
-        );
+        await pumpWithLocal(tester, ReportsPage(repository: env.repo), env.local, width: w, agenda: env.agenda);
         await _settle(tester);
 
         expect(find.text('Documentação e relatórios'), findsOneWidget);
@@ -114,90 +121,58 @@ void main() {
       });
     }
 
+    testWidgets('safra do relatório aparece pelo nome, lida do aparelho', (tester) async {
+      final env = await _env(tester, reports: [reportJson(1, cycleId: 11)]);
+      await pumpWithLocal(tester, ReportsPage(repository: env.repo), env.local, agenda: env.agenda);
+      await _settle(tester);
+
+      expect(find.text('Soja 2025/26'), findsOneWidget);
+    });
+
     testWidgets('sem relatório: estado vazio com a próxima ação', (tester) async {
-      final backend = _backend(items: const []);
-      await pumpInScope(tester, ReportsPage(repository: _TestRepo(dioFor(backend))));
+      final env = await _env(tester);
+      await pumpWithLocal(tester, ReportsPage(repository: env.repo), env.local, agenda: env.agenda);
       await _settle(tester);
 
       expect(find.text('Nenhum relatório gerado ainda'), findsNWidgets(2)); // subtítulo e vazio
       expect(find.text('Gerar o primeiro'), findsOneWidget);
     });
 
-    testWidgets('sem sinal: erro escrito na tela e "Tentar de novo" recupera', (tester) async {
-      var online = false;
-      final backend = QueryBackend((r) {
-        if (!online) throw StateError('offline');
-        return FakeReply(200, pageJson([reportJson(1)]));
-      });
-      await pumpInScope(tester, ReportsPage(repository: _TestRepo(dioFor(backend))));
+    testWidgets('sem sinal a lista abre igual, sem aviso de erro', (tester) async {
+      final env = await _env(tester, reports: [reportJson(1)]);
+      await pumpWithLocal(tester, ReportsPage(repository: env.repo), env.local, offline: true, agenda: env.agenda);
       await _settle(tester);
 
-      expect(find.textContaining('Sem sinal com o servidor'), findsOneWidget);
-      online = true;
-      await tester.tap(find.text('Tentar de novo'));
-      await _settle(tester);
-
-      expect(find.textContaining('Sem sinal'), findsNothing);
       expect(find.text('Relatório de Visita Técnica'), findsOneWidget);
+      expect(find.text('Tentar de novo'), findsNothing);
     });
 
     testWidgets('lista de 45: 20 por página e "Carregar mais" acrescenta a seguinte', (tester) async {
-      final backend = QueryBackend((r) {
-        final page = r.query['page'] as int;
-        final count = page == 2 ? 5 : 20;
-        return FakeReply(
-          200,
-          pageJson(
-            [for (var i = 0; i < count; i++) reportJson(page * 20 + i + 1)],
-            page: page,
-            total: 45,
-            last: page == 2,
-          ),
-        );
-      });
-      await pumpInScope(tester, ReportsPage(repository: _TestRepo(dioFor(backend))));
+      final env = await _env(tester, reports: [
+        for (var i = 1; i <= 45; i++) reportJson(i, at: '2026-10-01T${(i % 24).toString().padLeft(2, '0')}:${(i ~/ 24).toString().padLeft(2, '0')}:00'),
+      ]);
+      await pumpWithLocal(tester, ReportsPage(repository: env.repo), env.local, agenda: env.agenda);
       await _settle(tester);
 
-      expect(find.text('45 relatórios gerados'), findsOneWidget);
       await _reveal(tester, find.text('Carregar mais'));
       expect(find.text('Mostrando 1–20 de 45'), findsOneWidget);
-
       await tester.tap(find.text('Carregar mais'));
       await _settle(tester);
 
-      expect(backend.last.query, {'page': 1, 'size': 20});
       await _reveal(tester, find.textContaining('Mostrando 1–40'));
       expect(find.text('Mostrando 1–40 de 45'), findsOneWidget);
     });
 
-    testWidgets('falha na página seguinte mantém o que já carregou e oferece nova tentativa', (tester) async {
-      var failSecond = true;
-      final backend = QueryBackend((r) {
-        final page = r.query['page'] as int;
-        if (page == 1 && failSecond) return FakeReply(500, {'message': 'Banco indisponível'});
-        return FakeReply(
-          200,
-          pageJson([for (var i = 0; i < 20; i++) reportJson(page * 20 + i + 1)], page: page, total: 40, last: page == 1),
-        );
-      });
-      await pumpInScope(tester, ReportsPage(repository: _TestRepo(dioFor(backend))));
-      await _settle(tester);
-      await _reveal(tester, find.text('Carregar mais'));
-      await tester.tap(find.text('Carregar mais'));
-      await _settle(tester);
-
-      await _reveal(tester, find.text('Banco indisponível'));
-      expect(find.text('Mostrando 1–20 de 40'), findsOneWidget);
-      failSecond = false;
-      await tester.tap(find.text('Tentar de novo'));
-      await _settle(tester);
-      await _reveal(tester, find.textContaining('Mostrando 1–40'));
-      expect(find.text('Mostrando 1–40 de 40'), findsOneWidget);
-    });
-
-    testWidgets('toque na linha abre Ver PDF e Enviar; Ver PDF baixa e mostra o visor', (tester) async {
-      final repo = _TestRepo(dioFor(_backend()));
-      await pumpInScope(tester, ReportsPage(repository: repo, viewerBuilder: _pdfStub));
+    testWidgets('toque na linha abre Ver PDF e Enviar; Ver PDF abre o arquivo já baixado', (tester) async {
+      final env = await _env(tester, reports: [reportJson(1)]);
+      env.cache(1);
+      await pumpWithLocal(
+        tester,
+        ReportsPage(repository: env.repo, viewerBuilder: _pdfStub),
+        env.local,
+        offline: true,
+        agenda: env.agenda,
+      );
       await _settle(tester);
 
       await tester.tap(find.text('Relatório de Visita Técnica'));
@@ -206,21 +181,27 @@ void main() {
       expect(find.text('Enviar ao produtor'), findsOneWidget);
 
       await tester.tap(find.text('Ver PDF'));
-      await _settle(tester);
+      await _io(tester);
 
-      expect(repo.downloads, 1);
-      expect(find.text('PDF aberto: /tmp/relatorio-1.pdf'), findsOneWidget);
+      expect(find.text('PDF aberto: 1.pdf'), findsOneWidget);
     });
   });
 
   group('gerar', () {
-    Future<QueryBackend> openGenerate(WidgetTester tester, {double width = 390, FakeReply Function(QueryRequest)? other}) async {
-      final backend = _backend(other: other);
-      await pumpInScope(tester, ReportsPage(repository: _TestRepo(dioFor(backend))), width: width);
+    Future<_Env> openGenerate(WidgetTester tester, {double width = 390, bool offline = true}) async {
+      final env = await _env(tester);
+      await pumpWithLocal(
+        tester,
+        ReportsPage(repository: env.repo),
+        env.local,
+        width: width,
+        offline: offline,
+        agenda: env.agenda,
+      );
       await _settle(tester);
       await tester.tap(find.text('Gerar relatório'));
       await _settle(tester);
-      return backend;
+      return env;
     }
 
     Future<void> choose(WidgetTester tester, String boxText, String option) async {
@@ -230,29 +211,23 @@ void main() {
       await _settle(tester);
     }
 
-    testWidgets('sem escolher fazenda e talhão: erro escrito, nenhum pedido', (tester) async {
-      final backend = await openGenerate(tester);
+    testWidgets('sem escolher fazenda e talhão: erro escrito, nada na fila', (tester) async {
+      final env = await openGenerate(tester);
 
       await tester.tap(find.text('Gerar PDF'));
       await _settle(tester);
 
       expect(find.text('Escolha a fazenda.'), findsOneWidget);
       expect(find.text('Escolha o talhão do relatório.'), findsOneWidget);
-      expect(backend.where('POST', '/reports/generate'), isEmpty);
+      expect(await _requests(tester, env.local), isEmpty);
     });
 
-    testWidgets('fluxo completo: cascata, progresso honesto, sucesso e lista atualizada', (tester) async {
-      final backend = await openGenerate(
-        tester,
-        other: (r) => r.path == '/reports/generate'
-            ? FakeReply(201, reportJson(3, type: 'management', useAi: true))
-            : FakeReply(404),
-      );
+    testWidgets('sem sinal: cascata pelo aparelho, pedido guardado, volta para a lista com "Na fila"', (tester) async {
+      final env = await openGenerate(tester);
 
       expect(find.text('Escolha o talhão antes'), findsOneWidget);
       await choose(tester, 'Selecione', 'Fazenda Boa Vista');
       await choose(tester, 'Selecione', 'Talhão 1');
-      expect(backend.where('GET', '/fields/3/cycles'), hasLength(1));
       expect(find.text('Nenhuma (opcional)'), findsOneWidget);
       await choose(tester, 'Nenhuma (opcional)', 'Soja 2025/26');
       await choose(tester, 'Relatório de Visita Técnica', 'Relatório de Manejo');
@@ -260,124 +235,47 @@ void main() {
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'Voltar em 15 dias');
 
-      backend.gate = Completer<void>();
       await tester.tap(find.text('Gerar PDF'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 3));
-
-      expect(find.text('Gerando o relatório'), findsOneWidget);
-      expect(find.text('Com a síntese da IA pode levar até 5 minutos.'), findsOneWidget);
-      expect(find.textContaining('Precisa de sinal durante toda a geração'), findsOneWidget);
-      expect(find.text('Esperando há 0:03'), findsOneWidget);
-      expect(find.text('Gerar PDF'), findsNothing);
-      expect(backend.last.body, {
-        'farmId': 1,
-        'fieldIds': [3],
-        'cycleId': 11,
-        'type': 'management',
-        'useAi': true,
-        'observation': 'Voltar em 15 dias',
-      });
-
-      final before = backend.where('GET', '/reports/paged').length;
-      backend.gate!.complete();
       await _settle(tester);
-
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Relatório gerado'), findsOneWidget);
-      expect(backend.where('GET', '/reports/paged').length, before + 1);
-    });
-
-    testWidgets('cancelar a espera pergunta, interrompe e avisa que o relatório pode aparecer na lista', (tester) async {
-      final backend = await openGenerate(tester);
-      await choose(tester, 'Selecione', 'Fazenda Boa Vista');
-      await choose(tester, 'Selecione', 'Talhão 2');
-
-      backend.gate = Completer<void>();
-      await tester.tap(find.text('Gerar PDF'));
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Sem a síntese da IA costuma levar poucos segundos.'), findsOneWidget);
-
-      await tester.tap(find.text('Cancelar'));
-      await _settle(tester);
-      expect(find.text('Cancelar a geração?'), findsOneWidget);
-      await tester.tap(find.text('Cancelar geração'));
-      await _settle(tester);
-
-      expect(find.textContaining('Espera cancelada'), findsOneWidget);
-      expect(find.text('Gerar PDF'), findsOneWidget);
-    });
-
-    testWidgets('"Continuar esperando" mantém a geração', (tester) async {
-      final backend = await openGenerate(tester);
-      await choose(tester, 'Selecione', 'Fazenda Boa Vista');
-      await choose(tester, 'Selecione', 'Talhão 2');
-      backend.gate = Completer<void>();
-      await tester.tap(find.text('Gerar PDF'));
       await tester.pump(const Duration(seconds: 1));
 
-      await tester.tap(find.text('Cancelar'));
-      await _settle(tester);
-      await tester.tap(find.text('Continuar esperando'));
-      await _settle(tester);
+      final request = (await _requests(tester, env.local)).single;
+      expect(request['method'], 'POST');
+      expect(request['path'], '/reports/generate');
+      final body = request['body'] as Map<String, dynamic>;
+      expect(body, containsPair('farmId', 1));
+      expect(body, containsPair('fieldIds', [3]));
+      expect(body, containsPair('cycleId', 11));
+      expect(body, containsPair('type', 'management'));
+      expect(body, containsPair('useAi', true));
+      expect(body, containsPair('observation', 'Voltar em 15 dias'));
+      expect(body['clientRequestId'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
 
-      expect(find.text('Gerando o relatório'), findsOneWidget);
-      backend.gate!.complete();
-      await _settle(tester);
-      expect(find.text('Gerar PDF'), findsOneWidget); // o servidor respondeu 404 e a tela voltou
+      expect(find.text('Pedido de relatório guardado'), findsOneWidget);
+      expect(find.text('Gerar relatório'), findsOneWidget); // voltou à lista
+      expect(find.text('Na fila'), findsOneWidget);
+      expect(find.text('Relatório de Manejo'), findsWidgets);
     });
 
-    testWidgets('cair o sinal durante a geração: texto de rede e aviso para conferir a lista', (tester) async {
-      final backend = await openGenerate(
-        tester,
-        other: (r) => r.path == '/reports/generate' ? throw StateError('offline') : FakeReply(404),
-      );
+    testWidgets('não há mais tela de espera nem cancelamento', (tester) async {
+      await openGenerate(tester);
       await choose(tester, 'Selecione', 'Fazenda Boa Vista');
       await choose(tester, 'Selecione', 'Talhão 2');
 
       await tester.tap(find.text('Gerar PDF'));
       await _settle(tester);
 
-      expect(backend.where('POST', '/reports/generate'), hasLength(1));
-      expect(find.textContaining('Sem sinal com o servidor'), findsOneWidget);
-      expect(find.textContaining('confira a lista antes de gerar de novo'), findsOneWidget);
-      expect(find.text('Gerar PDF'), findsOneWidget);
+      expect(find.text('Gerando o relatório'), findsNothing);
+      expect(find.text('Cancelar'), findsNothing);
     });
 
-    testWidgets('erro do servidor mostra a mensagem dele', (tester) async {
-      await openGenerate(
-        tester,
-        other: (r) => r.path == '/reports/generate'
-            ? FakeReply(400, {'message': 'O talhão não tem visitas no período.'})
-            : FakeReply(404),
-      );
-      await tester.tap(find.text('Selecione'));
-      await _settle(tester);
-      await tester.tap(find.text('Fazenda Boa Vista'));
-      await _settle(tester);
-      await tester.tap(find.text('Selecione'));
-      await _settle(tester);
-      await tester.tap(find.text('Talhão 2'));
-      await _settle(tester);
-
-      await tester.tap(find.text('Gerar PDF'));
-      await _settle(tester);
-
-      expect(find.text('O talhão não tem visitas no período.'), findsOneWidget);
-    });
-
-    for (final w in [320.0, 390.0, 1024.0]) {
+    for (final w in [320.0, 390.0]) {
       testWidgets('formulário com fazenda e talhão de pior caso em $w px, sem estouro', (tester) async {
-        final backend = await openGenerate(tester, width: w);
+        await openGenerate(tester, width: w);
         await choose(tester, 'Selecione', 'Fazenda Santa Maria do Rio Preto Grande do Sul Agropecuária e Participações');
-        await choose(tester, 'Selecione',
-            'Talhão da Várzea Baixa junto ao Córrego Água Fria, lado esquerdo da estrada principal');
-        backend.gate = Completer<void>();
-        await tester.tap(find.text('Gerar PDF'));
-        await tester.pump(const Duration(seconds: 1));
+        await choose(tester, 'Selecione', 'Talhão da Várzea Baixa junto ao Córrego Água Fria, lado esquerdo da estrada principal');
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Gerando o relatório'), findsOneWidget);
       });
     }
   });
@@ -385,62 +283,91 @@ void main() {
   group('PDF', () {
     final report = Report.fromJson(reportJson(7));
 
-    testWidgets('baixa, abre o visor e compartilha o arquivo', (tester) async {
-      final repo = _TestRepo(dioFor(_backend()));
+    testWidgets('já baixado abre sem sinal e compartilha o arquivo', (tester) async {
+      final env = await _env(tester);
+      env.cache(7);
       final shared = _Shared();
-      await pumpInScope(
+      await pumpWithLocal(
         tester,
-        ReportPdfPage(report: report, repository: repo, viewerBuilder: _pdfStub, share: shared.call),
+        ReportPdfPage(report: report, repository: env.repo, viewerBuilder: _pdfStub, share: shared.call),
+        env.local,
+        offline: true,
       );
-      await tester.pump();
-      await tester.pump();
+      await _io(tester);
 
-      expect(find.text('PDF aberto: /tmp/relatorio-7.pdf'), findsOneWidget);
+      expect(find.text('PDF aberto: 7.pdf'), findsOneWidget);
       await tester.tap(find.byTooltip('Compartilhar PDF'));
       await tester.pump();
 
       expect(shared.calls, 1);
-      expect(shared.file!.path, '/tmp/relatorio-7.pdf');
+      expect(shared.file!.path, endsWith('/relatorios/7.pdf'));
       expect(shared.subject, 'Relatório de Visita Técnica');
     });
 
-    testWidgets('sem sinal: erro escrito e "Tentar de novo" abre o PDF', (tester) async {
-      final repo = _TestRepo(dioFor(_backend()), pdfFails: true);
-      await pumpInScope(
+    testWidgets('sem arquivo e sem sinal: mensagem clara, e "Tentar de novo" abre quando o PDF chega', (tester) async {
+      final env = await _env(tester);
+      await pumpWithLocal(
         tester,
-        ReportPdfPage(report: report, repository: repo, viewerBuilder: _pdfStub),
+        ReportPdfPage(report: report, repository: env.repo, viewerBuilder: _pdfStub),
+        env.local,
+        offline: true,
       );
-      await tester.pump();
-      await tester.pump();
+      await _io(tester);
 
-      expect(find.textContaining('Sem sinal com o servidor'), findsOneWidget);
+      expect(find.textContaining('Sem sinal, e este PDF ainda não foi baixado neste aparelho'), findsOneWidget);
       expect(find.byTooltip('Compartilhar PDF'), findsNothing);
 
-      repo.pdfFails = false;
+      env.cache(7);
       await tester.tap(find.text('Tentar de novo'));
-      await tester.pump();
-      await tester.pump();
+      await _io(tester);
 
-      expect(find.textContaining('PDF aberto'), findsOneWidget);
-      expect(repo.downloads, 2);
+      expect(find.text('PDF aberto: 7.pdf'), findsOneWidget);
+    });
+
+    testWidgets('relatório na fila: diz que o PDF é gerado no servidor', (tester) async {
+      final env = await _env(tester);
+      final pending = (await tester.runAsync(
+        () => env.repo.requestGeneration(farmId: 1, fieldId: 3, type: ReportType.visit, clientRequestId: 'k'),
+      ))!;
+      await pumpWithLocal(
+        tester,
+        ReportPdfPage(report: pending, repository: env.repo, viewerBuilder: _pdfStub),
+        env.local,
+        offline: true,
+      );
+      await _io(tester);
+
+      expect(find.textContaining('ainda está na fila'), findsOneWidget);
     });
   });
 
   group('enviar', () {
     final report = Report.fromJson(reportJson(7));
 
-    testWidgets('mensagem sai com o nome do produtor, contato à vista e PDF anexado ao compartilhar', (tester) async {
-      final shared = _Shared();
-      final repo = _TestRepo(
-        dioFor(_backend()),
-        producer: const ProducerContact(name: 'João Pereira', whatsapp: '62999990000', email: 'joao@exemplo.com'),
-      );
-      await pumpInScope(
+    Future<void> pumpSend(
+      WidgetTester tester,
+      _Env env,
+      _Shared shared, {
+      Report? target,
+      bool offline = false,
+      double width = 390,
+      String fieldName = 'Talhão 1',
+    }) async {
+      await pumpWithLocal(
         tester,
-        SendReportPage(report: report, repository: repo, fieldName: 'Talhão 1', share: shared.call),
+        SendReportPage(report: target ?? report, repository: env.repo, fieldName: fieldName, share: shared.call),
+        env.local,
+        offline: offline,
+        width: width,
       );
-      await tester.pump();
-      await tester.pump();
+      await _io(tester);
+    }
+
+    testWidgets('mensagem sai com o produtor do aparelho, contato à vista e PDF anexado', (tester) async {
+      final env = await _env(tester);
+      env.cache(7);
+      final shared = _Shared();
+      await pumpSend(tester, env, shared);
 
       expect(find.text('62999990000'), findsOneWidget);
       expect(find.text('joao@exemplo.com'), findsOneWidget);
@@ -450,78 +377,84 @@ void main() {
       );
 
       await tester.tap(find.text('Compartilhar PDF e mensagem'));
-      await tester.pump();
-      await tester.pump();
+      await _io(tester);
 
       expect(shared.calls, 1);
-      expect(shared.file!.path, '/tmp/relatorio-7.pdf');
+      expect(shared.file!.path, endsWith('/relatorios/7.pdf'));
       expect(shared.text, startsWith('Olá, João Pereira!'));
       expect(shared.subject, 'Relatório de Visita Técnica - Talhão 1');
     });
 
     testWidgets('produtor não encontrado: aviso e mensagem genérica, o envio continua possível', (tester) async {
+      final env = await _env(tester);
+      env.cache(7);
       final shared = _Shared();
-      await pumpInScope(
-        tester,
-        SendReportPage(
-          report: report,
-          repository: _TestRepo(dioFor(_backend())),
-          fieldName: 'Talhão 1',
-          share: shared.call,
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+      await pumpSend(tester, env, shared, target: Report.fromJson(reportJson(7, farmId: 99)));
 
       expect(find.textContaining('Não achamos o contato do produtor'), findsOneWidget);
       await tester.tap(find.text('Compartilhar PDF e mensagem'));
-      await tester.pump();
-      await tester.pump();
+      await _io(tester);
       expect(shared.text, startsWith('Olá! Segue'));
     });
 
-    testWidgets('PDF que não baixa: erro na tela e nada é compartilhado', (tester) async {
+    testWidgets('sem sinal conhecido: avisa que enviar exige sinal e não abre o compartilhar', (tester) async {
+      final env = await _env(tester);
+      env.cache(7);
       final shared = _Shared();
-      await pumpInScope(
-        tester,
-        SendReportPage(
-          report: report,
-          repository: _TestRepo(dioFor(_backend()), pdfFails: true),
-          fieldName: 'Talhão 1',
-          share: shared.call,
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+      await pumpSend(tester, env, shared, offline: true);
 
       await tester.tap(find.text('Compartilhar PDF e mensagem'));
       await tester.pump();
+
+      expect(find.textContaining('Para enviar por WhatsApp ou e-mail é preciso estar conectado'), findsOneWidget);
+      expect(shared.calls, 0);
+    });
+
+    testWidgets('PDF que nunca foi baixado e sem sinal: mesma mensagem, nada é compartilhado', (tester) async {
+      final env = await _env(tester);
+      final shared = _Shared();
+      await pumpSend(tester, env, shared);
+
+      await tester.tap(find.text('Compartilhar PDF e mensagem'));
+      await _io(tester);
+
+      expect(find.textContaining('Para enviar por WhatsApp ou e-mail é preciso estar conectado'), findsOneWidget);
+      expect(shared.calls, 0);
+    });
+
+    testWidgets('relatório ainda na fila não pode ser enviado', (tester) async {
+      final env = await _env(tester);
+      final pending = (await tester.runAsync(
+        () => env.repo.requestGeneration(farmId: 1, fieldId: 3, type: ReportType.visit, clientRequestId: 'k'),
+      ))!;
+      final shared = _Shared();
+      await pumpSend(tester, env, shared, target: pending);
+
+      await tester.tap(find.text('Compartilhar PDF e mensagem'));
       await tester.pump();
 
-      expect(find.textContaining('Sem sinal com o servidor'), findsOneWidget);
+      expect(find.textContaining('ainda está na fila'), findsOneWidget);
       expect(shared.calls, 0);
     });
 
     for (final w in [320.0, 1024.0]) {
       testWidgets('tela de envio em $w px, sem estouro', (tester) async {
-        await pumpInScope(
+        final env = await _env(tester);
+        await pumpSend(
           tester,
-          SendReportPage(
-            report: report,
-            repository: _TestRepo(dioFor(_backend()), producer: const ProducerContact(name: 'Produtor com nome muito comprido para testar quebra de linha na tela')),
-            fieldName: 'Talhão da Várzea Baixa junto ao Córrego Água Fria, lado esquerdo da estrada principal',
-          ),
+          env,
+          _Shared(),
           width: w,
+          fieldName: 'Talhão da Várzea Baixa junto ao Córrego Água Fria, lado esquerdo da estrada principal',
         );
-        await tester.pump();
-        await tester.pump();
         expect(tester.takeException(), isNull);
       });
     }
   });
 
   testWidgets('GenerateReportPage sozinha cabe em 320 px', (tester) async {
-    await pumpInScope(tester, GenerateReportPage(repository: _TestRepo(dioFor(_backend()))), width: 320);
+    final env = await _env(tester);
+    await pumpWithLocal(tester, GenerateReportPage(repository: env.repo), env.local, width: 320, agenda: env.agenda);
     expect(tester.takeException(), isNull);
     expect(find.text('Fazenda'), findsOneWidget);
   });

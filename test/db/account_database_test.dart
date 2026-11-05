@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show LazyDatabase;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/db/account_database.dart';
@@ -84,6 +85,43 @@ void main() {
 
     expect(await savedRows(), 0);
     expect(databases.recoveredFromLostKey.value, isTrue);
+  });
+
+  test('erro passageiro ao abrir não troca a chave nem põe o arquivo de lado', () async {
+    folder.open('conta-a');
+    await saveRow('fazendas');
+    databases.closeAccount();
+    final file = File('${base.path}/contas/${folder.name}/app.db');
+    final key = await keys.read(folder.name!);
+    var failing = true;
+    final flaky = AccountDatabase(
+      folder: folder,
+      keys: keys,
+      baseDir: () async => base,
+      opener: (f, k) => failing
+          ? LazyDatabase(() async => throw const FileSystemException('disco ocupado'))
+          : openEncrypted(f, k),
+    );
+    addTearDown(flaky.closeAccount);
+
+    await expectLater(flaky.current, throwsA(isA<FileSystemException>()));
+
+    expect(await file.exists(), isTrue);
+    expect(await keys.read(folder.name!), key);
+    expect(flaky.recoveredFromLostKey.value, isFalse);
+    failing = false;
+    final db = await flaky.current;
+    expect((await db.select(db.syncCursors).get()).length, 1, reason: 'abre depois que o erro passa');
+  });
+
+  test('a conversa solta do assistente entra na pasta da conta', () async {
+    final loose = File('${base.path}/assistant_conta-a.json')..writeAsStringSync('[]');
+
+    folder.open('conta-a');
+    final dir = await folder.current();
+
+    expect(await loose.exists(), isFalse);
+    expect(await File('${dir!.path}/assistant_conta-a.json').exists(), isTrue);
   });
 
   test('destruir apaga banco e chave da conta', () async {

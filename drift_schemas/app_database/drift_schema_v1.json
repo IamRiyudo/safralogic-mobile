@@ -46,6 +46,22 @@
             "dsl_features": []
           },
           {
+            "name": "temp_id",
+            "getter_name": "tempId",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": null,
+            "defaultConstraints": "UNIQUE",
+            "dialectAwareDefaultConstraints": {
+              "sqlite": "UNIQUE"
+            },
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "unique"
+            ]
+          },
+          {
             "name": "parent_local_id",
             "getter_name": "parentLocalId",
             "moor_type": "string",
@@ -423,7 +439,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"local_records\" (\"local_id\" TEXT NOT NULL, \"entity\" TEXT NOT NULL, \"server_id\" INTEGER NULL, \"parent_local_id\" TEXT NULL, \"day\" INTEGER NULL, \"sort_key\" TEXT NULL, \"search_text\" TEXT NULL, \"data_json\" TEXT NOT NULL, \"etag\" TEXT NULL, \"deleted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"deleted\" IN (0, 1)), \"updated_at\" INTEGER NOT NULL, PRIMARY KEY (\"local_id\"), UNIQUE (\"entity\", \"server_id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"local_records\" (\"local_id\" TEXT NOT NULL, \"entity\" TEXT NOT NULL, \"server_id\" INTEGER NULL, \"temp_id\" INTEGER NULL UNIQUE, \"parent_local_id\" TEXT NULL, \"day\" INTEGER NULL, \"sort_key\" TEXT NULL, \"search_text\" TEXT NULL, \"data_json\" TEXT NOT NULL, \"etag\" TEXT NULL, \"deleted\" INTEGER NOT NULL DEFAULT 0 CHECK (\"deleted\" IN (0, 1)), \"updated_at\" INTEGER NOT NULL, PRIMARY KEY (\"local_id\"), UNIQUE (\"entity\", \"server_id\"));"
         }
       ]
     },

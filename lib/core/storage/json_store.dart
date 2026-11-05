@@ -25,7 +25,7 @@ class AccountFolder {
   void open(String accountId) {
     final name = base64Url.encode(utf8.encode(accountId));
     _name = name;
-    _ready = _prepare(name);
+    _ready = _prepare(name, accountId);
   }
 
   void close() => _name = null;
@@ -46,7 +46,7 @@ class AccountFolder {
 
   /// A primeira conta depois da atualização adota as filas soltas, para não
   /// perder envio. O retrato solto é apagado: ele não sabe de quem é.
-  Future<void> _prepare(String name) async {
+  Future<void> _prepare(String name, String accountId) async {
     final base = await _baseDir();
     final dir = await _dirOf(name);
     await dir.create(recursive: true);
@@ -60,6 +60,12 @@ class AccountFolder {
     for (final file in _rebuildableFiles) {
       final loose = File('${base.path}/$file.json');
       if (await loose.exists()) await loose.delete();
+    }
+    // A conversa com o assistente tem dono: entra na pasta dele e sai junto no "Sair".
+    final chat = File('${base.path}/assistant_$accountId.json');
+    final ownedChat = File('${dir.path}/assistant_$accountId.json');
+    if (await chat.exists() && !await ownedChat.exists()) {
+      await chat.rename(ownedChat.path);
     }
   }
 }

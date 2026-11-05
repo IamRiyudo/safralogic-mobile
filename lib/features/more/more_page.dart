@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
-import '../../core/sync/sync_job.dart';
+import '../../core/db/app_database.dart' show OutboxKinds;
+import '../../core/sync/pending_sends.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
@@ -12,52 +13,49 @@ import '../library/library_page.dart';
 import '../profile/profile_page.dart';
 import '../reports/reports_page.dart';
 import '../settings/settings_page.dart';
+import '../sync/pending_sends_page.dart';
 
 /// Aba Mais: o que se usa de vez em quando.
 class MorePage extends StatelessWidget {
   const MorePage({super.key});
 
-  static String _unsentMessage(int visits, List<SyncJob> jobs) {
-    if (jobs.isEmpty) {
-      return visits == 0
-          ? 'Os dados guardados neste aparelho serão apagados.'
-          : visits == 1
-              ? 'Há 1 visita ainda não enviada. Se sair agora, ela será perdida.'
-              : 'Há $visits visitas ainda não enviadas. Se sair agora, elas serão perdidas.';
-    }
-    final operations = jobs.where((j) => j.kind == SyncKinds.createOperation).length;
-    final finalizations = jobs.length - operations;
+  /// O que ainda não subiu, escrito por tipo. Sair apagando perde tudo isso.
+  static String _unsentMessage(List<PendingItem> pending) {
+    if (pending.isEmpty) return 'Os dados guardados neste aparelho serão apagados.';
+    int count(bool Function(PendingItem) test) => pending.where(test).length;
+    final visits = count((i) => i.entity == 'visits' && i.kind == OutboxKinds.create);
+    final operations = count((i) => i.entity == 'operations' && i.kind == OutboxKinds.create);
+    final finalizations = count((i) => i.entity == 'visits' && i.kind == 'finalize');
+    final others = pending.length - visits - operations - finalizations;
     final parts = [
       if (visits > 0) '$visits ${pluralize(visits, 'visita', 'visitas')}',
       if (operations > 0) '$operations ${pluralize(operations, 'operação agendada', 'operações agendadas')}',
       if (finalizations > 0) '$finalizations ${pluralize(finalizations, 'finalização de visita', 'finalizações de visita')}',
+      if (others > 0) '$others ${pluralize(others, 'alteração', 'alterações')}',
     ];
-    final total = visits + jobs.length;
+    final total = pending.length;
     return 'Há ${parts.join(', ')} ainda não ${total == 1 ? 'enviada' : 'enviadas'}. '
         'Se sair agora, ${total == 1 ? 'ela será perdida' : 'elas serão perdidas'}.';
   }
 
-  /// Único "Sair" do app. Avisa das visitas ainda não enviadas.
+  /// Único "Sair" do app. Avisa do que ainda não foi enviado.
   Future<void> _signOut(BuildContext context) async {
     final scope = AppScope.of(context);
-    final unsent = scope.visits.items.length;
-    final jobs = scope.syncQueue.items;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Sair do app?',
-      message: _unsentMessage(unsent, jobs),
+      message: _unsentMessage(scope.pending.all),
       confirmLabel: 'Sair',
       destructive: true,
     );
     if (!confirmed) return;
-    await scope.visits.clear();
-    await scope.syncQueue.clear();
-    await scope.agenda.clear();
+    await scope.wiper.wipe();
     await scope.auth.logout();
   }
 
   @override
   Widget build(BuildContext context) {
+    final pending = AppScope.of(context).pending;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -66,6 +64,20 @@ class MorePage extends StatelessWidget {
         Surface(
           child: RowList(
             children: [
+              ListenableBuilder(
+                listenable: pending,
+                builder: (context, _) {
+                  final total = pending.all.length;
+                  return ListRow(
+                    title: 'Aguardando envio',
+                    subtitle: total == 0 ? 'Nada na fila' : '$total ${pluralize(total, 'envio', 'envios')}',
+                    leading: const Icon(LucideIcons.cloudUpload, size: 20),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(builder: (_) => const PendingSendsPage()),
+                    ),
+                  );
+                },
+              ),
               ListRow(
                 title: 'Relatórios',
                 leading: const Icon(LucideIcons.fileText, size: 20),

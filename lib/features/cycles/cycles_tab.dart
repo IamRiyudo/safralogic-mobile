@@ -15,7 +15,8 @@ import 'cycle_models.dart';
 import 'cycles_repository.dart';
 
 /// Aba Safras da ficha do talhão (`PainelCiclo` do web): iniciar, encerrar e
-/// o histórico. Só com sinal: o servidor decide (uma safra ativa por talhão).
+/// o histórico. Grava no aparelho e sobe depois; o servidor decide (uma safra
+/// ativa por talhão) e uma recusa fica na fila de envio.
 class CyclesTab extends StatefulWidget {
   const CyclesTab({
     super.key,
@@ -47,7 +48,7 @@ class _CyclesTabState extends State<CyclesTab> {
   String? _actionError;
   bool _busy = false;
 
-  CyclesRepository get _repository => _repo ??= widget.repository ?? CyclesRepository(AppScope.of(context).api.dio);
+  CyclesRepository get _repository => _repo ??= widget.repository ?? CyclesRepository(AppScope.of(context).local);
 
   @override
   void didChangeDependencies() {

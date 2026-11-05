@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 
-/// Regras de erro de envio compartilhadas pelas filas do aparelho
-/// (`VisitQueue` e `SyncQueue`).
+/// Regras de erro de envio compartilhadas pelo motor de sincronização.
 
 /// Recusa que repetir não resolve (400, 403, 404, 409, 413, 415, 422...).
 /// 401 (sessão), 408 e 429 (tente depois) e 5xx continuam sendo repetidos.

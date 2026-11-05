@@ -131,13 +131,16 @@ class JsonQueueMigration {
     int? serverId,
     DateTime? day,
   }) async {
+    // As telas leem o id de dentro do JSON; o que não subiu ganha o id temporário.
+    final tempId = serverId == null ? newTempId() : null;
     await _db.into(_db.localRecords).insert(
       LocalRecordsCompanion.insert(
         localId: localId,
         entity: entity,
         serverId: Value(serverId),
+        tempId: Value(tempId),
         day: Value(day),
-        dataJson: jsonEncode(data),
+        dataJson: jsonEncode({...data, 'id': serverId ?? tempId}),
         updatedAt: _clock(),
       ),
       mode: InsertMode.insertOrIgnore,

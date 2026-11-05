@@ -71,9 +71,13 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>O SafraLogic usa o Face ID para abrir o app e proteger os dados da sua conta.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>O SafraLogic usa a câmera para fotografar o talhão durante a visita técnica.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>O SafraLogic acessa a galeria para anexar fotos à visita técnica.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>O SafraLogic usa a sua posição para marcar a sede da fazenda no mapa, mesmo sem internet.</string>
 </dict>
 </plist>

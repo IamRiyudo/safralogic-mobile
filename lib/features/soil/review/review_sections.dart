@@ -640,7 +640,9 @@ class _FertilizationSurfaceState extends State<FertilizationSurface> {
                     inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
                     validator: (text) {
                       final v = parseDecimal(text);
-                      return v == null || v <= 0 ? 'Informe a produtividade esperada, em t/ha.' : null;
+                      if (v == null) return 'Informe a produtividade esperada, em t/ha.';
+                      // O cálculo no aparelho não valida: a regra do servidor (0,1 a 30 t/ha) é conferida aqui.
+                      return FertilizationRequest.violation(v);
                     },
                   ),
                   const SizedBox(height: 16),

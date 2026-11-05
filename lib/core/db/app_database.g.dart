@@ -40,6 +40,16 @@ class $LocalRecordsTable extends LocalRecords
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _tempIdMeta = const VerificationMeta('tempId');
+  @override
+  late final GeneratedColumn<int> tempId = GeneratedColumn<int>(
+    'temp_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
   static const VerificationMeta _parentLocalIdMeta = const VerificationMeta(
     'parentLocalId',
   );
@@ -133,6 +143,7 @@ class $LocalRecordsTable extends LocalRecords
     localId,
     entity,
     serverId,
+    tempId,
     parentLocalId,
     day,
     sortKey,
@@ -174,6 +185,12 @@ class $LocalRecordsTable extends LocalRecords
       context.handle(
         _serverIdMeta,
         serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    }
+    if (data.containsKey('temp_id')) {
+      context.handle(
+        _tempIdMeta,
+        tempId.isAcceptableOrUnknown(data['temp_id']!, _tempIdMeta),
       );
     }
     if (data.containsKey('parent_local_id')) {
@@ -256,6 +273,10 @@ class $LocalRecordsTable extends LocalRecords
         DriftSqlType.int,
         data['${effectivePrefix}server_id'],
       ),
+      tempId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}temp_id'],
+      ),
       parentLocalId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}parent_local_id'],
@@ -303,6 +324,10 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
 
   /// Nulo até o servidor confirmar a criação.
   final int? serverId;
+
+  /// Id negativo das telas para o que nasceu no aparelho. Segue válido depois de
+  /// o servidor confirmar: tela aberta com ele continua achando o registro.
+  final int? tempId;
   final String? parentLocalId;
   final DateTime? day;
   final String? sortKey;
@@ -317,6 +342,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     required this.localId,
     required this.entity,
     this.serverId,
+    this.tempId,
     this.parentLocalId,
     this.day,
     this.sortKey,
@@ -333,6 +359,9 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     map['entity'] = Variable<String>(entity);
     if (!nullToAbsent || serverId != null) {
       map['server_id'] = Variable<int>(serverId);
+    }
+    if (!nullToAbsent || tempId != null) {
+      map['temp_id'] = Variable<int>(tempId);
     }
     if (!nullToAbsent || parentLocalId != null) {
       map['parent_local_id'] = Variable<String>(parentLocalId);
@@ -362,6 +391,9 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       serverId: serverId == null && nullToAbsent
           ? const Value.absent()
           : Value(serverId),
+      tempId: tempId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tempId),
       parentLocalId: parentLocalId == null && nullToAbsent
           ? const Value.absent()
           : Value(parentLocalId),
@@ -388,6 +420,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       localId: serializer.fromJson<String>(json['localId']),
       entity: serializer.fromJson<String>(json['entity']),
       serverId: serializer.fromJson<int?>(json['serverId']),
+      tempId: serializer.fromJson<int?>(json['tempId']),
       parentLocalId: serializer.fromJson<String?>(json['parentLocalId']),
       day: serializer.fromJson<DateTime?>(json['day']),
       sortKey: serializer.fromJson<String?>(json['sortKey']),
@@ -405,6 +438,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       'localId': serializer.toJson<String>(localId),
       'entity': serializer.toJson<String>(entity),
       'serverId': serializer.toJson<int?>(serverId),
+      'tempId': serializer.toJson<int?>(tempId),
       'parentLocalId': serializer.toJson<String?>(parentLocalId),
       'day': serializer.toJson<DateTime?>(day),
       'sortKey': serializer.toJson<String?>(sortKey),
@@ -420,6 +454,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     String? localId,
     String? entity,
     Value<int?> serverId = const Value.absent(),
+    Value<int?> tempId = const Value.absent(),
     Value<String?> parentLocalId = const Value.absent(),
     Value<DateTime?> day = const Value.absent(),
     Value<String?> sortKey = const Value.absent(),
@@ -432,6 +467,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     localId: localId ?? this.localId,
     entity: entity ?? this.entity,
     serverId: serverId.present ? serverId.value : this.serverId,
+    tempId: tempId.present ? tempId.value : this.tempId,
     parentLocalId: parentLocalId.present
         ? parentLocalId.value
         : this.parentLocalId,
@@ -448,6 +484,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
       localId: data.localId.present ? data.localId.value : this.localId,
       entity: data.entity.present ? data.entity.value : this.entity,
       serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      tempId: data.tempId.present ? data.tempId.value : this.tempId,
       parentLocalId: data.parentLocalId.present
           ? data.parentLocalId.value
           : this.parentLocalId,
@@ -469,6 +506,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
           ..write('localId: $localId, ')
           ..write('entity: $entity, ')
           ..write('serverId: $serverId, ')
+          ..write('tempId: $tempId, ')
           ..write('parentLocalId: $parentLocalId, ')
           ..write('day: $day, ')
           ..write('sortKey: $sortKey, ')
@@ -486,6 +524,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
     localId,
     entity,
     serverId,
+    tempId,
     parentLocalId,
     day,
     sortKey,
@@ -502,6 +541,7 @@ class LocalRecord extends DataClass implements Insertable<LocalRecord> {
           other.localId == this.localId &&
           other.entity == this.entity &&
           other.serverId == this.serverId &&
+          other.tempId == this.tempId &&
           other.parentLocalId == this.parentLocalId &&
           other.day == this.day &&
           other.sortKey == this.sortKey &&
@@ -516,6 +556,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
   final Value<String> localId;
   final Value<String> entity;
   final Value<int?> serverId;
+  final Value<int?> tempId;
   final Value<String?> parentLocalId;
   final Value<DateTime?> day;
   final Value<String?> sortKey;
@@ -529,6 +570,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     this.localId = const Value.absent(),
     this.entity = const Value.absent(),
     this.serverId = const Value.absent(),
+    this.tempId = const Value.absent(),
     this.parentLocalId = const Value.absent(),
     this.day = const Value.absent(),
     this.sortKey = const Value.absent(),
@@ -543,6 +585,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     required String localId,
     required String entity,
     this.serverId = const Value.absent(),
+    this.tempId = const Value.absent(),
     this.parentLocalId = const Value.absent(),
     this.day = const Value.absent(),
     this.sortKey = const Value.absent(),
@@ -560,6 +603,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     Expression<String>? localId,
     Expression<String>? entity,
     Expression<int>? serverId,
+    Expression<int>? tempId,
     Expression<String>? parentLocalId,
     Expression<DateTime>? day,
     Expression<String>? sortKey,
@@ -574,6 +618,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
       if (localId != null) 'local_id': localId,
       if (entity != null) 'entity': entity,
       if (serverId != null) 'server_id': serverId,
+      if (tempId != null) 'temp_id': tempId,
       if (parentLocalId != null) 'parent_local_id': parentLocalId,
       if (day != null) 'day': day,
       if (sortKey != null) 'sort_key': sortKey,
@@ -590,6 +635,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     Value<String>? localId,
     Value<String>? entity,
     Value<int?>? serverId,
+    Value<int?>? tempId,
     Value<String?>? parentLocalId,
     Value<DateTime?>? day,
     Value<String?>? sortKey,
@@ -604,6 +650,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
       localId: localId ?? this.localId,
       entity: entity ?? this.entity,
       serverId: serverId ?? this.serverId,
+      tempId: tempId ?? this.tempId,
       parentLocalId: parentLocalId ?? this.parentLocalId,
       day: day ?? this.day,
       sortKey: sortKey ?? this.sortKey,
@@ -627,6 +674,9 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
     }
     if (serverId.present) {
       map['server_id'] = Variable<int>(serverId.value);
+    }
+    if (tempId.present) {
+      map['temp_id'] = Variable<int>(tempId.value);
     }
     if (parentLocalId.present) {
       map['parent_local_id'] = Variable<String>(parentLocalId.value);
@@ -664,6 +714,7 @@ class LocalRecordsCompanion extends UpdateCompanion<LocalRecord> {
           ..write('localId: $localId, ')
           ..write('entity: $entity, ')
           ..write('serverId: $serverId, ')
+          ..write('tempId: $tempId, ')
           ..write('parentLocalId: $parentLocalId, ')
           ..write('day: $day, ')
           ..write('sortKey: $sortKey, ')
@@ -802,6 +853,21 @@ class $OutboxEntriesTable extends OutboxEntries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _maybeCreatedMeta = const VerificationMeta(
+    'maybeCreated',
+  );
+  @override
+  late final GeneratedColumn<bool> maybeCreated = GeneratedColumn<bool>(
+    'maybe_created',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("maybe_created" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _serverJsonMeta = const VerificationMeta(
     'serverJson',
   );
@@ -837,6 +903,7 @@ class $OutboxEntriesTable extends OutboxEntries
     state,
     attempts,
     lastError,
+    maybeCreated,
     serverJson,
     createdAt,
   ];
@@ -931,6 +998,15 @@ class $OutboxEntriesTable extends OutboxEntries
         lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
       );
     }
+    if (data.containsKey('maybe_created')) {
+      context.handle(
+        _maybeCreatedMeta,
+        maybeCreated.isAcceptableOrUnknown(
+          data['maybe_created']!,
+          _maybeCreatedMeta,
+        ),
+      );
+    }
     if (data.containsKey('server_json')) {
       context.handle(
         _serverJsonMeta,
@@ -998,6 +1074,10 @@ class $OutboxEntriesTable extends OutboxEntries
         DriftSqlType.string,
         data['${effectivePrefix}last_error'],
       ),
+      maybeCreated: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}maybe_created'],
+      )!,
       serverJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}server_json'],
@@ -1030,6 +1110,11 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
   final int attempts;
   final String? lastError;
 
+  /// Criação que já saiu para o servidor sem resposta definitiva: ele pode ter
+  /// gravado. Enquanto for verdade, a edição não entra no corpo da criação, porque
+  /// o reenvio com a mesma chave devolve o registro antigo.
+  final bool maybeCreated;
+
   /// Em conflito: o registro como está no servidor, ao lado da edição da pessoa.
   final String? serverJson;
   final DateTime createdAt;
@@ -1045,6 +1130,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     required this.state,
     required this.attempts,
     this.lastError,
+    required this.maybeCreated,
     this.serverJson,
     required this.createdAt,
   });
@@ -1068,6 +1154,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     if (!nullToAbsent || lastError != null) {
       map['last_error'] = Variable<String>(lastError);
     }
+    map['maybe_created'] = Variable<bool>(maybeCreated);
     if (!nullToAbsent || serverJson != null) {
       map['server_json'] = Variable<String>(serverJson);
     }
@@ -1094,6 +1181,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       lastError: lastError == null && nullToAbsent
           ? const Value.absent()
           : Value(lastError),
+      maybeCreated: Value(maybeCreated),
       serverJson: serverJson == null && nullToAbsent
           ? const Value.absent()
           : Value(serverJson),
@@ -1118,6 +1206,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       state: serializer.fromJson<String>(json['state']),
       attempts: serializer.fromJson<int>(json['attempts']),
       lastError: serializer.fromJson<String?>(json['lastError']),
+      maybeCreated: serializer.fromJson<bool>(json['maybeCreated']),
       serverJson: serializer.fromJson<String?>(json['serverJson']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -1137,6 +1226,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       'state': serializer.toJson<String>(state),
       'attempts': serializer.toJson<int>(attempts),
       'lastError': serializer.toJson<String?>(lastError),
+      'maybeCreated': serializer.toJson<bool>(maybeCreated),
       'serverJson': serializer.toJson<String?>(serverJson),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -1154,6 +1244,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     String? state,
     int? attempts,
     Value<String?> lastError = const Value.absent(),
+    bool? maybeCreated,
     Value<String?> serverJson = const Value.absent(),
     DateTime? createdAt,
   }) => OutboxEntry(
@@ -1168,6 +1259,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     state: state ?? this.state,
     attempts: attempts ?? this.attempts,
     lastError: lastError.present ? lastError.value : this.lastError,
+    maybeCreated: maybeCreated ?? this.maybeCreated,
     serverJson: serverJson.present ? serverJson.value : this.serverJson,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -1186,6 +1278,9 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
       state: data.state.present ? data.state.value : this.state,
       attempts: data.attempts.present ? data.attempts.value : this.attempts,
       lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      maybeCreated: data.maybeCreated.present
+          ? data.maybeCreated.value
+          : this.maybeCreated,
       serverJson: data.serverJson.present
           ? data.serverJson.value
           : this.serverJson,
@@ -1207,6 +1302,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('maybeCreated: $maybeCreated, ')
           ..write('serverJson: $serverJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1226,6 +1322,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
     state,
     attempts,
     lastError,
+    maybeCreated,
     serverJson,
     createdAt,
   );
@@ -1244,6 +1341,7 @@ class OutboxEntry extends DataClass implements Insertable<OutboxEntry> {
           other.state == this.state &&
           other.attempts == this.attempts &&
           other.lastError == this.lastError &&
+          other.maybeCreated == this.maybeCreated &&
           other.serverJson == this.serverJson &&
           other.createdAt == this.createdAt);
 }
@@ -1260,6 +1358,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
   final Value<String> state;
   final Value<int> attempts;
   final Value<String?> lastError;
+  final Value<bool> maybeCreated;
   final Value<String?> serverJson;
   final Value<DateTime> createdAt;
   const OutboxEntriesCompanion({
@@ -1274,6 +1373,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.maybeCreated = const Value.absent(),
     this.serverJson = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
@@ -1289,6 +1389,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     this.state = const Value.absent(),
     this.attempts = const Value.absent(),
     this.lastError = const Value.absent(),
+    this.maybeCreated = const Value.absent(),
     this.serverJson = const Value.absent(),
     required DateTime createdAt,
   }) : opId = Value(opId),
@@ -1309,6 +1410,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Expression<String>? state,
     Expression<int>? attempts,
     Expression<String>? lastError,
+    Expression<bool>? maybeCreated,
     Expression<String>? serverJson,
     Expression<DateTime>? createdAt,
   }) {
@@ -1324,6 +1426,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       if (state != null) 'state': state,
       if (attempts != null) 'attempts': attempts,
       if (lastError != null) 'last_error': lastError,
+      if (maybeCreated != null) 'maybe_created': maybeCreated,
       if (serverJson != null) 'server_json': serverJson,
       if (createdAt != null) 'created_at': createdAt,
     });
@@ -1341,6 +1444,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     Value<String>? state,
     Value<int>? attempts,
     Value<String?>? lastError,
+    Value<bool>? maybeCreated,
     Value<String?>? serverJson,
     Value<DateTime>? createdAt,
   }) {
@@ -1356,6 +1460,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
       state: state ?? this.state,
       attempts: attempts ?? this.attempts,
       lastError: lastError ?? this.lastError,
+      maybeCreated: maybeCreated ?? this.maybeCreated,
       serverJson: serverJson ?? this.serverJson,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -1397,6 +1502,9 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
     if (lastError.present) {
       map['last_error'] = Variable<String>(lastError.value);
     }
+    if (maybeCreated.present) {
+      map['maybe_created'] = Variable<bool>(maybeCreated.value);
+    }
     if (serverJson.present) {
       map['server_json'] = Variable<String>(serverJson.value);
     }
@@ -1420,6 +1528,7 @@ class OutboxEntriesCompanion extends UpdateCompanion<OutboxEntry> {
           ..write('state: $state, ')
           ..write('attempts: $attempts, ')
           ..write('lastError: $lastError, ')
+          ..write('maybeCreated: $maybeCreated, ')
           ..write('serverJson: $serverJson, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -1690,12 +1799,268 @@ class SyncCursorsCompanion extends UpdateCompanion<SyncCursor> {
   }
 }
 
+class $WeatherForecastsTable extends WeatherForecasts
+    with TableInfo<$WeatherForecastsTable, WeatherForecast> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WeatherForecastsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _farmIdMeta = const VerificationMeta('farmId');
+  @override
+  late final GeneratedColumn<int> farmId = GeneratedColumn<int>(
+    'farm_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
+    'fetchedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> fetchedAt = GeneratedColumn<DateTime>(
+    'fetched_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _daysJsonMeta = const VerificationMeta(
+    'daysJson',
+  );
+  @override
+  late final GeneratedColumn<String> daysJson = GeneratedColumn<String>(
+    'days_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [farmId, fetchedAt, daysJson];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'weather_forecasts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WeatherForecast> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('farm_id')) {
+      context.handle(
+        _farmIdMeta,
+        farmId.isAcceptableOrUnknown(data['farm_id']!, _farmIdMeta),
+      );
+    }
+    if (data.containsKey('fetched_at')) {
+      context.handle(
+        _fetchedAtMeta,
+        fetchedAt.isAcceptableOrUnknown(data['fetched_at']!, _fetchedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fetchedAtMeta);
+    }
+    if (data.containsKey('days_json')) {
+      context.handle(
+        _daysJsonMeta,
+        daysJson.isAcceptableOrUnknown(data['days_json']!, _daysJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_daysJsonMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {farmId};
+  @override
+  WeatherForecast map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WeatherForecast(
+      farmId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}farm_id'],
+      )!,
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+      daysJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}days_json'],
+      )!,
+    );
+  }
+
+  @override
+  $WeatherForecastsTable createAlias(String alias) {
+    return $WeatherForecastsTable(attachedDatabase, alias);
+  }
+}
+
+class WeatherForecast extends DataClass implements Insertable<WeatherForecast> {
+  final int farmId;
+  final DateTime fetchedAt;
+  final String daysJson;
+  const WeatherForecast({
+    required this.farmId,
+    required this.fetchedAt,
+    required this.daysJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['farm_id'] = Variable<int>(farmId);
+    map['fetched_at'] = Variable<DateTime>(fetchedAt);
+    map['days_json'] = Variable<String>(daysJson);
+    return map;
+  }
+
+  WeatherForecastsCompanion toCompanion(bool nullToAbsent) {
+    return WeatherForecastsCompanion(
+      farmId: Value(farmId),
+      fetchedAt: Value(fetchedAt),
+      daysJson: Value(daysJson),
+    );
+  }
+
+  factory WeatherForecast.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WeatherForecast(
+      farmId: serializer.fromJson<int>(json['farmId']),
+      fetchedAt: serializer.fromJson<DateTime>(json['fetchedAt']),
+      daysJson: serializer.fromJson<String>(json['daysJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'farmId': serializer.toJson<int>(farmId),
+      'fetchedAt': serializer.toJson<DateTime>(fetchedAt),
+      'daysJson': serializer.toJson<String>(daysJson),
+    };
+  }
+
+  WeatherForecast copyWith({
+    int? farmId,
+    DateTime? fetchedAt,
+    String? daysJson,
+  }) => WeatherForecast(
+    farmId: farmId ?? this.farmId,
+    fetchedAt: fetchedAt ?? this.fetchedAt,
+    daysJson: daysJson ?? this.daysJson,
+  );
+  WeatherForecast copyWithCompanion(WeatherForecastsCompanion data) {
+    return WeatherForecast(
+      farmId: data.farmId.present ? data.farmId.value : this.farmId,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+      daysJson: data.daysJson.present ? data.daysJson.value : this.daysJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeatherForecast(')
+          ..write('farmId: $farmId, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('daysJson: $daysJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(farmId, fetchedAt, daysJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WeatherForecast &&
+          other.farmId == this.farmId &&
+          other.fetchedAt == this.fetchedAt &&
+          other.daysJson == this.daysJson);
+}
+
+class WeatherForecastsCompanion extends UpdateCompanion<WeatherForecast> {
+  final Value<int> farmId;
+  final Value<DateTime> fetchedAt;
+  final Value<String> daysJson;
+  const WeatherForecastsCompanion({
+    this.farmId = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+    this.daysJson = const Value.absent(),
+  });
+  WeatherForecastsCompanion.insert({
+    this.farmId = const Value.absent(),
+    required DateTime fetchedAt,
+    required String daysJson,
+  }) : fetchedAt = Value(fetchedAt),
+       daysJson = Value(daysJson);
+  static Insertable<WeatherForecast> custom({
+    Expression<int>? farmId,
+    Expression<DateTime>? fetchedAt,
+    Expression<String>? daysJson,
+  }) {
+    return RawValuesInsertable({
+      if (farmId != null) 'farm_id': farmId,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (daysJson != null) 'days_json': daysJson,
+    });
+  }
+
+  WeatherForecastsCompanion copyWith({
+    Value<int>? farmId,
+    Value<DateTime>? fetchedAt,
+    Value<String>? daysJson,
+  }) {
+    return WeatherForecastsCompanion(
+      farmId: farmId ?? this.farmId,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+      daysJson: daysJson ?? this.daysJson,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (farmId.present) {
+      map['farm_id'] = Variable<int>(farmId.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<DateTime>(fetchedAt.value);
+    }
+    if (daysJson.present) {
+      map['days_json'] = Variable<String>(daysJson.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeatherForecastsCompanion(')
+          ..write('farmId: $farmId, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('daysJson: $daysJson')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $LocalRecordsTable localRecords = $LocalRecordsTable(this);
   late final $OutboxEntriesTable outboxEntries = $OutboxEntriesTable(this);
   late final $SyncCursorsTable syncCursors = $SyncCursorsTable(this);
+  late final $WeatherForecastsTable weatherForecasts = $WeatherForecastsTable(
+    this,
+  );
   late final Index idxRecordsParent = Index(
     'idx_records_parent',
     'CREATE INDEX idx_records_parent ON local_records (entity, parent_local_id)',
@@ -1716,6 +2081,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localRecords,
     outboxEntries,
     syncCursors,
+    weatherForecasts,
     idxRecordsParent,
     idxRecordsDay,
     idxRecordsSort,
@@ -1727,6 +2093,7 @@ typedef $$LocalRecordsTableCreateCompanionBuilder =
       required String localId,
       required String entity,
       Value<int?> serverId,
+      Value<int?> tempId,
       Value<String?> parentLocalId,
       Value<DateTime?> day,
       Value<String?> sortKey,
@@ -1742,6 +2109,7 @@ typedef $$LocalRecordsTableUpdateCompanionBuilder =
       Value<String> localId,
       Value<String> entity,
       Value<int?> serverId,
+      Value<int?> tempId,
       Value<String?> parentLocalId,
       Value<DateTime?> day,
       Value<String?> sortKey,
@@ -1774,6 +2142,11 @@ class $$LocalRecordsTableFilterComposer
 
   ColumnFilters<int> get serverId => $composableBuilder(
     column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tempId => $composableBuilder(
+    column: $table.tempId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1842,6 +2215,11 @@ class $$LocalRecordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get tempId => $composableBuilder(
+    column: $table.tempId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get parentLocalId => $composableBuilder(
     column: $table.parentLocalId,
     builder: (column) => ColumnOrderings(column),
@@ -1900,6 +2278,9 @@ class $$LocalRecordsTableAnnotationComposer
 
   GeneratedColumn<int> get serverId =>
       $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<int> get tempId =>
+      $composableBuilder(column: $table.tempId, builder: (column) => column);
 
   GeneratedColumn<String> get parentLocalId => $composableBuilder(
     column: $table.parentLocalId,
@@ -1964,6 +2345,7 @@ class $$LocalRecordsTableTableManager
                 Value<String> localId = const Value.absent(),
                 Value<String> entity = const Value.absent(),
                 Value<int?> serverId = const Value.absent(),
+                Value<int?> tempId = const Value.absent(),
                 Value<String?> parentLocalId = const Value.absent(),
                 Value<DateTime?> day = const Value.absent(),
                 Value<String?> sortKey = const Value.absent(),
@@ -1977,6 +2359,7 @@ class $$LocalRecordsTableTableManager
                 localId: localId,
                 entity: entity,
                 serverId: serverId,
+                tempId: tempId,
                 parentLocalId: parentLocalId,
                 day: day,
                 sortKey: sortKey,
@@ -1992,6 +2375,7 @@ class $$LocalRecordsTableTableManager
                 required String localId,
                 required String entity,
                 Value<int?> serverId = const Value.absent(),
+                Value<int?> tempId = const Value.absent(),
                 Value<String?> parentLocalId = const Value.absent(),
                 Value<DateTime?> day = const Value.absent(),
                 Value<String?> sortKey = const Value.absent(),
@@ -2005,6 +2389,7 @@ class $$LocalRecordsTableTableManager
                 localId: localId,
                 entity: entity,
                 serverId: serverId,
+                tempId: tempId,
                 parentLocalId: parentLocalId,
                 day: day,
                 sortKey: sortKey,
@@ -2062,6 +2447,7 @@ typedef $$OutboxEntriesTableCreateCompanionBuilder =
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<bool> maybeCreated,
       Value<String?> serverJson,
       required DateTime createdAt,
     });
@@ -2078,6 +2464,7 @@ typedef $$OutboxEntriesTableUpdateCompanionBuilder =
       Value<String> state,
       Value<int> attempts,
       Value<String?> lastError,
+      Value<bool> maybeCreated,
       Value<String?> serverJson,
       Value<DateTime> createdAt,
     });
@@ -2143,6 +2530,11 @@ class $$OutboxEntriesTableFilterComposer
 
   ColumnFilters<String> get lastError => $composableBuilder(
     column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get maybeCreated => $composableBuilder(
+    column: $table.maybeCreated,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2221,6 +2613,11 @@ class $$OutboxEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get maybeCreated => $composableBuilder(
+    column: $table.maybeCreated,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get serverJson => $composableBuilder(
     column: $table.serverJson,
     builder: (column) => ColumnOrderings(column),
@@ -2276,6 +2673,11 @@ class $$OutboxEntriesTableAnnotationComposer
   GeneratedColumn<String> get lastError =>
       $composableBuilder(column: $table.lastError, builder: (column) => column);
 
+  GeneratedColumn<bool> get maybeCreated => $composableBuilder(
+    column: $table.maybeCreated,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get serverJson => $composableBuilder(
     column: $table.serverJson,
     builder: (column) => column,
@@ -2327,6 +2729,7 @@ class $$OutboxEntriesTableTableManager
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<bool> maybeCreated = const Value.absent(),
                 Value<String?> serverJson = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => OutboxEntriesCompanion(
@@ -2341,6 +2744,7 @@ class $$OutboxEntriesTableTableManager
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
+                maybeCreated: maybeCreated,
                 serverJson: serverJson,
                 createdAt: createdAt,
               ),
@@ -2357,6 +2761,7 @@ class $$OutboxEntriesTableTableManager
                 Value<String> state = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
                 Value<String?> lastError = const Value.absent(),
+                Value<bool> maybeCreated = const Value.absent(),
                 Value<String?> serverJson = const Value.absent(),
                 required DateTime createdAt,
               }) => OutboxEntriesCompanion.insert(
@@ -2371,6 +2776,7 @@ class $$OutboxEntriesTableTableManager
                 state: state,
                 attempts: attempts,
                 lastError: lastError,
+                maybeCreated: maybeCreated,
                 serverJson: serverJson,
                 createdAt: createdAt,
               ),
@@ -2579,6 +2985,177 @@ typedef $$SyncCursorsTableProcessedTableManager =
       SyncCursor,
       PrefetchHooks Function()
     >;
+typedef $$WeatherForecastsTableCreateCompanionBuilder =
+    WeatherForecastsCompanion Function({
+      Value<int> farmId,
+      required DateTime fetchedAt,
+      required String daysJson,
+    });
+typedef $$WeatherForecastsTableUpdateCompanionBuilder =
+    WeatherForecastsCompanion Function({
+      Value<int> farmId,
+      Value<DateTime> fetchedAt,
+      Value<String> daysJson,
+    });
+
+class $$WeatherForecastsTableFilterComposer
+    extends Composer<_$AppDatabase, $WeatherForecastsTable> {
+  $$WeatherForecastsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get farmId => $composableBuilder(
+    column: $table.farmId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get daysJson => $composableBuilder(
+    column: $table.daysJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$WeatherForecastsTableOrderingComposer
+    extends Composer<_$AppDatabase, $WeatherForecastsTable> {
+  $$WeatherForecastsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get farmId => $composableBuilder(
+    column: $table.farmId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get daysJson => $composableBuilder(
+    column: $table.daysJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$WeatherForecastsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $WeatherForecastsTable> {
+  $$WeatherForecastsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get farmId =>
+      $composableBuilder(column: $table.farmId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get daysJson =>
+      $composableBuilder(column: $table.daysJson, builder: (column) => column);
+}
+
+class $$WeatherForecastsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $WeatherForecastsTable,
+          WeatherForecast,
+          $$WeatherForecastsTableFilterComposer,
+          $$WeatherForecastsTableOrderingComposer,
+          $$WeatherForecastsTableAnnotationComposer,
+          $$WeatherForecastsTableCreateCompanionBuilder,
+          $$WeatherForecastsTableUpdateCompanionBuilder,
+          (
+            WeatherForecast,
+            BaseReferences<
+              _$AppDatabase,
+              $WeatherForecastsTable,
+              WeatherForecast
+            >,
+          ),
+          WeatherForecast,
+          PrefetchHooks Function()
+        > {
+  $$WeatherForecastsTableTableManager(
+    _$AppDatabase db,
+    $WeatherForecastsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WeatherForecastsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WeatherForecastsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WeatherForecastsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> farmId = const Value.absent(),
+                Value<DateTime> fetchedAt = const Value.absent(),
+                Value<String> daysJson = const Value.absent(),
+              }) => WeatherForecastsCompanion(
+                farmId: farmId,
+                fetchedAt: fetchedAt,
+                daysJson: daysJson,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> farmId = const Value.absent(),
+                required DateTime fetchedAt,
+                required String daysJson,
+              }) => WeatherForecastsCompanion.insert(
+                farmId: farmId,
+                fetchedAt: fetchedAt,
+                daysJson: daysJson,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WeatherForecastsTable, WeatherForecast>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $WeatherForecastsTable,
+                    WeatherForecast
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WeatherForecastsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $WeatherForecastsTable,
+      WeatherForecast,
+      $$WeatherForecastsTableFilterComposer,
+      $$WeatherForecastsTableOrderingComposer,
+      $$WeatherForecastsTableAnnotationComposer,
+      $$WeatherForecastsTableCreateCompanionBuilder,
+      $$WeatherForecastsTableUpdateCompanionBuilder,
+      (
+        WeatherForecast,
+        BaseReferences<_$AppDatabase, $WeatherForecastsTable, WeatherForecast>,
+      ),
+      WeatherForecast,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2589,4 +3166,6 @@ class $AppDatabaseManager {
       $$OutboxEntriesTableTableManager(_db, _db.outboxEntries);
   $$SyncCursorsTableTableManager get syncCursors =>
       $$SyncCursorsTableTableManager(_db, _db.syncCursors);
+  $$WeatherForecastsTableTableManager get weatherForecasts =>
+      $$WeatherForecastsTableTableManager(_db, _db.weatherForecasts);
 }

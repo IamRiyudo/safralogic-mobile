@@ -7,7 +7,11 @@ enum AuthStatus { checking, loggedOut, loggedIn }
 
 /// Estado do login, observado pelas telas.
 class AuthController extends ChangeNotifier {
-  AuthController(this._service);
+  AuthController(this._service, {this.onPasswordLogin});
+
+  /// Chamado quando a pessoa acaba de entrar com usuário e senha, antes de o app
+  /// abrir: ela já se identificou, então a trava do aparelho não pergunta de novo.
+  final VoidCallback? onPasswordLogin;
 
   final AuthService _service;
 
@@ -62,6 +66,7 @@ class AuthController extends ChangeNotifier {
     _user = AuthUser.fromTokens(
       accessToken: (await _service.storage.accessToken)!,
     );
+    onPasswordLogin?.call();
     _set(AuthStatus.loggedIn);
   }
 
@@ -78,6 +83,48 @@ class AuthController extends ChangeNotifier {
     _user = null;
     _error = null;
     _notice = 'Senha trocada. Entre com a nova senha.';
+    _set(AuthStatus.loggedOut);
+  }
+
+  /// Este aparelho está pedindo a limpeza dos outros: o aviso que o servidor
+  /// devolverá a ele não pode apagar os dados de quem está com o aparelho na mão.
+  Future<bool> get ownWipeRequested => _service.storage.ownWipeMarked;
+
+  /// Marca antes de enviar o pedido, porque uma renovação em segundo plano pode
+  /// receber o aviso antes de a resposta do pedido chegar.
+  Future<void> beginOwnWipe() => _service.storage.markOwnWipe();
+
+  /// O servidor recusou o pedido sem tê-lo gravado: o aviso volta ao normal.
+  Future<void> cancelOwnWipe() => _service.storage.clearOwnWipe();
+
+  /// O pedido deste aparelho foi gravado e o servidor encerrou as sessões: sai
+  /// do login, mantendo os dados do aparelho.
+  Future<void> ownWipeDone() async {
+    await _service.storage.clear();
+    await _service.storage.clearOwnWipe();
+    _user = null;
+    _error = null;
+    _notice = 'Pedido enviado. Os outros aparelhos apagam os dados ao se '
+        'conectar. Entre de novo neste aparelho.';
+    _set(AuthStatus.loggedOut);
+  }
+
+  /// A identificação do aparelho falhou: sai da sessão para entrar com a senha da
+  /// conta. Os dados e a fila ficam, cifrados, e voltam depois do login.
+  Future<void> leaveLockedSession() async {
+    await _service.storage.clear();
+    _user = null;
+    _error = null;
+    _notice = 'Entre com a senha da sua conta. É preciso ter sinal.';
+    _set(AuthStatus.loggedOut);
+  }
+
+  /// O dono pediu a limpeza deste aparelho: os dados já foram apagados.
+  Future<void> remoteWipeReceived() async {
+    await _service.storage.clear();
+    _user = null;
+    _error = 'Os dados deste aparelho foram apagados a pedido do dono da conta. '
+        'Entre novamente.';
     _set(AuthStatus.loggedOut);
   }
 

@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -14,14 +13,13 @@ import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/home/home_page.dart';
 import 'package:safralogic_mobile/features/home/home_shell.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
 import 'support/text_fit.dart';
 
 /// Agenda sem rede nem disco, com o retrato e o estado de sincronização à mão.
 class _FakeAgenda extends AgendaController {
-  _FakeAgenda(this._snap, this._state) : super(AgendaRepository(dio: Dio()));
+  _FakeAgenda(this._snap, this._state) : super(AgendaRepository());
 
   final AgendaSnapshot? _snap;
   final SyncState _state;
@@ -58,12 +56,6 @@ class _FakeAgenda extends AgendaController {
   Field? field(int id) => _snap?.fields.where((f) => f.id == id).firstOrNull;
   @override
   Farm? farm(int id) => _snap?.farms.where((f) => f.id == id).firstOrNull;
-}
-
-class _FakeQueue extends VisitQueue {
-  _FakeQueue() : super(dio: Dio());
-  @override
-  Future<void> start() async {}
 }
 
 Operation _op(
@@ -112,14 +104,11 @@ Future<void> _pump(
   final service = buildAuthService(FakeBackend.offline());
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
-  final visits = _FakeQueue();
-  addTearDown(visits.dispose);
   await tester.pumpWidget(
     AppScope(
       auth: auth,
       api: api,
       agenda: agenda,
-      visits: visits,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: home),
     ),

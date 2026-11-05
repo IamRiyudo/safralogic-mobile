@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/db/app_database.dart' show OutboxKinds;
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
@@ -44,8 +45,8 @@ class _HomePageState extends State<HomePage> {
       _started = true;
       final scope = AppScope.of(context);
       scope.agenda.start();
-      scope.visits.start();
-      scope.syncQueue.start();
+      scope.pending.start();
+      scope.coordinator?.start();
     }
   }
 
@@ -82,15 +83,16 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(title: const BrandTitle()),
       body: ListenableBuilder(
-        listenable: Listenable.merge([agenda, scope.visits, scope.syncQueue]),
+        listenable: Listenable.merge([agenda, scope.pending]),
         builder: (context, _) {
           final today = dateOnly(DateTime.now());
           final overdue = agenda.overdue;
           final forToday = [...overdue, ...agenda.today];
           final upcoming = agenda.upcoming;
-          final visits = agenda.openVisits;
-          final unsent = scope.visits.items;
-          final queuedJobs = scope.syncQueue.items;
+          final waiting = scope.pending.items;
+          // A visita nova que espera envio aparece só em "Aguardando envio", como antes.
+          final hidden = {for (final p in waiting) if (p.isVisitUpload && p.kind == OutboxKinds.create) ...p.ids};
+          final visits = agenda.openVisits.where((v) => !hidden.contains(v.id)).toList();
           final loading =
               !agenda.hasData &&
               (agenda.sync == SyncState.syncing ||
@@ -104,11 +106,7 @@ class _HomePageState extends State<HomePage> {
 
           return RefreshIndicator(
             color: AppColors.marca,
-            onRefresh: () async {
-              await scope.visits.sync();
-              await scope.syncQueue.sync();
-              await agenda.refresh();
-            },
+            onRefresh: agenda.refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -182,23 +180,29 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   const SizedBox(height: 32),
-                  if (unsent.isNotEmpty || queuedJobs.isNotEmpty) ...[
+                  if (scope.database?.recoveredFromLostKey.value ?? false) ...[
+                    const AppAlert(
+                      message: 'Os dados deste aparelho não abriram e foram baixados de novo. '
+                          'O que ainda não tinha subido não pôde ser recuperado.',
+                    ),
+                    const SizedBox(height: 32),
+                  ],
+                  if (waiting.isNotEmpty) ...[
                     SectionBlock(
                       title: 'Aguardando envio',
-                      count: unsent.length + queuedJobs.length,
+                      count: waiting.length,
                       child: Surface(
                         child: RowList(
                           children: [
-                            for (final p in unsent)
-                              PendingVisitTile(
-                                localId: p.localId,
-                                title: p.title,
-                                subtitle:
-                                    '${_place(agenda, p.fieldId)}, ${p.photos.length} ${pluralize(p.photos.length, 'foto', 'fotos')}',
-                                status: p.statusLabel,
-                                error: p.lastError,
-                              ),
-                            for (final j in queuedJobs) SyncJobTile(job: j),
+                            for (final p in waiting)
+                              if (p.isVisitUpload)
+                                PendingVisitTile(
+                                  item: p,
+                                  subtitle:
+                                      '${_place(agenda, p.data['fieldId'] as int? ?? 0)}, ${p.photoCount} ${pluralize(p.photoCount, 'foto', 'fotos')}',
+                                )
+                              else
+                                SyncJobTile(item: p),
                           ],
                         ),
                       ),

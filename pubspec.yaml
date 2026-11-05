@@ -48,6 +48,11 @@ dependencies:
   file_picker: ^13.3.2
   drift: ^2.35.3
   sqlite3: ^3.9.0
+  pdf: ^3.13.1
+  local_auth: ^3.0.2
+  geolocator: ^14.0.1
+  flutter_map_vector_tiles: ^2.11.0
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:
@@ -82,6 +87,8 @@ flutter:
   # A foto do login, a mesma do sistema web.
   assets:
     - assets/images/milho.jpg
+    # Estilo do mapa sem sinal (Protomaps Basemaps, BSD-3), gerado de @protomaps/basemaps 5.7.2.
+    - assets/map/protomaps_light.json
 
   # Inter, a mesma fonte do sistema web (licença em assets/fonts/OFL-Inter.txt).
   # Vai dentro do app para funcionar sem internet.

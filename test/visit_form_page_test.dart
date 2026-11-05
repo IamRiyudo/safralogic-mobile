@@ -1,108 +1,48 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:safralogic_mobile/app_scope.dart';
-import 'package:safralogic_mobile/core/api/api_client.dart';
-import 'package:safralogic_mobile/core/auth/auth_controller.dart';
-import 'package:safralogic_mobile/core/theme/app_theme.dart';
-import 'package:safralogic_mobile/features/agenda/agenda_controller.dart';
-import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
-import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/pending_visit.dart';
+import 'package:safralogic_mobile/features/visit/visit_draft.dart';
 import 'package:safralogic_mobile/features/visit/visit_form_page.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
-class _FakeAuth extends Fake implements AuthController {}
-
-class _FakeApi extends Fake implements ApiClient {}
-
-class _FakeSettings extends Fake implements AppSettings {}
-
-class _FakeAgenda extends Fake implements AgendaController {
-  _FakeAgenda(this._snapshot);
-  final AgendaSnapshot? _snapshot;
-  @override
-  AgendaSnapshot? get snapshot => _snapshot;
-}
-
-class _FakeQueue extends Fake implements VisitQueue {
-  final List<String> titles = [];
-  final List<String> discarded = [];
-  final List<String> retried = [];
-  @override
-  Future<String> add({
-    required int fieldId,
-    required String title,
-    required DateTime date,
-    String? diagnostico,
-    String? atividades,
-    String? proximasEtapas,
-    List<String> photoPaths = const [],
-    List<DiagnosticItem> diagnosticItems = const [],
-    bool announceWhenSent = true,
-  }) async {
-    titles.add(title);
-    return 'local-1';
-  }
-
-  @override
-  bool isPending(String localId) => false;
-  @override
-  bool get syncing => false;
-  @override
-  Future<void> discard(String localId) async => discarded.add(localId);
-  @override
-  Future<void> retry(String localId) async => retried.add(localId);
-}
+import 'support/visit_support.dart';
 
 void main() {
   final longName =
       'Mancha-alvo causada por Corynespora cassiicola em estágio avançado ' * 2;
-  final library = [
-    LibraryItem(id: 1, name: longName, type: 'DISEASE'),
-    const LibraryItem(id: 2, name: 'Lagarta-do-cartucho', type: 'PEST'),
-    const LibraryItem(id: 3, name: 'Deficiência de boro', type: 'DEFICIENCY'),
-  ];
-  late _FakeQueue queue;
+  late VisitStack stack;
 
   Future<void> open(
     WidgetTester tester, {
     double width = 390,
     double height = 800,
     Widget? home,
+    Visit? existing,
   }) async {
-    tester.view.physicalSize = Size(width, height);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    queue = _FakeQueue();
-    await tester.pumpWidget(
-      AppScope(
-        auth: _FakeAuth(),
-        api: _FakeApi(),
-        agenda: _FakeAgenda(
-          AgendaSnapshot(
-            syncedAt: DateTime(2026, 11, 5),
-            farms: const [],
-            fields: const [],
-            operations: const [],
-            visits: const [],
-            library: library,
+    stack = VisitStack();
+    await tester.runAsync(() async {
+      await stack.local.seed('fields', {'id': 3, 'farmId': 1, 'identification': 'Talhão 7'});
+      await stack.local.seed('library', {'id': 1, 'name': longName, 'type': 'DISEASE'});
+      await stack.local.seed('library', {'id': 2, 'name': 'Lagarta-do-cartucho', 'type': 'PEST'});
+      await stack.local.seed('library', {'id': 3, 'name': 'Deficiência de boro', 'type': 'DEFICIENCY'});
+    });
+    await stack.pump(
+      tester,
+      home ??
+          VisitFormPage(
+            fieldId: 3,
+            fieldName: 'Talhão 7 da Fazenda Santa Esperança do Cerrado',
+            existing: existing,
+            drafts: VisitDraftStore(stack.drafts),
           ),
-        ),
-        visits: queue,
-        settings: _FakeSettings(),
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home:
-              home ??
-              const VisitFormPage(
-                fieldId: 3,
-                fieldName: 'Talhão 7 da Fazenda Santa Esperança do Cerrado',
-              ),
-        ),
-      ),
+      width: width,
+      height: height,
     );
   }
+
+  Future<List<OutboxEntry>> outbox(WidgetTester tester) async =>
+      (await tester.runAsync(stack.local.outbox))!;
 
   for (final width in [320.0, 390.0]) {
     testWidgets(
@@ -148,7 +88,7 @@ void main() {
       find.text('Dê um título à visita, como "Vistoria de pragas".'),
       findsOneWidget,
     );
-    expect(queue.titles, isEmpty);
+    expect(await outbox(tester), isEmpty);
   });
 
   testWidgets('rolar até o fim não deixa salvar sem título', (tester) async {
@@ -159,14 +99,14 @@ void main() {
     await tester.tap(find.text('Salvar visita'));
     await tester.pumpAndSettle();
 
-    expect(queue.titles, isEmpty);
+    expect(await outbox(tester), isEmpty);
     expect(
       find.text('Dê um título à visita, como "Vistoria de pragas".'),
       findsOneWidget,
     );
   });
 
-  testWidgets('com título, salva na fila do aparelho', (tester) async {
+  testWidgets('com título, grava no aparelho na hora e fecha, sem esperar o servidor', (tester) async {
     await open(tester);
     await tester.enterText(
       find.byType(TextField).first,
@@ -177,7 +117,27 @@ void main() {
     await tester.tap(find.text('Salvar visita'));
     await tester.pumpAndSettle();
 
-    expect(queue.titles, ['Vistoria de pragas']);
+    final entries = await outbox(tester);
+    expect(entries.single.kind, OutboxKinds.create);
+    expect(entries.single.payloadJson, contains('"title":"Vistoria de pragas"'));
+    expect(entries.single.payloadJson, contains('"clientRequestId"'));
+    expect(entries.single.payloadJson, contains('"startedAt"'));
+    expect(find.text('Registrar visita'), findsNothing); // fechou
+  });
+
+  testWidgets('o item da biblioteca vai com o id dela no pedido', (tester) async {
+    await open(tester, height: 2600);
+    await tester.enterText(find.byType(TextField).first, 'Vistoria');
+    await tester.ensureVisible(find.text('Buscar praga, doença ou deficiência...'));
+    await tester.tap(find.text('Buscar praga, doença ou deficiência...'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lagarta-do-cartucho'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Salvar visita'));
+    await tester.pumpAndSettle();
+
+    expect((await outbox(tester)).single.payloadJson, contains('"libraryItemId":2'));
   });
 
   testWidgets(
@@ -251,70 +211,172 @@ void main() {
     },
   );
 
-  testWidgets(
-    'item da fila com falha mostra o motivo, tentar de novo e descartar com confirmação',
-    (tester) async {
-      await open(
+  group('visita que espera envio', () {
+    Future<void> openTile(WidgetTester tester, {bool stopped = true}) async {
+      stack = VisitStack();
+      await tester.runAsync(() async {
+        await stack.local.seed('fields', {'id': 3, 'farmId': 1, 'identification': 'Talhão 7'});
+        await stack.repository().create(
+          fieldId: 3,
+          title: 'Monitoramento de pragas e doenças no talhão com nome muito comprido para caber',
+          date: DateTime(2026, 11, 5),
+          clientRequestId: 'k',
+        );
+        if (stopped) {
+          await stack.local.db.update(stack.local.db.outboxEntries).write(
+            OutboxEntriesCompanion(
+              state: const Value(OutboxStates.blocked),
+              lastError: Value('O servidor recusou a visita: ${'motivo muito longo ' * 12}'),
+            ),
+          );
+        }
+      });
+      await stack.pump(
         tester,
-        width: 320,
-        home: Scaffold(
+        Scaffold(
           body: SingleChildScrollView(
-            child: PendingVisitTile(
-              localId: 'abc',
-              title: 'Monitoramento de pragas e doenças no talhão com nome muito comprido para caber',
-              subtitle: '05/11/2026, 12 foto(s)',
-              status: 'Envio parado',
-              error:
-                  'O servidor recusou a visita: ${'motivo muito longo ' * 12}',
+            child: Builder(
+              builder: (context) => ListenableBuilder(
+                listenable: stack.pending,
+                builder: (_, _) => stack.pending.all.isEmpty
+                    ? const Text('vazio')
+                    : PendingVisitTile(item: stack.pending.all.single, subtitle: '05/11/2026, 12 fotos'),
+              ),
             ),
           ),
         ),
+        width: 320,
       );
+    }
+
+    testWidgets('com falha mostra o motivo, tentar de novo e descartar com confirmação', (tester) async {
+      await openTile(tester);
 
       expect(find.text('Envio parado'), findsOneWidget);
-      await tester.tap(find.text('Tentar de novo'));
-      expect(queue.retried, ['abc']);
-
       await tester.tap(find.text('Descartar'));
       await tester.pumpAndSettle();
       expect(find.text('Descartar esta visita?'), findsOneWidget);
-      expect(queue.discarded, isEmpty);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(await outbox(tester), hasLength(1)); // cancelar não descarta
+
+      await tester.tap(find.text('Tentar de novo'));
+      await tester.pumpAndSettle();
+      expect((await outbox(tester)).single.state, OutboxStates.pending);
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('descartar apaga a visita do aparelho', (tester) async {
+      await openTile(tester);
+
+      await tester.tap(find.text('Descartar'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Descartar'));
       await tester.pumpAndSettle();
-      expect(queue.discarded, ['abc']);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
-  testWidgets('item da fila sem falha: só o selo de situação, sem ações', (
-    tester,
-  ) async {
-    await open(
-      tester,
-      home: Scaffold(
-        body: PendingVisitTile(
-          localId: 'abc',
-          title: 'Visita',
-          subtitle: 'Talhão 1',
-          status: 'Fotos 1/2',
-        ),
-      ),
-    );
+      expect(await outbox(tester), isEmpty);
+      expect(await tester.runAsync(() => stack.local.data.all('visits')), isEmpty);
+      await stack.settle(tester);
+      expect(find.text('vazio'), findsOneWidget);
+    });
 
-    expect(find.text('Fotos 1/2'), findsOneWidget);
-    expect(find.text('Tentar de novo'), findsNothing);
+    testWidgets('sem falha: só o selo de situação, sem ações', (tester) async {
+      await openTile(tester, stopped: false);
+
+      expect(find.text('Aguardando envio'), findsOneWidget);
+      expect(find.text('Tentar de novo'), findsNothing);
+    });
   });
 
-  test('PendingVisit continua expondo statusLabel', () {
-    expect(
-      PendingVisit(
-        localId: 'x',
-        fieldId: 1,
-        title: 't',
-        date: DateTime(2026),
-        createdAt: DateTime(2026),
-      ).statusLabel,
-      'Aguardando envio',
-    );
+  group('rascunho', () {
+    testWidgets('o texto digitado é guardado logo depois da digitação', (tester) async {
+      await open(tester);
+
+      await tester.enterText(find.byType(TextField).first, 'Vistoria de pragas');
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(stack.drafts.data['rascunho_visita_talhao_3'], isA<Map>());
+      expect((stack.drafts.data['rascunho_visita_talhao_3']! as Map)['title'], 'Vistoria de pragas');
+    });
+
+    testWidgets('app indo para segundo plano grava na hora, sem esperar a pausa', (tester) async {
+      await open(tester);
+
+      await tester.enterText(find.byType(TextField).first, 'Vistoria');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect((stack.drafts.data['rascunho_visita_talhao_3']! as Map)['title'], 'Vistoria');
+    });
+
+    testWidgets('o Android mata o app: ao reabrir o formulário o texto volta', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byType(TextField).first, 'Vistoria de pragas');
+      await tester.pump(const Duration(milliseconds: 700));
+      final drafts = stack.drafts;
+
+      // O processo morreu: a tela some e uma nova abre sobre o mesmo disco.
+      await tester.pumpWidget(const SizedBox());
+      await stack.pump(
+        tester,
+        VisitFormPage(fieldId: 3, fieldName: 'Talhão 7', drafts: VisitDraftStore(drafts)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'Vistoria de pragas');
+      expect(find.text('Rascunho recuperado'), findsOneWidget);
+    });
+
+    testWidgets('salvar apaga o rascunho', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byType(TextField).first, 'Vistoria');
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(stack.drafts.data, isNotEmpty);
+
+      await tester.tap(find.text('Salvar visita'));
+      await tester.pumpAndSettle();
+
+      expect(stack.drafts.data, isEmpty);
+    });
+
+    testWidgets('descartar apaga o rascunho', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byType(TextField).first, 'Vistoria');
+      await tester.pump(const Duration(milliseconds: 700));
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Descartar'));
+      await tester.pumpAndSettle();
+
+      expect(stack.drafts.data, isEmpty);
+    });
+
+    testWidgets('desfazer tudo que digitou também apaga o rascunho', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byType(TextField).first, 'Vistoria');
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(stack.drafts.data, isNotEmpty);
+
+      await tester.enterText(find.byType(TextField).first, '');
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(stack.drafts.data, isEmpty);
+    });
+
+    testWidgets('o rascunho não leva fotos nem o título de outro talhão', (tester) async {
+      await open(tester);
+      stack.drafts.data['rascunho_visita_talhao_9'] = {'title': 'De outro talhão'};
+      await tester.pumpWidget(const SizedBox());
+      await stack.pump(
+        tester,
+        VisitFormPage(fieldId: 3, fieldName: 'Talhão 7', drafts: VisitDraftStore(stack.drafts)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('De outro talhão'), findsNothing);
+      expect(find.text('Rascunho recuperado'), findsNothing);
+    });
   });
 }

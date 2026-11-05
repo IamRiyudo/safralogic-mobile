@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/app_scope.dart';
@@ -12,9 +11,9 @@ import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/agenda/operation_detail_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
 import 'package:safralogic_mobile/features/visit/visit_detail_page.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
 import 'support/fake_backend.dart';
+import 'support/local_support.dart';
 
 /// Agenda com um talhão e uma fazenda, sem rede.
 class _FakeAgenda extends AgendaController {
@@ -37,6 +36,8 @@ class _FakeAgenda extends AgendaController {
   Future<void> refresh() async => refreshes++;
 }
 
+late TestLocal lastLocal;
+
 Future<(FakeBackend, _FakeAgenda)> _pump(
   WidgetTester tester,
   Widget page, {
@@ -54,16 +55,18 @@ Future<(FakeBackend, _FakeAgenda)> _pump(
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired)
     ..dio.httpClientAdapter = backend;
-  final agenda = _FakeAgenda(AgendaRepository(dio: api.dio));
-  final visits = VisitQueue(dio: Dio());
-  addTearDown(visits.dispose);
+  final agenda = _FakeAgenda(AgendaRepository());
+  final local = TestLocal(dio: api.dio);
+  addTearDown(local.close);
+  await tester.runAsync(() => local.seed('operations', {'id': 5, 'fieldId': 1, 'date': '2026-11-20'}));
+  lastLocal = local;
 
   await tester.pumpWidget(
     AppScope(
+      local: local.data,
       auth: auth,
       api: api,
       agenda: agenda,
-      visits: visits,
       settings: AppSettings(),
       child: MaterialApp(theme: AppTheme.light(), home: page),
     ),
@@ -164,10 +167,10 @@ void main() {
     expect(backend.requests, isEmpty);
   });
 
-  testWidgets('confirmar concluir chama a API, atualiza a agenda e fecha', (
+  testWidgets('confirmar concluir manda o pedido e fecha', (
     tester,
   ) async {
-    final (backend, agenda) = await _pump(
+    final (backend, _) = await _pump(
       tester,
       OperationDetailPage(operation: _operation()),
     );
@@ -176,35 +179,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Concluir'));
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(backend.last.method, 'PUT');
     expect(backend.last.path, contains('/operations/5/finalize'));
-    expect(agenda.refreshes, 1);
   });
 
-  testWidgets(
-    'sem conexão o erro fica na tela, em AppAlert, e não em SnackBar',
-    (tester) async {
-      await _pump(
-        tester,
-        OperationDetailPage(operation: _operation()),
-        handler: (_) => throw StateError('offline'),
-      );
+  testWidgets('concluir sem sinal marca no aparelho e fica na fila', (tester) async {
+    await _pump(
+      tester,
+      OperationDetailPage(operation: _operation()),
+      handler: (_) => throw StateError('offline'),
+    );
 
-      await tester.tap(find.text('Concluir operação'));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Concluir'));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Concluir operação'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Concluir'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.byType(AppAlert), findsOneWidget);
-      expect(find.textContaining('Sem conexão'), findsOneWidget);
-      expect(find.text('Tentar de novo'), findsOneWidget);
-      expect(find.byType(SnackBar), findsNothing);
-      expect(find.text('Concluir operação'), findsOneWidget);
-    },
-  );
+    final saved = await tester.runAsync(() => lastLocal.data.byId('operations', 5));
+    final queued = (await tester.runAsync(lastLocal.outbox))!;
+    expect(saved?['status'], 'COMPLETED');
+    expect(queued.single.kind, 'finalize');
+    expect(find.byType(AppAlert), findsNothing);
+  });
 
   for (final width in [320.0, 390.0]) {
     testWidgets(

@@ -11,8 +11,8 @@ import 'package:safralogic_mobile/features/agenda/agenda_repository.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
 import 'package:safralogic_mobile/features/home/home_page.dart';
 import 'package:safralogic_mobile/features/settings/app_settings.dart';
-import 'package:safralogic_mobile/features/visit/visit_queue.dart';
 
+import 'support/local_support.dart';
 import 'support/fake_backend.dart';
 
 class _FakeAuth extends Fake implements AuthController {}
@@ -24,7 +24,7 @@ class _FakeApi extends Fake implements ApiClient {
 }
 
 class _Agenda extends AgendaController {
-  _Agenda(this._snap) : super(AgendaRepository(dio: Dio()));
+  _Agenda(this._snap) : super(AgendaRepository());
   final AgendaSnapshot _snap;
   @override
   AgendaSnapshot? get snapshot => _snap;
@@ -48,12 +48,6 @@ class _Agenda extends AgendaController {
   Farm? farm(int id) => _snap.farms.where((f) => f.id == id).firstOrNull;
 }
 
-class _Queue extends VisitQueue {
-  _Queue() : super(dio: Dio());
-  @override
-  Future<void> start() async {}
-}
-
 void main() {
   final today = dateOnly(DateTime.now());
   // Sempre no mês de hoje, para o teste não depender da data de execução.
@@ -70,10 +64,11 @@ void main() {
       'risks': [],
     }));
     final dio = Dio(BaseOptions(baseUrl: 'http://teste'))..httpClientAdapter = backend;
-    final queue = _Queue();
-    addTearDown(queue.dispose);
+    final local = TestLocal(dio: dio);
+    addTearDown(local.close);
     await tester.pumpWidget(
       AppScope(
+        local: local.data,
         auth: _FakeAuth(),
         api: _FakeApi(dio),
         agenda: _Agenda(AgendaSnapshot(
@@ -87,7 +82,6 @@ void main() {
               ],
           visits: const [],
         )),
-        visits: queue,
         settings: AppSettings(),
         child: MaterialApp(theme: AppTheme.light(), home: const HomePage()),
       ),

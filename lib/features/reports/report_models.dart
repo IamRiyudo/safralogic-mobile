@@ -40,6 +40,9 @@ class Report {
   final String? generatedByName;
   final DateTime createdAt;
 
+  /// Pedido ainda na fila: nasceu no aparelho e o servidor não gerou o PDF.
+  bool get pending => id < 0;
+
   factory Report.fromJson(Map<String, dynamic> j) => Report(
         id: (j['id'] as num).toInt(),
         farmId: (j['farmId'] as num).toInt(),

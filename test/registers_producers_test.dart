@@ -1,46 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:safralogic_mobile/core/theme/app_theme.dart';
-import 'package:safralogic_mobile/features/farms/farms_repository.dart';
 import 'package:safralogic_mobile/features/producers/producer_form_page.dart';
 import 'package:safralogic_mobile/features/producers/producer_models.dart';
 import 'package:safralogic_mobile/features/producers/producer_page.dart';
-import 'package:safralogic_mobile/features/producers/producers_repository.dart';
 import 'package:safralogic_mobile/features/producers/producers_tab.dart';
 
-import 'support/register_backend.dart';
-
-Widget _host(Widget child) => MaterialApp(theme: AppTheme.light(), home: child);
+import 'support/local_support.dart';
+import 'support/register_local.dart';
 
 void main() {
+  late TestLocal local;
+  late Repos repos;
+
+  setUp(() {
+    local = TestLocal();
+    repos = Repos(local);
+  });
+  tearDown(() => local.close());
+
   group('lista de produtores', () {
-    testWidgets('mostra a primeira página com o total escrito', (tester) async {
-      final backend = RegisterBackend((r) => (
-            200,
-            page([producerJson(1, 'Ana Souza', farms: 2), producerJson(2, 'Bruno Lima', type: 'CNPJ')]),
-          ));
-      await tester.pumpWidget(_host(Scaffold(
-        body: ProducersTab(repository: ProducersRepository(dio: backend.dio)),
-      )));
+    testWidgets('mostra a primeira página do aparelho com o total escrito', (tester) async {
+      await tester.runAsync(() async {
+        await seedRow(local, 'producers', producerJson(1, 'Ana Souza'));
+        await seedRow(local, 'producers', producerJson(2, 'Bruno Lima', type: 'CNPJ'));
+        await seedRow(local, 'farms', farmJson(5, 'Boa Vista'), parentEntity: 'producers', parentId: 1);
+        await seedRow(local, 'farms', farmJson(6, 'Santa Maria'), parentEntity: 'producers', parentId: 1);
+      });
+      await tester.pumpWidget(host(Scaffold(body: ProducersTab(repository: repos.producers))));
       await tester.pumpAndSettle();
 
       expect(find.text('Ana Souza'), findsOneWidget);
       expect(find.text('2 fazendas'), findsOneWidget);
       expect(find.text('Mostrando 1–2 de 2'), findsOneWidget);
-      expect(backend.requests.first.query['size'], 20);
     });
 
     testWidgets('carrega mais pelo botão e mantém o total', (tester) async {
-      final backend = RegisterBackend((r) {
-        final p = r.query['page'] as int;
-        final items = p == 0
-            ? [for (var i = 0; i < 20; i++) producerJson(i + 1, 'Produtor ${i + 1}')]
-            : [for (var i = 20; i < 25; i++) producerJson(i + 1, 'Produtor ${i + 1}')];
-        return (200, page(items, total: 25, number: p));
+      await tester.runAsync(() async {
+        for (var i = 1; i <= 25; i++) {
+          await seedRow(local, 'producers', producerJson(i, 'Produtor ${i.toString().padLeft(2, '0')}'));
+        }
       });
-      await tester.pumpWidget(_host(Scaffold(
-        body: ProducersTab(repository: ProducersRepository(dio: backend.dio)),
-      )));
+      await tester.pumpWidget(host(Scaffold(body: ProducersTab(repository: repos.producers))));
       await tester.pumpAndSettle();
       expect(find.text('Mostrando 1–20 de 25'), findsOneWidget);
 
@@ -49,41 +49,38 @@ void main() {
       await tester.tap(find.text('Carregar mais'));
       await tester.pumpAndSettle();
       expect(find.text('Mostrando 1–25 de 25'), findsOneWidget);
-      expect(backend.requests.last.query['page'], 1);
     });
 
-    testWidgets('busca usa o servidor com o termo digitado', (tester) async {
-      final backend = RegisterBackend((r) => (200, page([producerJson(1, 'Ana Souza')])));
-      await tester.pumpWidget(_host(Scaffold(
-        body: ProducersTab(repository: ProducersRepository(dio: backend.dio)),
-      )));
+    testWidgets('busca filtra no aparelho, sem acento', (tester) async {
+      await tester.runAsync(() async {
+        await seedRow(local, 'producers', producerJson(1, 'Ana Conceição'));
+        await seedRow(local, 'producers', producerJson(2, 'Bruno Lima'));
+      });
+      await tester.pumpWidget(host(Scaffold(body: ProducersTab(repository: repos.producers))));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField).first, 'ana');
+      await tester.enterText(find.byType(TextField).first, 'conceicao');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
 
-      final search = backend.where('GET', '/producers/search').single;
-      expect(search.query['query'], 'ana');
+      expect(find.text('Ana Conceição'), findsOneWidget);
+      expect(find.text('Bruno Lima'), findsNothing);
+      expect(find.text('Mostrando 1–1 de 1'), findsOneWidget);
     });
 
-    testWidgets('erro 404 do servidor vira aviso com nova tentativa, nunca lista vazia', (tester) async {
-      final backend = RegisterBackend((r) => (404, {'message': 'Rota não encontrada'}));
-      await tester.pumpWidget(_host(Scaffold(
-        body: ProducersTab(repository: ProducersRepository(dio: backend.dio)),
-      )));
+    testWidgets('busca sem resultado diz o que foi procurado', (tester) async {
+      await tester.runAsync(() => seedRow(local, 'producers', producerJson(1, 'Ana Souza')));
+      await tester.pumpWidget(host(Scaffold(body: ProducersTab(repository: repos.producers))));
       await tester.pumpAndSettle();
 
-      expect(find.text('Rota não encontrada'), findsOneWidget);
-      expect(find.text('Tentar de novo'), findsOneWidget);
-      expect(find.text('Nenhum produtor cadastrado'), findsNothing);
+      await tester.enterText(find.byType(TextField).first, 'zzz');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.text('Nada encontrado para “zzz”'), findsOneWidget);
     });
 
     testWidgets('lista vazia oferece cadastrar', (tester) async {
-      final backend = RegisterBackend((r) => (200, page([])));
-      await tester.pumpWidget(_host(Scaffold(
-        body: ProducersTab(repository: ProducersRepository(dio: backend.dio)),
-      )));
+      await tester.pumpWidget(host(Scaffold(body: ProducersTab(repository: repos.producers))));
       await tester.pumpAndSettle();
 
       expect(find.text('Nenhum produtor cadastrado'), findsOneWidget);
@@ -92,9 +89,16 @@ void main() {
   });
 
   group('formulário de produtor', () {
-    testWidgets('mostra quantos itens faltam e as mensagens, sem enviar', (tester) async {
-      final backend = RegisterBackend((r) => (201, producerJson(9, 'X')));
-      await tester.pumpWidget(_host(ProducerFormPage(repository: ProducersRepository(dio: backend.dio))));
+    Future<void> fill(WidgetTester tester, {String document = '52998224725'}) async {
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Carla Dias');
+      await tester.enterText(fields.at(1), document);
+      await tester.enterText(fields.at(3), 'carla@mail.com');
+      await tester.pump();
+    }
+
+    testWidgets('mostra quantos itens faltam e as mensagens, sem gravar', (tester) async {
+      await tester.pumpWidget(host(ProducerFormPage(repository: repos.producers)));
 
       expect(find.text('Faltam 3 itens para salvar o produtor: o nome, o e-mail e o CPF ou CNPJ.'), findsOneWidget);
       await tester.tap(find.text('Salvar produtor'));
@@ -103,18 +107,28 @@ void main() {
       expect(find.text('Digite o nome completo do produtor ou da empresa.'), findsOneWidget);
       expect(find.text('Digite o CPF (11 números) ou o CNPJ (14 números).'), findsOneWidget);
       expect(find.text('Digite o e-mail do produtor.'), findsOneWidget);
-      expect(backend.requests, isEmpty);
+      expect(local.writes, 0);
     });
 
-    testWidgets('cria com CPF formatado e devolve o produtor', (tester) async {
-      final backend = RegisterBackend((r) => (201, producerJson(9, 'Carla Dias')));
+    testWidgets('CPF com dígito verificador errado é recusado antes de gravar', (tester) async {
+      await tester.pumpWidget(host(ProducerFormPage(repository: repos.producers)));
+      await fill(tester, document: '52998224726');
+
+      expect(find.text('Falta 1 item para salvar o produtor: o CPF ou CNPJ.'), findsOneWidget);
+      await tester.tap(find.text('Salvar produtor'));
+      await tester.pump();
+      expect(find.text('Este CPF não é válido: confira os números digitados.'), findsOneWidget);
+      expect(local.writes, 0);
+    });
+
+    testWidgets('cria no aparelho, sem sinal: CPF só no pedido da fila e id negativo', (tester) async {
       Producer? result;
-      await tester.pumpWidget(_host(Builder(
+      await tester.pumpWidget(host(Builder(
         builder: (context) => Scaffold(
           body: TextButton(
             onPressed: () async {
               result = await Navigator.of(context).push<Producer>(MaterialPageRoute(
-                builder: (_) => ProducerFormPage(repository: ProducersRepository(dio: backend.dio)),
+                builder: (_) => ProducerFormPage(repository: repos.producers),
               ));
             },
             child: const Text('abrir'),
@@ -123,29 +137,44 @@ void main() {
       )));
       await tester.tap(find.text('abrir'));
       await tester.pumpAndSettle();
-
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(0), 'Carla Dias');
-      await tester.enterText(fields.at(1), '52998224725');
-      await tester.enterText(fields.at(3), 'carla@mail.com');
-      await tester.pump();
+      await fill(tester);
       expect(find.text('Tudo pronto para salvar o produtor.'), findsOneWidget);
 
       await tester.tap(find.text('Salvar produtor'));
       await tester.pumpAndSettle();
 
-      final post = backend.where('POST', '/producers').single;
-      expect(post.body, {'name': 'Carla Dias', 'email': 'carla@mail.com', 'cpf': '529.982.247-25'});
-      expect(result?.id, 9);
+      final entry = (await tester.runAsync(local.outbox))!.single;
+      expect(methodOf(entry), 'POST');
+      expect(pathOf(entry), '/producers');
+      final body = bodyOf(entry);
+      expect(body['cpf'], '529.982.247-25');
+      expect(body['name'], 'Carla Dias');
+      expect(body['clientRequestId'], matches(RegExp(r'^[0-9a-f-]{36}$')));
+      expect(result!.id, isNegative);
+      expect(result!.documentType, 'CPF');
+
+      final row = (await tester.runAsync(() => local.data.byId('producers', result!.id)))!;
+      expect(row.containsKey('cpf'), isFalse, reason: 'o CPF não fica no registro mostrado');
+      expect('$row', isNot(contains('529')));
     });
 
-    testWidgets('edição não pede nem envia documento', (tester) async {
-      final backend = RegisterBackend((r) => (200, producerJson(1, 'Ana Souza')));
+    testWidgets('cadastro que não subiu mostra o documento para corrigir', (tester) async {
+      await tester.runAsync(() => seedRow(local, 'producers', producerJson(1, 'Ana Souza')));
       final producer = Producer.fromJson(producerJson(1, 'Ana Souza'));
-      await tester.pumpWidget(_host(ProducerFormPage(
+      await tester.pumpWidget(host(ProducerFormPage(
         producer: producer,
-        repository: ProducersRepository(dio: backend.dio),
+        repository: repos.producers,
+        unsentDocument: '529.982.247-25',
       )));
+
+      expect(find.text('CPF ou CNPJ'), findsOneWidget);
+      expect(find.text('529.982.247-25'), findsOneWidget);
+    });
+
+    testWidgets('edição não pede nem grava documento e vai como PUT', (tester) async {
+      await tester.runAsync(() => seedRow(local, 'producers', producerJson(1, 'Ana Souza')));
+      final producer = Producer.fromJson(producerJson(1, 'Ana Souza'));
+      await tester.pumpWidget(host(ProducerFormPage(producer: producer, repository: repos.producers)));
 
       expect(find.text('CPF ou CNPJ'), findsNothing);
       expect(find.text('Tudo pronto para salvar o produtor.'), findsOneWidget);
@@ -153,102 +182,89 @@ void main() {
       await tester.tap(find.text('Salvar produtor'));
       await tester.pumpAndSettle();
 
-      final put = backend.where('PUT', '/producers/1').single;
-      expect((put.body as Map).containsKey('cpf'), isFalse);
-      expect((put.body as Map).containsKey('cnpj'), isFalse);
-      expect((put.body as Map)['name'], 'Ana Souza Lima');
-    });
-
-    testWidgets('erro do servidor aparece escrito e o formulário continua', (tester) async {
-      final backend = RegisterBackend((r) => (409, {'message': 'Já existe produtor com este documento'}));
-      await tester.pumpWidget(_host(ProducerFormPage(repository: ProducersRepository(dio: backend.dio))));
-      final fields = find.byType(TextField);
-      await tester.enterText(fields.at(0), 'Carla Dias');
-      await tester.enterText(fields.at(1), '52998224725');
-      await tester.enterText(fields.at(3), 'carla@mail.com');
-      await tester.tap(find.text('Salvar produtor'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Já existe produtor com este documento'), findsOneWidget);
-      expect(find.text('Salvar produtor'), findsOneWidget);
+      final entry = (await tester.runAsync(local.outbox))!.single;
+      expect(methodOf(entry), 'PUT');
+      expect(pathOf(entry), '/producers/1');
+      expect(bodyOf(entry).containsKey('cpf'), isFalse);
+      expect(bodyOf(entry)['name'], 'Ana Souza Lima');
+      final row = (await tester.runAsync(() => local.data.byId('producers', 1)))!;
+      expect(row['name'], 'Ana Souza Lima');
     });
   });
 
   group('ficha do produtor', () {
-    RegisterBackend backend0({int deleteStatus = 204}) => RegisterBackend((r) {
-          if (r.method == 'DELETE') {
-            return (deleteStatus, deleteStatus == 204 ? null : {'message': 'Produtor tem fazendas com operações abertas'});
-          }
-          if (r.path == '/producers/1') return (200, producerJson(1, 'Ana Souza', farms: 1));
-          if (r.path == '/farms') return (200, page([farmJson(5, 'Boa Vista', fields: 3)]));
-          return (404, {'message': 'x'});
-        });
+    Future<void> seedAna(WidgetTester tester) => tester.runAsync(() async {
+      await seedRow(local, 'producers', producerJson(1, 'Ana Souza'));
+      await seedRow(local, 'farms', farmJson(5, 'Boa Vista'), parentEntity: 'producers', parentId: 1);
+      await seedRow(local, 'fields', fieldJson(7, farmId: 5), parentEntity: 'farms', parentId: 5);
+      await seedRow(local, 'fields', fieldJson(8, farmId: 5, name: 'Talhão 13'), parentEntity: 'farms', parentId: 5);
+    });
 
-    testWidgets('mostra contato, fazendas e filtra fazendas pelo produtor', (tester) async {
-      final backend = backend0();
-      await tester.pumpWidget(_host(ProducerPage(
-        producerId: 1,
-        repository: ProducersRepository(dio: backend.dio),
-        farms: FarmsRepository(dio: backend.dio),
-      )));
+    Widget page() => host(ProducerPage(producerId: 1, repository: repos.producers, farms: repos.farms));
+
+    testWidgets('nova fazenda atualiza a contagem do topo da ficha', (tester) async {
+      await seedAna(tester);
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('1 fazenda'), findsOneWidget);
+
+      await tester.tap(find.text('Nova fazenda'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'Santa Luzia');
+      await tester.enterText(find.byType(TextField).at(1), 'Goiânia');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Escolher o estado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Escolher o estado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Acre'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Salvar fazenda'));
+      await tester.tap(find.text('Salvar fazenda'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 fazendas'), findsOneWidget);
+    });
+
+    testWidgets('mostra contato, fazendas do produtor e a contagem de talhões', (tester) async {
+      await seedAna(tester);
+      await tester.pumpWidget(page());
       await tester.pumpAndSettle();
 
       expect(find.text('Ana Souza'), findsOneWidget);
       expect(find.text('ana@mail.com'), findsOneWidget);
       expect(find.text('Boa Vista'), findsOneWidget);
-      expect(find.text('3 talhões'), findsOneWidget);
-      expect(backend.where('GET', '/farms').single.query['producerId'], 1);
+      expect(find.text('2 talhões'), findsOneWidget);
     });
 
-    testWidgets('excluir pede confirmação e só então chama o servidor', (tester) async {
-      final backend = backend0();
-      await tester.pumpWidget(_host(ProducerPage(
-        producerId: 1,
-        repository: ProducersRepository(dio: backend.dio),
-        farms: FarmsRepository(dio: backend.dio),
-      )));
+    testWidgets('excluir pede confirmação e só então grava; a cascata some do aparelho', (tester) async {
+      await seedAna(tester);
+      await tester.pumpWidget(page());
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Excluir'));
       await tester.pumpAndSettle();
       expect(find.text('Excluir produtor'), findsWidgets);
-      expect(backend.where('DELETE', '/producers/1'), isEmpty);
-
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
-      expect(backend.where('DELETE', '/producers/1'), isEmpty);
+      expect(await tester.runAsync(local.outbox), isEmpty);
 
       await tester.tap(find.text('Excluir'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Excluir produtor').last);
       await tester.pumpAndSettle();
-      expect(backend.where('DELETE', '/producers/1'), hasLength(1));
+
+      final queue = (await tester.runAsync(local.outbox))!;
+      expect(queue.map((e) => '${methodOf(e)} ${pathOf(e)}'), [
+        'DELETE /producers/1',
+      ]);
+      expect(await tester.runAsync(() => local.data.all('farms')), isEmpty);
+      expect(await tester.runAsync(() => local.data.all('fields')), isEmpty);
+      expect(await tester.runAsync(() => local.data.byId('producers', 1)), isNull);
     });
 
-    testWidgets('recusa do servidor ao excluir fica escrita na ficha', (tester) async {
-      final backend = backend0(deleteStatus: 409);
-      await tester.pumpWidget(_host(ProducerPage(
-        producerId: 1,
-        repository: ProducersRepository(dio: backend.dio),
-        farms: FarmsRepository(dio: backend.dio),
-      )));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Excluir'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Excluir produtor').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Produtor tem fazendas com operações abertas'), findsOneWidget);
-      expect(find.text('Ana Souza'), findsOneWidget);
-    });
-
-    testWidgets('404 na ficha diz "não encontrado" em vez de lista vazia', (tester) async {
-      final backend = RegisterBackend((r) => (404, {'message': 'Produtor 7 não encontrado'}));
-      await tester.pumpWidget(_host(ProducerPage(
-        producerId: 7,
-        repository: ProducersRepository(dio: backend.dio),
-        farms: FarmsRepository(dio: backend.dio),
-      )));
+    testWidgets('produtor que não está no aparelho diz "não encontrado"', (tester) async {
+      await tester.pumpWidget(host(ProducerPage(producerId: 7, repository: repos.producers, farms: repos.farms)));
       await tester.pumpAndSettle();
 
       expect(find.text('produtor não encontrado'), findsOneWidget);

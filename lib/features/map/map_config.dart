@@ -26,6 +26,12 @@ class MapConfig {
     defaultValue: '© OpenStreetMap contributors',
   );
 
+  /// Onde baixar o pacote de mapa de cada UF (`{uf}` vira a sigla), para uso sem
+  /// sinal. Vazio por padrão: a hospedagem ainda não existe e publicar é
+  /// decisão do dono. Compile com
+  /// `--dart-define=MAP_PACK_URL_TEMPLATE=https://host/mapas/{uf}.pmtiles`.
+  static const packUrlTemplate = String.fromEnvironment('MAP_PACK_URL_TEMPLATE');
+
   /// Identifica o app nas requisições de tile (a política do OSM bloqueia
   /// o identificador genérico).
   static const userAgentPackageName = 'br.com.safralogic.safralogic_mobile';

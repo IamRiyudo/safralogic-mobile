@@ -42,7 +42,8 @@ class ChangesPuller {
 
   Future<void> _pull(SyncEntity entity) async {
     var hasMore = true;
-    Set<int>? fullReload;
+    // Sem cursor, a entidade vem inteira: o que não vier foi excluído no servidor.
+    Set<int>? fullReload = await _cursorOf(entity.path) == null ? {} : null;
     while (hasMore) {
       final cursor = await _cursorOf(entity.path);
       final Response<Map<String, dynamic>> response;
@@ -106,18 +107,22 @@ class ChangesPuller {
             row.etag == etag) {
           continue;
         }
+        final columns = RecordColumns(entity, item);
         batch.insert(
           _db.localRecords,
           LocalRecordsCompanion.insert(
             localId: row?.localId ?? newLocalId(),
             entity: entity.path,
             serverId: Value(serverId),
+            tempId: Value(row?.tempId),
             parentLocalId: Value(parent),
-            day: Value(_day(entity, item)),
-            sortKey: Value(_text(entity.sortKey, item)),
-            searchText: Value(_search(entity, item)),
+            day: Value(columns.day),
+            sortKey: Value(columns.sortKey),
+            searchText: Value(columns.searchText),
             dataJson: dataJson,
             etag: Value(etag),
+            // Filho escondido por uma exclusão que espera envio continua escondido.
+            deleted: Value(row?.deleted ?? false),
             updatedAt: _clock(),
           ),
           mode: InsertMode.insertOrReplace,
@@ -205,19 +210,4 @@ class ChangesPuller {
           syncedAt: Value(_clock()),
         ),
       );
-
-  DateTime? _day(SyncEntity entity, Map<String, dynamic> item) {
-    final raw = entity.dayKey == null ? null : item[entity.dayKey];
-    return raw is String ? DateTime.tryParse(raw) : null;
-  }
-
-  String? _text(String? key, Map<String, dynamic> item) {
-    final raw = key == null ? null : item[key];
-    return raw is String ? searchable(raw) : null;
-  }
-
-  String? _search(SyncEntity entity, Map<String, dynamic> item) {
-    final parts = entity.searchKeys.map((k) => item[k]).whereType<String>();
-    return parts.isEmpty ? null : searchable(parts.join(' '));
-  }
 }

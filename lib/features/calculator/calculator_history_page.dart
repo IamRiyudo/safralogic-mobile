@@ -1,11 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../app_scope.dart';
 import '../../core/data/paged_list.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
@@ -16,8 +18,10 @@ import 'calculator_repository.dart';
 import 'calculator_share.dart';
 import 'pdf_preview_page.dart';
 
-/// Cálculos gravados do talhão: paginados no servidor (20 por página, do mais
-/// recente ao mais antigo), com PDF por cálculo, CSV do talhão e exclusão.
+/// Cálculos gravados do talhão: lidos do aparelho (20 por página, do mais
+/// recente ao mais antigo), com PDF por cálculo, CSV do talhão e exclusão. Com
+/// sinal, o PDF e o CSV vêm do servidor (oficiais); sem sinal, o aparelho monta
+/// uma prévia do PDF e o CSV, e a tela avisa.
 class CalculatorHistoryPage extends StatefulWidget {
   const CalculatorHistoryPage({super.key, required this.fieldId});
 
@@ -32,18 +36,27 @@ class _CalculatorHistoryPageState extends State<CalculatorHistoryPage> {
   PagedList<SavedCalculation>? _list;
   bool _exporting = false;
   String? _actionError;
+  StreamSubscription<void>? _changes;
+  Timer? _debounce;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_repository != null) return;
-    final repository = CalculatorRepository(AppScope.of(context).api.dio);
+    final repository = CalculatorRepository.of(context);
     _repository = repository;
     _list = PagedList<SavedCalculation>((page) => repository.history(widget.fieldId, page))..refresh();
+    // Cálculo que sobe ou desce de outro aparelho muda no banco: a lista relê.
+    _changes = repository.changes.listen((_) {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 300), () => _list?.refresh());
+    });
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _changes?.cancel();
     _list?.dispose();
     super.dispose();
   }
@@ -54,12 +67,19 @@ class _CalculatorHistoryPageState extends State<CalculatorHistoryPage> {
       _actionError = null;
     });
     try {
-      final bytes = await _repository!.csv(widget.fieldId);
+      final file = await _repository!.csv(widget.fieldId);
       if (!buttonContext.mounted) return;
+      if (file.onDevice) {
+        AppToast.of(buttonContext).show(
+          'Sem sinal: o CSV foi montado no aparelho, do histórico daqui. O arquivo oficial sai do servidor quando houver sinal.',
+        );
+      }
       await shareBytes(
         buttonContext,
-        bytes: bytes,
-        fileName: 'calculos-talhao-${widget.fieldId}.csv',
+        bytes: file.bytes,
+        fileName: file.onDevice
+            ? 'calculos-talhao-${widget.fieldId}-gerado-no-aparelho.csv'
+            : 'calculos-talhao-${widget.fieldId}.csv',
         mimeType: 'text/csv',
       );
     } on Exception catch (e) {

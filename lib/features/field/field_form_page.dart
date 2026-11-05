@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../app_scope.dart';
 import '../../core/area_limits.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/uuid.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
@@ -13,7 +14,6 @@ import '../agenda/models.dart';
 import '../common/error_text.dart';
 import '../farms/farm_models.dart';
 import '../farms/farms_repository.dart';
-import '../registers/agenda_refresh.dart';
 import '../registers/entity_picker_page.dart';
 import '../registers/register_form_layout.dart';
 import 'field_repository.dart';
@@ -45,6 +45,9 @@ class _FieldFormPageState extends State<FieldFormPage> {
   late final _soil = TextEditingController(text: widget.field?.soilType);
   late final _crop = TextEditingController(text: widget.field?.currentCrop);
   late FarmDetails? _farm = widget.fixedFarm;
+
+  /// Uma chave por formulário: reenviar o mesmo cadastro nunca duplica o talhão.
+  final _requestId = newUuid();
 
   bool _saving = false;
   bool _saved = false;
@@ -87,7 +90,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
       ];
 
   Future<void> _pickFarm() async {
-    final repo = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    final repo = widget.farms ?? FarmsRepository(AppScope.of(context).local);
     final picked = await Navigator.of(context).push<FarmDetails>(
       MaterialPageRoute(
         builder: (_) => EntityPickerPage<FarmDetails>(
@@ -111,7 +114,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
       _saving = true;
       _error = null;
     });
-    final repo = widget.repository ?? FieldRepository(dio: AppScope.of(context).api.dio);
+    final repo = widget.repository ?? FieldRepository(AppScope.of(context).local);
     final toast = AppToast.of(context);
     try {
       final saved = await repo.save(
@@ -121,6 +124,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
         area: parseArea(_area.text)!,
         soilType: _soil.text,
         crop: _crop.text,
+        clientRequestId: _requestId,
       );
       if (!mounted) return;
       setState(() => _saved = true);
@@ -283,7 +287,6 @@ Future<Field?> openFieldForm(
   final saved = await Navigator.of(context).push<Field>(
     MaterialPageRoute(builder: (_) => FieldFormPage(field: field, fixedFarm: fixedFarm)),
   );
-  if (saved != null && context.mounted) await refreshAgenda(context);
   return saved;
 }
 
@@ -294,7 +297,7 @@ Future<bool> deleteFieldWithConfirm(
   Field field, {
   FieldRepository? repository,
 }) async {
-  final repo = repository ?? FieldRepository(dio: AppScope.of(context).api.dio);
+  final repo = repository ?? FieldRepository(AppScope.of(context).local);
   final ok = await showConfirmDialog(
     context,
     title: 'Excluir talhão',
@@ -326,7 +329,6 @@ Future<bool> deleteFieldWithConfirm(
     return false;
   }
   toast.show('Talhão excluído', description: field.identification);
-  if (context.mounted) await refreshAgenda(context);
   return true;
 }
 

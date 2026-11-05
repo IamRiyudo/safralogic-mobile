@@ -11,6 +11,7 @@ class ApiClient {
   ApiClient({
     required this._auth,
     required this._onSessionExpired,
+    this._onRemoteWipe,
   }) : dio = Dio(BaseOptions(
           baseUrl: AppConfig.apiBaseUrl,
           connectTimeout: const Duration(seconds: 10),
@@ -26,7 +27,13 @@ class ApiClient {
   final AuthService _auth;
   final Future<void> Function() _onSessionExpired;
 
+  /// Chamado quando o servidor avisa que o dono pediu a limpeza remota deste
+  /// aparelho. Sem ele, o aviso vale como sessão expirada.
+  final Future<void> Function()? _onRemoteWipe;
+
   static const _retried = 'safralogic_retried';
+
+  Future<void> _wipe() => (_onRemoteWipe ?? _onSessionExpired)();
 
   Future<void> _onRequest(
     RequestOptions options,
@@ -45,6 +52,12 @@ class ApiClient {
         return handler.reject(DioException(
           requestOptions: options,
           error: SessionExpiredException(),
+        ));
+      } on RemoteWipeRequestedException {
+        await _wipe();
+        return handler.reject(DioException(
+          requestOptions: options,
+          error: RemoteWipeRequestedException(),
         ));
       } on OfflineException {
         // Sem sinal: segue com o token atual; a chamada vai falhar por rede
@@ -88,6 +101,9 @@ class ApiClient {
       handler.resolve(response);
     } on SessionExpiredException {
       await _onSessionExpired();
+      handler.next(error);
+    } on RemoteWipeRequestedException {
+      await _wipe();
       handler.next(error);
     } on OfflineException {
       handler.next(error);
