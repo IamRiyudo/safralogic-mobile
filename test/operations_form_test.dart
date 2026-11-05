@@ -302,6 +302,16 @@ void main() {
     expect(find.text('O valor máximo é 100.'), findsOneWidget);
   });
 
+  testWidgets('área acima do que a coluna aguenta é recusada no campo', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20));
+    await pickTime(tester);
+    await tester.enterText(find.byType(TextField).first, '100000000');
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+    expect(find.text('A área máxima é 99.999.999,9999 ha.'), findsOneWidget);
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
   testWidgets('risco climático aparece com data e talhão, e risco alto não bloqueia', (tester) async {
     await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20), handler: (r) {
       if (r.path == '/weather/operation-risk') {

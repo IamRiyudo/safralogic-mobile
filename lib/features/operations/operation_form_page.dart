@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/api/api_client.dart';
+import '../../core/area_limits.dart';
 import '../../core/format.dart';
 import '../../core/sync/sync_job.dart';
 import '../../core/theme/app_colors.dart';
@@ -254,6 +255,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
     final n = _parse(v);
     if (n == null) return 'Digite a área da operação em hectares.';
     if (n <= 0) return 'A área precisa ser maior que zero.';
+    if (n > maxAreaHectares) return maxAreaMessage;
     final limit = _field?.area;
     if (limit != null && n > limit) {
       return 'A área supera a do talhão (${formatNumber(limit)} ha).';
