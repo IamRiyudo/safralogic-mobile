@@ -6,10 +6,12 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/surface.dart';
+import '../library/library_page.dart';
 import '../profile/profile_page.dart';
+import '../reports/reports_page.dart';
 import '../settings/settings_page.dart';
 
-/// Aba Mais: o que se usa de vez em quando. Relatórios e Biblioteca entram aqui.
+/// Aba Mais: o que se usa de vez em quando.
 class MorePage extends StatelessWidget {
   const MorePage({super.key});
 
@@ -44,6 +46,20 @@ class MorePage extends StatelessWidget {
         Surface(
           child: RowList(
             children: [
+              ListRow(
+                title: 'Relatórios',
+                leading: const Icon(LucideIcons.fileText, size: 20),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const ReportsPage()),
+                ),
+              ),
+              ListRow(
+                title: 'Biblioteca agrícola',
+                leading: const Icon(LucideIcons.bookOpen, size: 20),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const LibraryPage()),
+                ),
+              ),
               ListRow(
                 title: 'Meu perfil',
                 leading: const Icon(LucideIcons.user, size: 20),
