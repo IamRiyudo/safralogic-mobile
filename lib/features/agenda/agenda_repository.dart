@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../core/data/paged_list.dart';
 import '../../core/storage/json_store.dart';
 import 'models.dart';
 
@@ -60,6 +61,7 @@ class AgendaRepository {
   final JsonStore _store;
 
   static const _file = 'agenda';
+  static const _pageSize = 200;
 
   Future<AgendaSnapshot?> loadLocal() async =>
       AgendaSnapshot.fromJson(await _store.read(_file));
@@ -69,10 +71,10 @@ class AgendaRepository {
   /// Baixa tudo de novo. Lança DioException se não houver conexão.
   Future<AgendaSnapshot> sync() async {
     final results = await Future.wait([
-      _page('/farms', {'size': 200}),
-      _page('/fields', {'size': 500}),
-      _page('/operations', {'size': 500, 'sort': 'date,asc'}),
-      _page('/agricultural-libraries', {'size': 500, 'sort': 'name,asc'}),
+      _all('/farms', sort: ['name,asc', 'id,asc']),
+      _all('/fields', sort: ['identification,asc', 'id,asc']),
+      _all('/operations', sort: ['date,asc', 'id,asc']),
+      _all('/agricultural-libraries', sort: ['name,asc', 'id,asc']),
     ]);
     final farms = results[0].map(Farm.fromJson).toList();
     final fields = results[1].map(Field.fromJson).toList();
@@ -104,6 +106,29 @@ class AgendaRepository {
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) return const [];
       rethrow;
+    }
+  }
+
+  /// Todas as páginas de uma lista. Parar na primeira cortaria os registros
+  /// mais novos sem aviso. O `id` no fim da ordem impede que dois registros de
+  /// mesmo valor troquem de lugar entre uma página e outra.
+  Future<List<Map<String, dynamic>>> _all(
+    String path, {
+    required List<String> sort,
+  }) async {
+    final items = <Map<String, dynamic>>[];
+    for (var page = 0; ; page++) {
+      final response = await _dio.get<dynamic>(
+        path,
+        queryParameters: {'page': page, 'size': _pageSize, 'sort': sort},
+      );
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        return (data as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+      }
+      final result = PageResult<Map<String, dynamic>>.fromJson(data, (item) => item);
+      items.addAll(result.items);
+      if (result.isLast || result.items.isEmpty) return items;
     }
   }
 

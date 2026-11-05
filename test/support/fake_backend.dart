@@ -8,11 +8,12 @@ import 'package:safralogic_mobile/core/auth/token_storage.dart';
 
 /// Pedido que chegou ao backend falso.
 class RecordedRequest {
-  RecordedRequest(this.method, this.path, this.body);
+  RecordedRequest(this.method, this.path, this.body, [this.query = const {}]);
 
   final String method;
   final String path;
   final dynamic body;
+  final Map<String, dynamic> query;
 }
 
 /// Resposta pronta do backend falso.
@@ -44,7 +45,12 @@ class FakeBackend implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    final request = RecordedRequest(options.method, options.path, options.data);
+    final request = RecordedRequest(
+      options.method,
+      options.path,
+      options.data,
+      options.queryParameters,
+    );
     requests.add(request);
     final FakeReply reply;
     try {
