@@ -138,7 +138,7 @@ class RegisterFormLayout extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (error != null) ...[
-                        AppAlert(message: error!),
+                        FormErrorAlert(message: error!),
                         const SizedBox(height: 24),
                       ],
                       for (var i = 0; i < sections.length; i++) ...[

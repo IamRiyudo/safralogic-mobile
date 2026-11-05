@@ -161,3 +161,48 @@ class EmptyState extends StatelessWidget {
     );
   }
 }
+
+/// [AppAlert] de erro do servidor dentro de um formulário rolável: ao aparecer
+/// (ou mudar a mensagem), leva a tela até ele. Sem isso, com o botão Salvar
+/// embaixo ou o teclado aberto, o erro nasce fora da área visível e a pessoa
+/// acha que nada aconteceu. Sem rolagem acima, não faz nada.
+class FormErrorAlert extends StatefulWidget {
+  const FormErrorAlert({super.key, required this.message, this.actionLabel, this.onAction});
+
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  State<FormErrorAlert> createState() => _FormErrorAlertState();
+}
+
+class _FormErrorAlertState extends State<FormErrorAlert> {
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(FormErrorAlert old) {
+    super.didUpdateWidget(old);
+    if (old.message != widget.message) _reveal();
+  }
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        alignment: 0.1,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      AppAlert(message: widget.message, actionLabel: widget.actionLabel, onAction: widget.onAction);
+}

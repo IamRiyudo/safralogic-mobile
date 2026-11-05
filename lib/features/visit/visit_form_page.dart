@@ -330,7 +330,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_erro != null) ...[
-                        AppAlert(message: _erro!),
+                        FormErrorAlert(message: _erro!),
                         const SizedBox(height: 24),
                       ],
                       _secaoQualVisita(),

@@ -80,7 +80,7 @@ class _LibraryItemPageState extends State<LibraryItemPage> {
           padding: const EdgeInsets.all(16),
           children: [
             if (_error != null) ...[
-              AppAlert(message: _error!),
+              FormErrorAlert(message: _error!),
               const SizedBox(height: 16),
             ],
             Surface(
