@@ -140,6 +140,83 @@ void main() {
     expect(jsonDecode((await of('operations')).single.dataJson)['area'], 99);
   });
 
+  test('grava o ETag: a primeira edição sai com a versão baixada', () async {
+    routes['operations'] = (_) => FakeReply(200, {
+      ...emptyPage('c1'),
+      'items': [
+        {'id': 5, 'date': '2026-11-03'},
+      ],
+      'etags': {'5': '"v9"'},
+    });
+
+    await puller.pullAll();
+    final row = (await of('operations')).single;
+    await store.update(
+      localId: row.localId,
+      data: {'id': 5},
+      request: const SyncRequest(method: 'PUT', path: '/operations/5', body: {'area': 9}),
+    );
+
+    expect(row.etag, '"v9"');
+    final entry = await db.select(db.outboxEntries).getSingle();
+    expect(entry.baseEtag, '"v9"');
+  });
+
+  test('reentrega igual não regrava a linha', () async {
+    var now = DateTime(2026, 11, 5);
+    puller = ChangesPuller(db: db, dio: dio, clock: () => now);
+    routes['library'] = (_) => FakeReply(200, {
+      ...emptyPage('c1'),
+      'items': [
+        {'id': 1, 'name': 'A'},
+      ],
+    });
+    await puller.pullAll();
+
+    now = DateTime(2026, 11, 6);
+    await puller.pullAll();
+
+    expect((await of('library')).single.updatedAt, DateTime(2026, 11, 5));
+  });
+
+  test('o filho baixado antes do pai se liga quando o pai aparece', () async {
+    routes['farms'] = (_) => FakeReply(200, {
+      ...emptyPage('c1'),
+      'items': [
+        {'id': 2, 'name': 'Boa Vista', 'producerId': 1},
+      ],
+    });
+    await puller.pullAll();
+    expect((await of('farms')).single.parentLocalId, isNull);
+
+    routes['producers'] = (_) => FakeReply(200, {
+      ...emptyPage('c2'),
+      'items': [
+        {'id': 1, 'name': 'Ana'},
+      ],
+    });
+    await puller.pullAll();
+
+    final producer = (await of('producers')).single;
+    expect((await of('farms')).single.parentLocalId, producer.localId);
+  });
+
+  test('mais linhas que o teto de parâmetros também sai inteiro', () async {
+    routes['library'] = (_) => FakeReply(200, {
+      ...emptyPage('c1'),
+      'items': [
+        for (var i = 1; i <= 1200; i++) {'id': i, 'name': 'Item $i'},
+      ],
+    });
+    await puller.pullAll();
+    expect(await of('library'), hasLength(1200));
+
+    routes['library'] = (_) => FakeReply(200, {...emptyPage('c2'), 'deletedIds': [for (var i = 1; i <= 1100; i++) i]});
+    await puller.pullAll();
+
+    expect(await of('library'), hasLength(100));
+  });
+
   test('excluído no servidor some, menos o que tem envio pendente', () async {
     routes['operations'] = (_) => FakeReply(200, {
       ...emptyPage('c1'),

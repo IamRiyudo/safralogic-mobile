@@ -25,6 +25,9 @@ class ChangesPuller {
 
   static const _pageSize = 200;
 
+  /// Teto de parâmetros por consulta com `IN`.
+  static const _idChunk = 500;
+
   Future<PullOutcome> pullAll() async {
     for (final entity in syncEntities) {
       try {
@@ -62,86 +65,128 @@ class ChangesPuller {
       final deleted = (page['deletedIds'] as List? ?? const []).cast<int>();
       hasMore = page['hasMore'] as bool? ?? false;
       fullReload?.addAll(items.map((i) => i['id'] as int));
+      final etags = (page['etags'] as Map?)?.cast<String, dynamic>() ?? const {};
       await _db.transaction(() async {
-        for (final item in items) {
-          await _apply(entity, item);
-        }
-        for (final id in deleted) {
-          await _remove(entity, id);
-        }
+        await _applyPage(entity, items, deleted, etags);
         await _saveCursor(entity.path, page['nextCursor'] as String?);
         if (!hasMore && fullReload != null) await _dropMissing(entity, fullReload);
       });
     }
   }
 
-  /// Dado baixado nunca passa por cima de edição que ainda não subiu.
-  Future<void> _apply(SyncEntity entity, Map<String, dynamic> item) async {
-    final serverId = item['id'] as int;
-    final existing = await _byServerId(entity.path, serverId);
-    if (existing != null && await _hasPending(existing.localId)) return;
+  /// Lê tudo o que a página precisa de uma vez e grava em lote: a transação curta
+  /// libera as telas, que leem o mesmo banco enquanto a descida roda.
+  Future<void> _applyPage(
+    SyncEntity entity,
+    List<Map<String, dynamic>> items,
+    List<int> deleted,
+    Map<String, dynamic> etags,
+  ) async {
+    final existing = await _byServerIds(entity.path, {
+      ...items.map((i) => i['id'] as int),
+      ...deleted,
+    });
+    final pending = await _withPending(existing.values.map((r) => r.localId));
+    final parents = await _parentsOf(entity, items);
 
-    final parent = await _parentOf(entity, item);
-    final columns = LocalRecordsCompanion(
-      parentLocalId: Value(parent),
-      day: Value(_day(entity, item)),
-      sortKey: Value(_text(entity.sortKey, item)),
-      searchText: Value(_search(entity, item)),
-      dataJson: Value(jsonEncode(item)),
-      deleted: const Value(false),
-      updatedAt: Value(_clock()),
-    );
-    if (existing != null) {
-      await (_db.update(_db.localRecords)..where((r) => r.localId.equals(existing.localId)))
-          .write(columns);
-      return;
-    }
-    await _db.into(_db.localRecords).insert(
-      columns.copyWith(
-        localId: Value(newLocalId()),
-        entity: Value(entity.path),
-        serverId: Value(serverId),
-      ),
-    );
-  }
-
-  Future<void> _remove(SyncEntity entity, int serverId) async {
-    final existing = await _byServerId(entity.path, serverId);
-    if (existing == null || await _hasPending(existing.localId)) return;
-    await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(existing.localId))).go();
+    await _db.batch((batch) {
+      for (final item in items) {
+        final serverId = item['id'] as int;
+        final row = existing[serverId];
+        // Dado baixado nunca passa por cima de edição que ainda não subiu.
+        if (row != null && pending.contains(row.localId)) continue;
+        final dataJson = jsonEncode(item);
+        final parent = parents[item[entity.parentKey]];
+        final etag = etags['$serverId'] as String?;
+        // A janela do cursor reentrega o que mudou há pouco: nada a gravar.
+        if (row != null &&
+            !row.deleted &&
+            row.dataJson == dataJson &&
+            row.parentLocalId == parent &&
+            row.etag == etag) {
+          continue;
+        }
+        batch.insert(
+          _db.localRecords,
+          LocalRecordsCompanion.insert(
+            localId: row?.localId ?? newLocalId(),
+            entity: entity.path,
+            serverId: Value(serverId),
+            parentLocalId: Value(parent),
+            day: Value(_day(entity, item)),
+            sortKey: Value(_text(entity.sortKey, item)),
+            searchText: Value(_search(entity, item)),
+            dataJson: dataJson,
+            etag: Value(etag),
+            updatedAt: _clock(),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+      for (final id in deleted) {
+        final row = existing[id];
+        if (row == null || pending.contains(row.localId)) continue;
+        batch.deleteWhere(_db.localRecords, (r) => r.localId.equals(row.localId));
+      }
+    });
   }
 
   /// Depois de recarregar do zero, o que não veio foi excluído no servidor. Fica o
   /// que tem envio pendente e o que nunca subiu.
   Future<void> _dropMissing(SyncEntity entity, Set<int> received) async {
-    final rows = await (_db.select(_db.localRecords)
-          ..where((r) => r.entity.equals(entity.path) & r.serverId.isNotNull()))
-        .get();
-    for (final row in rows) {
-      if (received.contains(row.serverId)) continue;
-      if (await _hasPending(row.localId)) continue;
-      await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(row.localId))).go();
+    final table = _db.localRecords;
+    final query = _db.selectOnly(table)
+      ..addColumns([table.localId, table.serverId])
+      ..where(table.entity.equals(entity.path) & table.serverId.isNotNull());
+    final rows = await query.get();
+    final missing = [
+      for (final row in rows)
+        if (!received.contains(row.read(table.serverId))) row.read(table.localId)!,
+    ];
+    final pending = await _withPending(missing);
+    final doomed = missing.where((id) => !pending.contains(id)).toList();
+    for (var start = 0; start < doomed.length; start += _idChunk) {
+      final end = (start + _idChunk).clamp(0, doomed.length);
+      final chunk = doomed.sublist(start, end);
+      await (_db.delete(table)..where((r) => r.localId.isIn(chunk))).go();
     }
   }
 
-  Future<String?> _parentOf(SyncEntity entity, Map<String, dynamic> item) async {
+  Future<Map<Object?, String>> _parentsOf(
+    SyncEntity entity,
+    List<Map<String, dynamic>> items,
+  ) async {
     final path = entity.parentPath;
-    final id = entity.parentKey == null ? null : item[entity.parentKey];
-    if (path == null || id is! int) return null;
-    return (await _byServerId(path, id))?.localId;
+    if (path == null) return const {};
+    final ids = items.map((i) => i[entity.parentKey]).whereType<int>().toSet();
+    final rows = await _byServerIds(path, ids);
+    return {for (final row in rows.entries) row.key: row.value.localId};
   }
 
-  Future<LocalRecord?> _byServerId(String entity, int serverId) =>
-      (_db.select(_db.localRecords)
-            ..where((r) => r.entity.equals(entity) & r.serverId.equals(serverId)))
-          .getSingleOrNull();
+  Future<Map<int, LocalRecord>> _byServerIds(String entity, Set<int> ids) async {
+    final found = <int, LocalRecord>{};
+    final list = ids.toList();
+    for (var start = 0; start < list.length; start += _idChunk) {
+      final end = (start + _idChunk).clamp(0, list.length);
+      final chunk = list.sublist(start, end);
+      final rows = await (_db.select(_db.localRecords)
+            ..where((r) => r.entity.equals(entity) & r.serverId.isIn(chunk)))
+          .get();
+      for (final row in rows) {
+        found[row.serverId!] = row;
+      }
+    }
+    return found;
+  }
 
-  Future<bool> _hasPending(String localId) async {
-    final found = await (_db.select(_db.outboxEntries)
-          ..where((e) => e.localId.equals(localId))
-          ..limit(1))
-        .get();
-    return found.isNotEmpty;
+  /// Dos registros dados, os que têm pedido na fila.
+  Future<Set<String>> _withPending(Iterable<String> localIds) async {
+    final wanted = localIds.toSet();
+    if (wanted.isEmpty) return const {};
+    final outbox = _db.outboxEntries;
+    final query = _db.selectOnly(outbox, distinct: true)..addColumns([outbox.localId]);
+    final rows = await query.get();
+    return rows.map((row) => row.read(outbox.localId)!).where(wanted.contains).toSet();
   }
 
   Future<String?> _cursorOf(String entity) async {
