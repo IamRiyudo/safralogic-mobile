@@ -94,18 +94,6 @@ class RegisterFormLayout extends StatelessWidget {
   final String discardWhat;
   final String? error;
 
-  Future<void> _askExit(BuildContext context) async {
-    final leave = await showConfirmDialog(
-      context,
-      title: 'Descartar $discardWhat?',
-      message: 'O que você preencheu será perdido.',
-      confirmLabel: 'Descartar',
-      cancelLabel: 'Continuar editando',
-      destructive: true,
-    );
-    if (leave && context.mounted) Navigator.of(context).pop();
-  }
-
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -113,11 +101,9 @@ class RegisterFormLayout extends StatelessWidget {
     final missing = missingItems.length;
     final status = missingStatus(missingItems, purpose);
 
-    return PopScope(
-      canPop: saving || !dirty,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _askExit(context);
-      },
+    return DiscardGuard(
+      dirty: dirty && !saving,
+      what: discardWhat,
       child: Scaffold(
         appBar: AppBar(title: Text(title)),
         body: Column(

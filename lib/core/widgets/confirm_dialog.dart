@@ -75,3 +75,46 @@ class ConfirmDialog extends StatelessWidget {
     );
   }
 }
+
+/// Guarda de saída de um formulário: com algo preenchido ([dirty]), voltar
+/// pergunta "Descartar [what]?" antes de perder o que foi digitado. "Continuar
+/// editando" fica na tela; "Descartar" sai. Sem alteração, sai direto.
+class DiscardGuard extends StatelessWidget {
+  const DiscardGuard({
+    super.key,
+    required this.dirty,
+    required this.what,
+    required this.child,
+    this.message = 'O que você preencheu será perdido.',
+  });
+
+  final bool dirty;
+
+  /// O que se perde, com artigo: "o item", "as alterações".
+  final String what;
+  final String message;
+  final Widget child;
+
+  Future<void> _ask(BuildContext context) async {
+    final leave = await showConfirmDialog(
+      context,
+      title: 'Descartar $what?',
+      message: message,
+      confirmLabel: 'Descartar',
+      cancelLabel: 'Continuar editando',
+      destructive: true,
+    );
+    if (leave && context.mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _ask(context);
+      },
+      child: child,
+    );
+  }
+}

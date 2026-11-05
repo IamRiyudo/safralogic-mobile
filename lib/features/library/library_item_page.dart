@@ -4,6 +4,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
@@ -28,11 +29,16 @@ class LibraryItemPage extends StatefulWidget {
 class _LibraryItemPageState extends State<LibraryItemPage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name = TextEditingController(text: widget.item?.name ?? '');
-  late LibraryType _type = LibraryType.fromWire(widget.item?.type) ?? LibraryType.pest;
+  late LibraryType _type = _initialType;
   bool _saving = false;
   String? _error;
 
   bool get _editing => widget.item != null;
+
+  LibraryType get _initialType => LibraryType.fromWire(widget.item?.type) ?? LibraryType.pest;
+
+  /// Nome ou tipo mexidos: sair pede confirmação.
+  bool get _dirty => _name.text.trim() != (widget.item?.name ?? '') || _type != _initialType;
 
   @override
   void dispose() {
@@ -77,90 +83,95 @@ class _LibraryItemPageState extends State<LibraryItemPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(_editing ? 'Editar item' : 'Cadastrar item')),
-      body: Form(
-        key: _formKey,
-        // Rolagem sem construção sob demanda: num ListView, o campo fora da
-        // tela sai da árvore e o Form deixa de validá-lo.
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_error != null) ...[
-                FormErrorAlert(message: _error!),
+    return DiscardGuard(
+      dirty: _dirty && !_saving,
+      what: _editing ? 'as alterações' : 'o item',
+      child: Scaffold(
+        appBar: AppBar(title: Text(_editing ? 'Editar item' : 'Cadastrar item')),
+        body: Form(
+          key: _formKey,
+          // Rolagem sem construção sob demanda: num ListView, o campo fora da
+          // tela sai da árvore e o Form deixa de validá-lo.
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_error != null) ...[
+                  FormErrorAlert(message: _error!),
+                  const SizedBox(height: 16),
+                ],
+                Surface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const FormSection(
+                        number: 1,
+                        title: 'O que é',
+                        description: 'O tipo define onde o item aparece no diagnóstico.',
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final t in LibraryType.values)
+                              TypeChoice(
+                                label: t.label,
+                                selected: t == _type,
+                                onTap: () => setState(() => _type = t),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 16),
-              ],
-              Surface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const FormSection(
-                      number: 1,
-                      title: 'O que é',
-                      description: 'O tipo define onde o item aparece no diagnóstico.',
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final t in LibraryType.values)
-                            TypeChoice(
-                              label: t.label,
-                              selected: t == _type,
-                              onTap: () => setState(() => _type = t),
+                Surface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const FormSection(
+                        number: 2,
+                        title: 'Como se chama',
+                        description: 'O nome como o técnico procura o item em campo.',
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const FieldLabel('Nome'),
+                            AppTextField(
+                              controller: _name,
+                              validator: validateName,
+                            onChanged: (_) => setState(() {}),
+                              textCapitalization: TextCapitalization.sentences,
+                              textInputAction: TextInputAction.done,
                             ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Surface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const FormSection(
-                      number: 2,
-                      title: 'Como se chama',
-                      description: 'O nome como o técnico procura o item em campo.',
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const FieldLabel('Nome'),
-                          AppTextField(
-                            controller: _name,
-                            validator: validateName,
-                            textCapitalization: TextCapitalization.sentences,
-                            textInputAction: TextInputAction.done,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-      bottomNavigationBar: Material(
-        color: AppColors.cartao,
-        child: Container(
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.divisoria))),
-          padding: const EdgeInsets.all(16),
-          child: SafeArea(
-            top: false,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Salvando…' : 'Salvar item'),
+        bottomNavigationBar: Material(
+          color: AppColors.cartao,
+          child: Container(
+            decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.divisoria))),
+            padding: const EdgeInsets.all(16),
+            child: SafeArea(
+              top: false,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Salvando…' : 'Salvar item'),
+              ),
             ),
           ),
         ),
