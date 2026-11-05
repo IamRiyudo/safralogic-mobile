@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../db/app_database.dart';
 import '../storage/account_session.dart';
+import 'conflict_resolver.dart';
 import 'engine/record_store.dart';
 import 'engine/sync_coordinator.dart';
 import 'sent_notices.dart';
@@ -28,6 +29,8 @@ class PendingItem {
     this.attempts = 0,
     this.error,
     this.dependsOn = const {},
+    this.createdAt,
+    this.conflict,
   });
 
   final String localId;
@@ -57,6 +60,14 @@ class PendingItem {
   /// Registros de outras linhas que precisam subir antes desta.
   final Set<String> dependsOn;
 
+  /// Quando a pessoa fez o registro (o primeiro pedido da linha).
+  final DateTime? createdAt;
+
+  /// Os dois lados, quando o servidor mudou o registro antes do envio.
+  final ConflictData? conflict;
+
+  bool get isConflict => state == OutboxStates.conflict;
+
   bool get stopped => state != OutboxStates.pending;
 
   /// Visita nova, ou visita só com fotos a enviar.
@@ -76,13 +87,24 @@ class PendingSends extends ChangeNotifier implements AccountBound {
   PendingSends({
     required Future<AppDatabase> Function() this._database,
     this._coordinator,
-  });
+  }) : conflicts = ConflictResolver(
+         _database,
+         onResolved: () => unawaited(_coordinator?.sync()),
+       );
 
   /// Sem banco: o que as telas recebem quando um teste não exercita a fila.
-  PendingSends.none() : _database = null, _coordinator = null;
+  PendingSends.none()
+    : _database = null,
+      _coordinator = null,
+      conflicts = ConflictResolver(_noDatabase);
+
+  static Future<AppDatabase> _noDatabase() => throw StateError('Fila sem banco.');
 
   final Future<AppDatabase> Function()? _database;
   final SyncCoordinator? _coordinator;
+
+  /// Resolve os conflitos que a pessoa decidiu na tela "Conflito".
+  final ConflictResolver conflicts;
 
   /// Envios feitos sem a pessoa esperar, para o aviso "Enviado ao servidor".
   final notices = SentNotices();
@@ -432,11 +454,13 @@ class PendingSends extends ChangeNotifier implements AccountBound {
       dependsOn: {
         for (final e in members) ...referencedLocalIds(_requestOf(e)),
       }..remove(lead.localId),
+      createdAt: lead.createdAt,
+      conflict: stopped == null ? null : ConflictData.fromEntry(stopped),
     );
   }
 
   static const _conflictText =
-      'Este registro mudou no servidor antes do envio. Descarte a sua alteração para ver a versão do servidor.';
+      'Este registro mudou no servidor antes do envio. Veja as duas versões e escolha qual manter.';
 
   /// Volta o registro ao que era antes do pedido descartado.
   Future<void> _undo(AppDatabase db, OutboxEntry entry) async {
