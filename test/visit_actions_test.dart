@@ -205,7 +205,7 @@ void main() {
       final (backend, results) = await pump(tester, _visit(), (_) => FakeReply(200, {}));
       await tester.enterText(_field('Caminhada em X'), '');
       await tester.pump();
-      expect(find.text('Falta 1 item para salvar a visita.'), findsOneWidget);
+      expect(find.text('Falta 1 item para salvar a visita: as atividades.'), findsOneWidget);
       await tester.ensureVisible(find.text('Salvar alterações'));
       await tester.tap(find.text('Salvar alterações'));
       await tester.pumpAndSettle();

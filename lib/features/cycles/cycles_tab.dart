@@ -155,7 +155,7 @@ class _CyclesTabState extends State<CyclesTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_actionError != null) ...[
-                AppAlert(message: _actionError!),
+                FormErrorAlert(message: _actionError!),
                 const SizedBox(height: 12),
               ],
               if (active != null)

@@ -461,7 +461,7 @@ class _SampleLinkSurfaceState extends State<SampleLinkSurface> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_error != null) ...[AppAlert(message: _error!), const SizedBox(height: 12)],
+                if (_error != null) ...[FormErrorAlert(message: _error!), const SizedBox(height: 12)],
                 const FieldLabel('Talhão'),
                 FieldBox(
                   key: const Key('link-field'),
@@ -649,7 +649,7 @@ class _FertilizationSurfaceState extends State<FertilizationSurface> {
                   _choice('Cultura antecedente (milho)', 'fert-previous', _previousCrops, _previous,
                       (v) => setState(() => _previous = v)),
                   if (_error != null) ...[
-                    AppAlert(message: errorText(_error!, 'Não foi possível calcular a adubação.')),
+                    FormErrorAlert(message: errorText(_error!, 'Não foi possível calcular a adubação.')),
                     const SizedBox(height: 12),
                   ],
                   OutlinedButton.icon(

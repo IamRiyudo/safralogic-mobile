@@ -30,7 +30,7 @@ void main() {
       repository: FieldRepository(dio: b.dio),
     )));
 
-    expect(find.text('Faltam 3 itens para salvar o talhão.'), findsOneWidget);
+    expect(find.text('Faltam 3 itens para salvar o talhão: o nome, a área e o tipo de solo.'), findsOneWidget);
     await tester.tap(find.text('Salvar talhão'));
     await tester.pump();
 
@@ -38,6 +38,28 @@ void main() {
     expect(find.text('Digite a área do talhão em hectares.'), findsOneWidget);
     expect(find.text('Digite o tipo de solo.'), findsOneWidget);
     expect(b.requests, isEmpty);
+  });
+
+  testWidgets('área acima do que a coluna aguenta é recusada no campo, sem enviar', (tester) async {
+    final b = RegisterBackend((r) => (201, _fieldJson(5)));
+    await tester.pumpWidget(_host(FieldFormPage(
+      fixedFarm: farm,
+      repository: FieldRepository(dio: b.dio),
+    )));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Talhão 1');
+    await tester.enterText(fields.at(1), '100000000');
+    await tester.enterText(fields.at(2), 'Argiloso');
+    await tester.tap(find.text('Salvar talhão'));
+    await tester.pump();
+
+    expect(find.text('A área máxima é 99.999.999,9999 ha.'), findsOneWidget);
+    expect(b.requests, isEmpty);
+
+    // O limite em si passa.
+    await tester.enterText(fields.at(1), '99999999,9999');
+    await tester.pump();
+    expect(find.text('A área máxima é 99.999.999,9999 ha.'), findsNothing);
   });
 
   testWidgets('área com vírgula vai como número e a fazenda fixa vai no corpo', (tester) async {

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/api/api_client.dart';
+import '../../core/area_limits.dart';
 import '../../core/format.dart';
 import '../../core/sync/sync_job.dart';
 import '../../core/theme/app_colors.dart';
@@ -129,12 +130,12 @@ class _OperationFormPageState extends State<OperationFormPage> {
 
   Field? get _field => _fieldId == null ? null : AppScope.of(context).agenda.field(_fieldId!);
 
-  int get _missing => [
-    _fieldId != null,
-    _date != null,
-    _time != null,
-    (_parse(_area.text) ?? 0) > 0,
-  ].where((ok) => !ok).length;
+  List<String> get _missing => [
+    if (_fieldId == null) 'o talhão',
+    if (_date == null) 'a data',
+    if (_time == null) 'o horário',
+    if ((_parse(_area.text) ?? 0) <= 0) 'a área',
+  ];
 
   /// Algo foi mexido: sair pede confirmação (o "oQueSePerde" do web).
   bool get _changed => _editing ? _dirtyEdit : _dirtyCreate;
@@ -254,6 +255,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
     final n = _parse(v);
     if (n == null) return 'Digite a área da operação em hectares.';
     if (n <= 0) return 'A área precisa ser maior que zero.';
+    if (n > maxAreaHectares) return maxAreaMessage;
     final limit = _field?.area;
     if (limit != null && n > limit) {
       return 'A área supera a do talhão (${formatNumber(limit)} ha).';
@@ -276,10 +278,14 @@ class _OperationFormPageState extends State<OperationFormPage> {
 
   Future<void> _save() async {
     setState(() => _attempted = true);
-    final valid = _form.currentState!.validate();
+    final invalid = _form.currentState!.validateGranularly();
     if (_fieldId == null) return _scrollTo(_fieldKey);
     if (_date == null || _time == null) return _scrollTo(_whenKey);
-    if (!valid) return;
+    if (invalid.isNotEmpty) {
+      // Leva a tela até o primeiro campo com erro, na ordem do formulário.
+      Scrollable.ensureVisible(invalid.first.context, duration: Duration.zero, alignment: 0.1);
+      return;
+    }
 
     final scope = AppScope.of(context);
     final toast = AppToast.of(context);
@@ -379,18 +385,23 @@ class _OperationFormPageState extends State<OperationFormPage> {
             Expanded(
               child: Form(
                 key: _form,
-                child: ListView(
+                // Rolagem sem construção sob demanda: num ListView, o campo fora
+                // da tela sai da árvore e o Form deixa de validá-lo.
+                child: SingleChildScrollView(
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.all(16),
-                  children: [
-                    _typeAndField(),
-                    const SizedBox(height: 24),
-                    _when(),
-                    const SizedBox(height: 24),
-                    _execution(),
-                    const SizedBox(height: 24),
-                    _summary(),
-                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _typeAndField(),
+                      const SizedBox(height: 24),
+                      _when(),
+                      const SizedBox(height: 24),
+                      _execution(),
+                      const SizedBox(height: 24),
+                      _summary(),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -618,11 +629,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
     final texts = Theme.of(context).textTheme;
     final missing = _missing;
     final what = _editing ? 'salvar a operação' : 'agendar a operação';
-    final text = missing == 0
-        ? 'Tudo pronto para $what.'
-        : missing == 1
-        ? 'Falta 1 item para $what.'
-        : 'Faltam $missing itens para $what.';
+    final text = missingStatus(missing, what);
     return Material(
       color: AppColors.cartao,
       shape: const Border(top: BorderSide(color: AppColors.divisoria)),
@@ -648,8 +655,8 @@ class _OperationFormPageState extends State<OperationFormPage> {
                 child: Text(
                   text,
                   style: texts.bodySmall?.copyWith(
-                    color: missing == 0 ? AppColors.sucessoForte : AppColors.textoSecundario,
-                    fontWeight: missing == 0 ? FontWeight.w500 : FontWeight.w400,
+                    color: missing.isEmpty ? AppColors.sucessoForte : AppColors.textoSecundario,
+                    fontWeight: missing.isEmpty ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),

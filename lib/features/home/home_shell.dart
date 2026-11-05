@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
 import '../../core/widgets/page_header.dart';
@@ -8,6 +7,7 @@ import '../assistant/assistant_page.dart';
 import '../field/fields_page.dart';
 import '../more/more_page.dart';
 import '../registers/registers_page.dart';
+import 'app_bottom_bar.dart';
 import 'home_page.dart';
 
 /// Abas principais do app.
@@ -66,36 +66,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               if (_opened.contains(index)) page else const SizedBox.shrink(),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: AppBottomBar(
           selectedIndex: _aba,
-          onDestinationSelected: (i) => setState(() {
+          onSelected: (i) => setState(() {
             _aba = i;
             _opened.add(i);
           }),
-          // Um ícone de traço só nos dois estados: o ativo muda de cor pelo tema
-          // (`navigationBarTheme`), como no `Sidebar.tsx`.
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(LucideIcons.calendarDays),
-              label: 'Agendamento',
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.landPlot),
-              label: 'Talhões',
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.users),
-              label: 'Cadastros',
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.messageCircle),
-              label: 'Assistente',
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.ellipsis),
-              label: 'Mais',
-            ),
-          ],
         ),
       ),
     );

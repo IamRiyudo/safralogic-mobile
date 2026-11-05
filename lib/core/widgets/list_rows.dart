@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
+import 'word_fit_text.dart';
 
 /// Linha de lista do web (`px-4 py-3`, 44 px no mínimo): o que identifica em
 /// cima, o que diferencia embaixo, selos em [meta], seta à direita quando
@@ -51,9 +52,9 @@ class ListRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: texts.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  WordFitText(title, style: texts.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
                   if (sub != null)
-                    Text(
+                    WordFitText(
                       sub,
                       style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
                       maxLines: 2,

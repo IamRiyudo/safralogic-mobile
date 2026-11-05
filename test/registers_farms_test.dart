@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/features/farms/farm_form_page.dart';
+import 'package:safralogic_mobile/core/brazilian_states.dart';
 import 'package:safralogic_mobile/features/farms/farm_models.dart';
 import 'package:safralogic_mobile/features/farms/farm_page.dart';
 import 'package:safralogic_mobile/features/farms/farms_repository.dart';
@@ -66,14 +67,14 @@ void main() {
       final backend = RegisterBackend((r) => (201, farmJson(9, 'X')));
       await tester.pumpWidget(_host(FarmFormPage(farms: FarmsRepository(dio: backend.dio))));
 
-      expect(find.text('Faltam 4 itens para salvar a fazenda.'), findsOneWidget);
+      expect(find.text('Faltam 4 itens para salvar a fazenda: o produtor, o nome, a cidade e a UF.'), findsOneWidget);
       await tester.tap(find.text('Salvar fazenda'));
       await tester.pump();
 
       expect(find.text('Escolha o produtor dono da fazenda.'), findsOneWidget);
       expect(find.text('Digite o nome da fazenda (pelo menos 2 letras).'), findsOneWidget);
       expect(find.text('Digite a cidade onde fica a fazenda.'), findsOneWidget);
-      expect(find.text('Digite a sigla do estado com 2 letras, como GO.'), findsOneWidget);
+      expect(find.text('Escolha o estado da fazenda.'), findsOneWidget);
       expect(backend.requests, isEmpty);
     });
 
@@ -109,8 +110,16 @@ void main() {
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), 'Boa Vista');
       await tester.enterText(fields.at(1), 'Rio Verde');
-      await tester.enterText(fields.at(2), 'go');
-      await tester.pump();
+      await tester.ensureVisible(find.text('Escolher o estado'));
+      await tester.tap(find.text('Escolher o estado'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Goiás'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Goiás'));
+      await tester.pumpAndSettle();
       expect(find.text('Tudo pronto para salvar a fazenda.'), findsOneWidget);
 
       await tester.tap(find.text('Salvar fazenda'));
@@ -121,7 +130,16 @@ void main() {
       expect(saved?.id, 9);
     });
 
-    testWidgets('edição não manda o produtor', (tester) async {
+    testWidgets('o seletor de estado traz as 27 siglas, sem digitar', (tester) async {
+      final backend = RegisterBackend((r) => (201, farmJson(9, 'X')));
+      await tester.pumpWidget(_host(FarmFormPage(farms: FarmsRepository(dio: backend.dio))));
+      expect(find.byType(TextField), findsNWidgets(2)); // nome e cidade: a UF não é texto livre
+      expect(brazilianStates, hasLength(27));
+      expect({for (final s in brazilianStates) s.code}, hasLength(27));
+      expect(brazilianStates.map((s) => s.code), containsAll(['AC', 'DF', 'GO', 'SP', 'TO']));
+    });
+
+    testWidgets('edição mostra a UF da fazenda e não manda o produtor', (tester) async {
       final backend = RegisterBackend((r) => (200, farmJson(1, 'Boa Vista Nova')));
       final farm = FarmDetails.fromJson(farmJson(1, 'Boa Vista'));
       await tester.pumpWidget(_host(FarmFormPage(farm: farm, farms: FarmsRepository(dio: backend.dio))));
@@ -214,7 +232,7 @@ void main() {
       final b = RegisterBackend((r) => (200, farmJson(1, 'Boa Vista', lat: 1, lon: 1)));
       await tester.pumpWidget(_host(FarmLocationPage(farm: farm, repository: FarmsRepository(dio: b.dio))));
 
-      expect(find.text('Falta 1 item para salvar a localização.'), findsOneWidget);
+      expect(find.text('Faltam 2 itens para salvar a localização: a latitude e a longitude.'), findsOneWidget);
       await tester.enterText(find.byType(TextField).at(0), '95');
       await tester.enterText(find.byType(TextField).at(1), '-50,9');
       await tester.tap(find.text('Salvar localização'));

@@ -171,9 +171,9 @@ void main() {
       expect(find.text('Tipo e talhão'), findsOneWidget);
       expect(find.text('Quando'), findsOneWidget);
       // Faltam talhão, horário e área.
-      expect(find.text('Faltam 3 itens para agendar a operação.'), findsOneWidget);
+      expect(find.text('Faltam 3 itens para agendar a operação: o talhão, o horário e a área.'), findsOneWidget);
       expect(find.text('Agendar operação'), findsOneWidget);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -3000));
       await tester.pump();
       expect(find.text('Execução'), findsOneWidget);
       expect(find.text('Resumo da operação'), findsOneWidget);
@@ -183,16 +183,16 @@ void main() {
 
   testWidgets('cada tipo mostra só os campos dele', (tester) async {
     await open(tester, fieldId: 7);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('Produto (opcional)', findRichText: true), findsOneWidget);
     expect(find.text('Dosagem (opcional)', findRichText: true), findsOneWidget);
     expect(find.text('Variedade da cultura (opcional)', findRichText: true), findsNothing);
 
-    await tester.drag(find.byType(ListView).first, const Offset(0, 1200));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, 1200));
     await tester.pumpAndSettle();
     await pickOption(tester, 'Plantio', 'Colheita');
-    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(find.text('Variedade da cultura (opcional)', findRichText: true), findsOneWidget);
     expect(find.text('Estimativa (sc/ha) (opcional)', findRichText: true), findsOneWidget);
@@ -277,6 +277,41 @@ void main() {
     expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
   });
 
+  testWidgets('campo fora da tela também é validado ao salvar (umidade acima de 100)', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20));
+    await pickOption(tester, 'Plantio', 'Colheita');
+    await pickTime(tester);
+    // Tela baixa: a umidade fica longe da dobra.
+    tester.view.physicalSize = const Size(390, 520);
+    await tester.pumpAndSettle();
+    final moisture = find.byType(TextField).at(5);
+    await tester.ensureVisible(moisture);
+    await tester.pumpAndSettle();
+    await tester.enterText(moisture, '150');
+    // Com foco, o campo se mantém vivo na lista; a pessoa já seguiu adiante.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    scroll.position.jumpTo(0);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+    expect(find.text('O valor máximo é 100.'), findsOneWidget);
+  });
+
+  testWidgets('área acima do que a coluna aguenta é recusada no campo', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20));
+    await pickTime(tester);
+    await tester.enterText(find.byType(TextField).first, '100000000');
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+    expect(find.text('A área máxima é 99.999.999,9999 ha.'), findsOneWidget);
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
   testWidgets('risco climático aparece com data e talhão, e risco alto não bloqueia', (tester) async {
     await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20), handler: (r) {
       if (r.path == '/weather/operation-risk') {
@@ -308,6 +343,17 @@ void main() {
       return FakeReply(404);
     });
     expect(find.text('Data fora da janela de previsão.'), findsOneWidget);
+  });
+
+  testWidgets('motivo do servidor com data ISO aparece no formato do app (02/11/2026)', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20), handler: (r) {
+      if (r.path == '/weather/operation-risk') {
+        return FakeReply(200, {'availability': 'NO_FORECAST', 'safe': false, 'reason': 'Sem previsão disponível para 2026-11-02', 'risks': []});
+      }
+      return FakeReply(404);
+    });
+    expect(find.text('Sem previsão disponível para 02/11/2026'), findsOneWidget);
+    expect(find.textContaining('2026-11-02'), findsNothing);
   });
 
   testWidgets('editar manda PUT com o ciclo da operação e sem clientRequestId', (tester) async {

@@ -66,7 +66,15 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
       !_saved &&
       (_latValue != widget.farm.latitude || _lonValue != widget.farm.longitude);
 
-  int get _missing => _valid ? 0 : 1;
+  /// Diz qual das duas coordenadas falta ou está fora do intervalo.
+  List<String> get _missing {
+    final la = _latValue;
+    final lo = _lonValue;
+    return [
+      if (la == null || la.abs() > 90) 'a latitude',
+      if (lo == null || lo.abs() > 180) 'a longitude',
+    ];
+  }
 
   void _pick(LatLng p) => setState(() {
         _lat.text = formatCoordinate(p.latitude);
@@ -105,7 +113,7 @@ class _FarmLocationPageState extends State<FarmLocationPage> {
     return RegisterFormLayout(
       title: 'Localização da fazenda',
       formKey: _form,
-      missing: _missing,
+      missingItems: _missing,
       purpose: 'salvar a localização',
       saveLabel: 'Salvar localização',
       onSave: _save,

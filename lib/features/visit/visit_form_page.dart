@@ -277,13 +277,12 @@ class _VisitFormPageState extends State<VisitFormPage> {
   }
 
   /// Itens obrigatórios ainda vazios (só o título; a data já nasce hoje).
-  int get _faltam =>
-      (_titulo.text.trim().isEmpty ? 1 : 0) +
-      (_edicao
-          ? (_diagnostico.text.trim().isEmpty ? 1 : 0) +
-                (_atividades.text.trim().isEmpty ? 1 : 0) +
-                (_proximasEtapas.text.trim().isEmpty ? 1 : 0)
-          : 0);
+  List<String> get _faltam => [
+    if (_titulo.text.trim().isEmpty) 'o título',
+    if (_edicao && _diagnostico.text.trim().isEmpty) 'o diagnóstico',
+    if (_edicao && _atividades.text.trim().isEmpty) 'as atividades',
+    if (_edicao && _proximasEtapas.text.trim().isEmpty) 'as próximas etapas',
+  ];
 
   Future<void> _pedirSaida() async {
     final sair = await showConfirmDialog(
@@ -330,7 +329,7 @@ class _VisitFormPageState extends State<VisitFormPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_erro != null) ...[
-                        AppAlert(message: _erro!),
+                        FormErrorAlert(message: _erro!),
                         const SizedBox(height: 24),
                       ],
                       _secaoQualVisita(),
@@ -739,14 +738,10 @@ class _VisitFormPageState extends State<VisitFormPage> {
   /// Barra fixa: o que falta, "Registrar visita" e "Cancelar". Fica na coluna,
   /// abaixo da lista, então sobe junto do teclado e nunca cobre conteúdo.
   /// Com o teclado aberto some o "Cancelar", para sobrar área de digitação.
-  Widget _rodape({required int faltam, required bool teclado}) {
+  Widget _rodape({required List<String> faltam, required bool teclado}) {
     final texts = Theme.of(context).textTheme;
     final paraQue = _edicao ? 'salvar a visita' : 'registrar a visita';
-    final texto = faltam == 0
-        ? 'Tudo pronto para $paraQue.'
-        : faltam == 1
-        ? 'Falta 1 item para $paraQue.'
-        : 'Faltam $faltam itens para $paraQue.';
+    final texto = missingStatus(faltam, paraQue);
     return Material(
       color: AppColors.cartao,
       shape: const Border(top: BorderSide(color: AppColors.divisoria)),
@@ -768,10 +763,10 @@ class _VisitFormPageState extends State<VisitFormPage> {
                 child: Text(
                   texto,
                   style: texts.bodySmall?.copyWith(
-                    color: faltam == 0
+                    color: faltam.isEmpty
                         ? AppColors.sucessoForte
                         : AppColors.textoSecundario,
-                    fontWeight: faltam == 0 ? FontWeight.w500 : FontWeight.w400,
+                    fontWeight: faltam.isEmpty ? FontWeight.w500 : FontWeight.w400,
                   ),
                 ),
               ),

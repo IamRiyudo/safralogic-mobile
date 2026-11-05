@@ -128,7 +128,7 @@ class _EmailFormState extends State<_EmailForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (failure != null) ...[
-              AppAlert(message: failure),
+              FormErrorAlert(message: failure),
               const SizedBox(height: 16),
             ],
             const FieldLabel('E-mail'),
@@ -223,7 +223,7 @@ class _PasswordFormState extends State<_PasswordForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (failure != null) ...[
-              AppAlert(message: failure),
+              FormErrorAlert(message: failure),
               const SizedBox(height: 16),
             ],
             const FieldLabel('Senha atual'),

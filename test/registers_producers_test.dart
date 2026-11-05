@@ -96,7 +96,7 @@ void main() {
       final backend = RegisterBackend((r) => (201, producerJson(9, 'X')));
       await tester.pumpWidget(_host(ProducerFormPage(repository: ProducersRepository(dio: backend.dio))));
 
-      expect(find.text('Faltam 3 itens para salvar o produtor.'), findsOneWidget);
+      expect(find.text('Faltam 3 itens para salvar o produtor: o nome, o e-mail e o CPF ou CNPJ.'), findsOneWidget);
       await tester.tap(find.text('Salvar produtor'));
       await tester.pump();
 

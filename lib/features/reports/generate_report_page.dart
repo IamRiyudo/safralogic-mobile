@@ -175,10 +175,15 @@ class _GenerateReportPageState extends State<GenerateReportPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _generating) _askCancel();
       },
-      child: Scaffold(
-        appBar: AppBar(title: const Text('Gerar relatório')),
-        body: _generating ? _progress(context) : _form(context),
-        bottomNavigationBar: _generating ? null : _submitBar(),
+      child: DiscardGuard(
+        dirty: !_generating && (_farmId != null || _note.text.trim().isNotEmpty),
+        what: 'o relatório',
+        message: 'O que você escolheu será perdido.',
+        child: Scaffold(
+          appBar: AppBar(title: const Text('Gerar relatório')),
+          body: _generating ? _progress(context) : _form(context),
+          bottomNavigationBar: _generating ? null : _submitBar(),
+        ),
       ),
     );
   }
@@ -404,6 +409,7 @@ class _GenerateReportPageState extends State<GenerateReportPage> {
                       controller: _note,
                       multiline: true,
                       textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => setState(() {}),
                       hint: 'Texto que entra no fim do relatório',
                     ),
                   ],

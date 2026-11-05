@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../../core/area_limits.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
@@ -62,7 +63,10 @@ class _FieldFormPageState extends State<FieldFormPage> {
     super.dispose();
   }
 
-  bool get _areaOk => (parseArea(_area.text) ?? 0) >= 0.01;
+  bool get _areaOk {
+    final n = parseArea(_area.text) ?? 0;
+    return n >= 0.01 && n <= maxAreaHectares;
+  }
 
   bool get _dirty {
     if (_saved) return false;
@@ -75,11 +79,12 @@ class _FieldFormPageState extends State<FieldFormPage> {
         (_needsFarm && _farm != null);
   }
 
-  int get _missing =>
-      (_name.text.trim().isNotEmpty ? 0 : 1) +
-      (_areaOk ? 0 : 1) +
-      (_soil.text.trim().isNotEmpty ? 0 : 1) +
-      (_needsFarm && _farm == null ? 1 : 0);
+  List<String> get _missing => [
+        if (_needsFarm && _farm == null) 'a fazenda',
+        if (_name.text.trim().isEmpty) 'o nome',
+        if (!_areaOk) 'a área',
+        if (_soil.text.trim().isEmpty) 'o tipo de solo',
+      ];
 
   Future<void> _pickFarm() async {
     final repo = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
@@ -135,7 +140,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
     return RegisterFormLayout(
       title: _editing ? 'Editar talhão' : 'Cadastrar talhão',
       formKey: _form,
-      missing: _missing,
+      missingItems: _missing,
       purpose: 'salvar o talhão',
       saveLabel: 'Salvar talhão',
       onSave: _save,
@@ -186,6 +191,7 @@ class _FieldFormPageState extends State<FieldFormPage> {
                   final n = parseArea(v);
                   if (n == null) return 'Digite a área do talhão em hectares.';
                   if (n < 0.01) return 'A área precisa ser maior que zero.';
+                  if (n > maxAreaHectares) return maxAreaMessage;
                   return null;
                 },
               ),

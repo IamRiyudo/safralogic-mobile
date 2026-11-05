@@ -56,10 +56,11 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
           _whatsapp.text.trim() != (widget.producer?.whatsapp ?? '') ||
           _document.text.trim().isNotEmpty);
 
-  int get _missing =>
-      (_name.text.trim().length >= 2 ? 0 : 1) +
-      (_emailPattern.hasMatch(_email.text.trim()) ? 0 : 1) +
-      (_editing || _documentDigits == 11 || _documentDigits == 14 ? 0 : 1);
+  List<String> get _missing => [
+        if (_name.text.trim().length < 2) 'o nome',
+        if (!_emailPattern.hasMatch(_email.text.trim())) 'o e-mail',
+        if (!_editing && _documentDigits != 11 && _documentDigits != 14) 'o CPF ou CNPJ',
+      ];
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
@@ -95,7 +96,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
     return RegisterFormLayout(
       title: _editing ? 'Editar produtor' : 'Cadastrar produtor',
       formKey: _form,
-      missing: _missing,
+      missingItems: _missing,
       purpose: 'salvar o produtor',
       saveLabel: 'Salvar produtor',
       onSave: _save,

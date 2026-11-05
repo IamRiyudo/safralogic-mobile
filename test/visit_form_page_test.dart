@@ -112,7 +112,7 @@ void main() {
 
         expect(find.text('Qual visita'), findsOneWidget);
         expect(
-          find.text('Falta 1 item para registrar a visita.'),
+          find.text('Falta 1 item para registrar a visita: o título.'),
           findsOneWidget,
         );
         // O texto de apresentação que ficava no topo saiu.

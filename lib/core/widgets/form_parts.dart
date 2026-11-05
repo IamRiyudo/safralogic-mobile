@@ -207,23 +207,47 @@ class AppTextField extends StatefulWidget {
 
 class _AppTextFieldState extends State<AppTextField> {
   final _focus = FocusNode();
+  final _field = GlobalKey<FormFieldState<String>>();
 
   @override
   void initState() {
     super.initState();
     _focus.addListener(() => setState(() {}));
+    widget.controller.addListener(_revalidate);
+  }
+
+  @override
+  void didUpdateWidget(AppTextField old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_revalidate);
+      widget.controller.addListener(_revalidate);
+    }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_revalidate);
     _focus.dispose();
     super.dispose();
+  }
+
+  /// Valor trocado por código (toque no mapa, sugestão de área): se o campo
+  /// mostrava erro, o aviso acompanha o novo valor e não fica o vermelho velho.
+  void _revalidate() {
+    final field = _field.currentState;
+    if (field == null || !field.hasError) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _field.currentState?.validate();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
   Widget build(BuildContext context) {
     final validator = widget.validator;
     return FormField<String>(
+      key: _field,
       validator: validator == null ? null : (_) => validator(widget.controller.text),
       builder: (field) {
         final hasError = field.hasError;
@@ -319,6 +343,55 @@ class _AppTextFieldState extends State<AppTextField> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Linha de situação do rodapé de um formulário: "Tudo pronto para ..." ou
+/// quais itens faltam, pelo nome ("Falta 1 item para salvar a fazenda: a UF.").
+/// [items] traz o nome de cada item obrigatório ainda vazio, com artigo.
+String missingStatus(List<String> items, String purpose) {
+  if (items.isEmpty) return 'Tudo pronto para $purpose.';
+  final names = items.length == 1
+      ? items.first
+      : '${items.sublist(0, items.length - 1).join(', ')} e ${items.last}';
+  final head = items.length == 1 ? 'Falta 1 item' : 'Faltam ${items.length} itens';
+  return '$head para $purpose: $names.';
+}
+
+/// Erro de um campo que não é texto digitado (escolha numa lista), no mesmo
+/// desenho do [AppTextField]: ícone, vermelho forte e anunciado por leitor de tela.
+class FieldErrorText extends StatelessWidget {
+  const FieldErrorText(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(LucideIcons.circleAlert, size: 14, color: AppColors.erroForte),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.erroForte,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
