@@ -152,7 +152,6 @@ class _FieldPageState extends State<FieldPage> {
               _Tab.cycles => CyclesTab(
                 fieldId: field.id,
                 culture: field.currentCrop,
-                onChanged: agenda.refresh,
               ),
               _Tab.soil => SoilTab(
                 fieldId: field.id,

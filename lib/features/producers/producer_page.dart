@@ -17,7 +17,6 @@ import '../farms/farm_page.dart';
 import '../farms/farm_row.dart';
 import '../farms/farms_repository.dart';
 import '../field/field_situation.dart';
-import '../registers/agenda_refresh.dart';
 import '../registers/load_state.dart';
 import '../registers/paged_surface.dart';
 import 'producer_form_page.dart';
@@ -51,8 +50,8 @@ class _ProducerPageState extends State<ProducerPage> {
     super.didChangeDependencies();
     if (_ready) return;
     _ready = true;
-    _repo = widget.repository ?? ProducersRepository(dio: AppScope.of(context).api.dio);
-    _farms = widget.farms ?? FarmsRepository(dio: AppScope.of(context).api.dio);
+    _repo = widget.repository ?? ProducersRepository(AppScope.of(context).local);
+    _farms = widget.farms ?? FarmsRepository(AppScope.of(context).local);
     _farmList = PagedList<FarmDetails>(_farms.loader(producerId: widget.producerId));
     _load();
   }
@@ -99,7 +98,6 @@ class _ProducerPageState extends State<ProducerPage> {
     try {
       await _repo.delete(p.id);
       if (!mounted) return;
-      await refreshAgenda(context);
       toast.show('Produtor excluído', description: p.name);
       if (mounted) Navigator.of(context).pop();
     } on Exception catch (e) {
@@ -120,7 +118,6 @@ class _ProducerPageState extends State<ProducerPage> {
     );
     if (saved != null) {
       await _farmList.refresh();
-      if (mounted) await refreshAgenda(context);
     }
   }
 

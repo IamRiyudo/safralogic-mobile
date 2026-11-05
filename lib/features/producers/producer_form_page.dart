@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_scope.dart';
+import '../../core/uuid.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/form_parts.dart';
 import '../common/error_text.dart';
@@ -32,6 +33,9 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
   late final _whatsapp = TextEditingController(text: widget.producer?.whatsapp);
   late final _email = TextEditingController(text: widget.producer?.email);
 
+  /// Uma chave por formulário: reenviar o mesmo cadastro nunca duplica o produtor.
+  final _requestId = newUuid();
+
   bool _saving = false;
   bool _saved = false;
   String? _error;
@@ -47,8 +51,6 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
     super.dispose();
   }
 
-  int get _documentDigits => _document.text.replaceAll(RegExp(r'\D'), '').length;
-
   bool get _dirty =>
       !_saved &&
       (_name.text.trim() != (widget.producer?.name ?? '') ||
@@ -59,7 +61,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
   List<String> get _missing => [
         if (_name.text.trim().length < 2) 'o nome',
         if (!_emailPattern.hasMatch(_email.text.trim())) 'o e-mail',
-        if (!_editing && _documentDigits != 11 && _documentDigits != 14) 'o CPF ou CNPJ',
+        if (!_editing && !isValidDocument(_document.text)) 'o CPF ou CNPJ',
       ];
 
   Future<void> _save() async {
@@ -68,7 +70,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
       _saving = true;
       _error = null;
     });
-    final repo = widget.repository ?? ProducersRepository(dio: AppScope.of(context).api.dio);
+    final repo = widget.repository ?? ProducersRepository(AppScope.of(context).local);
     final toast = AppToast.of(context);
     try {
       final saved = await repo.save(
@@ -77,6 +79,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
         email: _email.text,
         whatsapp: _whatsapp.text,
         document: _editing ? null : _document.text,
+        clientRequestId: _requestId,
       );
       if (!mounted) return;
       setState(() => _saved = true);
@@ -137,7 +140,11 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
                   onChanged: (_) => setState(() {}),
                   validator: (v) {
                     final n = v.replaceAll(RegExp(r'\D'), '').length;
-                    if (n == 11 || n == 14) return null;
+                    if (n == 11 || n == 14) {
+                      return isValidDocument(v)
+                          ? null
+                          : 'Este ${n == 11 ? 'CPF' : 'CNPJ'} não é válido: confira os números digitados.';
+                    }
                     return n == 0
                         ? 'Digite o CPF (11 números) ou o CNPJ (14 números).'
                         : 'Você digitou $n números. O CPF tem 11 e o CNPJ tem 14.';

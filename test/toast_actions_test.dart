@@ -4,17 +4,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:safralogic_mobile/app_scope.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/core/widgets/sent_toast_listener.dart';
-import 'package:safralogic_mobile/features/cycles/cycles_repository.dart';
 import 'package:safralogic_mobile/features/cycles/cycles_tab.dart';
-import 'package:safralogic_mobile/features/farms/farms_repository.dart';
 import 'package:safralogic_mobile/features/producers/producer_form_page.dart';
 import 'package:safralogic_mobile/features/producers/producer_page.dart';
-import 'package:safralogic_mobile/features/producers/producers_repository.dart';
 
-import 'support/fake_backend.dart';
 import 'support/onda4_support.dart';
 import 'support/onda7_support.dart';
-import 'support/register_backend.dart';
+import 'support/local_support.dart';
+import 'support/register_local.dart' hide host;
 
 Widget _host(Widget child) => MaterialApp(theme: AppTheme.light(), home: child);
 
@@ -28,9 +25,17 @@ Widget _opener(Widget Function() page) => _host(Builder(
     ));
 
 void main() {
+  late TestLocal local;
+  late Repos repos;
+
+  setUp(() {
+    local = TestLocal();
+    repos = Repos(local);
+  });
+  tearDown(() => local.close());
+
   testWidgets('salvar produtor: a tela fecha e o aviso "Produtor salvo" fica na tela de baixo', (tester) async {
-    final backend = RegisterBackend((r) => (201, producerJson(9, 'Carla Dias')));
-    await tester.pumpWidget(_opener(() => ProducerFormPage(repository: ProducersRepository(dio: backend.dio))));
+    await tester.pumpWidget(_opener(() => ProducerFormPage(repository: repos.producers)));
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
 
@@ -51,31 +56,28 @@ void main() {
   });
 
   testWidgets('erro de formulário continua inline: nenhum toast', (tester) async {
-    final backend = RegisterBackend((r) => (409, {'message': 'Já existe produtor com este documento'}));
-    await tester.pumpWidget(_host(ProducerFormPage(repository: ProducersRepository(dio: backend.dio))));
+    await tester.pumpWidget(_host(ProducerFormPage(repository: repos.producers)));
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'Carla Dias');
-    await tester.enterText(fields.at(1), '52998224725');
+    await tester.enterText(fields.at(1), '52998224726');
     await tester.enterText(fields.at(3), 'carla@mail.com');
     await tester.tap(find.text('Salvar produtor'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('Já existe produtor com este documento'), findsOneWidget);
+    expect(find.text('Este CPF não é válido: confira os números digitados.'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('excluir produtor: fecha a ficha e avisa "Produtor excluído"', (tester) async {
-    final backend = RegisterBackend((r) {
-      if (r.method == 'DELETE') return (204, null);
-      if (r.path == '/producers/1') return (200, producerJson(1, 'Ana Souza', farms: 1));
-      if (r.path == '/farms') return (200, page([farmJson(5, 'Boa Vista', fields: 3)]));
-      return (404, {'message': 'x'});
+    await tester.runAsync(() async {
+      await seedRow(local, 'producers', producerJson(1, 'Ana Souza'));
+      await seedRow(local, 'farms', farmJson(5, 'Boa Vista'), parentEntity: 'producers', parentId: 1);
     });
     await tester.pumpWidget(_opener(() => ProducerPage(
           producerId: 1,
-          repository: ProducersRepository(dio: backend.dio),
-          farms: FarmsRepository(dio: backend.dio),
+          repository: repos.producers,
+          farms: repos.farms,
         )));
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
@@ -92,32 +94,12 @@ void main() {
   });
 
   testWidgets('iniciar safra: avisa "Safra iniciada" com o nome da safra', (tester) async {
-    var started = false;
-    final backend = SpyBackend((r) {
-      if (r.method == 'GET' && r.path == '/fields/3/cycles') {
-        return FakeReply(200, started
-            ? [
-                {'id': 5, 'fieldId': 3, 'name': 'Safra Soja 2026', 'culture': 'Soja', 'startDate': '2026-10-01', 'status': 'ACTIVE'}
-              ]
-            : []);
-      }
-      if (r.method == 'POST') {
-        started = true;
-        return FakeReply(201, {
-          'id': 5,
-          'fieldId': 3,
-          'name': 'Safra Soja 2026',
-          'culture': 'Soja',
-          'startDate': '2026-10-01',
-          'status': 'ACTIVE',
-        });
-      }
-      return FakeReply(200, {});
+    await tester.runAsync(() async {
+      await seedRow(local, 'producers', producerJson(1, 'Ana Souza'));
+      await seedRow(local, 'farms', farmJson(1, 'Boa Vista'), parentEntity: 'producers', parentId: 1);
+      await seedRow(local, 'fields', fieldJson(3), parentEntity: 'farms', parentId: 1);
     });
-    await pumpPage(
-      tester,
-      CyclesTab(fieldId: 3, culture: 'Soja', repository: CyclesRepository(dioOn(backend))),
-    );
+    await pumpPage(tester, CyclesTab(fieldId: 3, culture: 'Soja', repository: repos.cycles));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Iniciar safra'));
@@ -127,7 +109,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('Safra iniciada'), findsOneWidget);
-    expect(find.descendant(of: find.byType(SnackBar), matching: find.text('Safra Soja 2026')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SnackBar), matching: find.text('Safra Soja 2026/27')), findsOneWidget);
   });
 
   group('fila sem sinal', () {
