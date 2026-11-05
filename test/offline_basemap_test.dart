@@ -58,6 +58,7 @@ void main() {
       expect(tile, isA<vt.TileResponseData>());
       expect((tile as vt.TileResponseData).bytes, isA<Uint8List>());
       expect(tile.bytes.length, greaterThan(100));
+      expect(provider.cacheBytesToDisk, isFalse, reason: 'o pacote já é a cópia local');
     });
 
     test('arquivo que não é PMTiles falha com mensagem clara', () async {

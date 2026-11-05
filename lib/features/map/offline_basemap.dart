@@ -40,7 +40,7 @@ class OfflineBasemap {
       final style = await vt.StyleReader(
         uri: 'asset://$styleAsset',
         cache: false,
-        resolveProvider: (id) async => id == sourceId ? provider : null,
+        resolveProvider: (id) async => id == sourceId ? _LocalPack(provider) : null,
       ).read();
       final text = style.attributions.map((a) => a.text).join(', ');
       return OfflineBasemap._(style, text.isEmpty ? defaultAttribution : text);
@@ -52,4 +52,31 @@ class OfflineBasemap {
   }
 
   void dispose() => style.dispose();
+}
+
+/// O pacote já é a cópia local: espelhar tile em disco só duplicaria bytes
+/// (a cache do pacote de tiles é de até 50 MB por padrão).
+class _LocalPack extends vt.VectorTileProvider {
+  _LocalPack(this._inner);
+
+  final vt.PmTilesVectorTileProvider _inner;
+
+  @override
+  int get maximumZoom => _inner.maximumZoom;
+
+  @override
+  int get minimumZoom => _inner.minimumZoom;
+
+  @override
+  String get cacheKey => _inner.cacheKey;
+
+  @override
+  bool get cacheBytesToDisk => false;
+
+  @override
+  Future<vt.TileResponse> load(vt.TileKey tile, {vt.CancellationToken? cancellation}) =>
+      _inner.load(tile, cancellation: cancellation);
+
+  @override
+  void dispose() => _inner.dispose();
 }
