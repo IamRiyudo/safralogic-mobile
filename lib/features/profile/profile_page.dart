@@ -334,7 +334,7 @@ class _RemoteWipeFormState extends State<_RemoteWipeForm> {
       _failure = null;
     });
     // Marca antes: uma renovação em segundo plano pode receber o aviso antes da resposta.
-    scope.auth.beginOwnWipe();
+    await scope.auth.beginOwnWipe();
     try {
       await scope.api.dio.post<void>('/users/${widget.userId}/remote-wipe');
       await scope.auth.ownWipeDone();
@@ -342,7 +342,7 @@ class _RemoteWipeFormState extends State<_RemoteWipeForm> {
     } on Exception catch (e) {
       // Com resposta do servidor, o pedido não foi gravado. Sem resposta não dá
       // para saber: a marca fica, e o pior caso é este aparelho só sair da conta.
-      if (e is DioException && e.response != null) scope.auth.cancelOwnWipe();
+      if (e is DioException && e.response != null) await scope.auth.cancelOwnWipe();
       if (mounted) {
         setState(() {
           _failure = _failureMessage(e, 'Não foi possível pedir a limpeza. Tente de novo.', _noSignalWipe);

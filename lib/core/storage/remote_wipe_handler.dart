@@ -21,7 +21,7 @@ class RemoteWipeHandler {
   Future<void> handle() => _running ??= _run().whenComplete(() => _running = null);
 
   Future<void> _run() async {
-    if (auth.ownWipeRequested) {
+    if (await auth.ownWipeRequested) {
       await auth.ownWipeDone();
       return;
     }

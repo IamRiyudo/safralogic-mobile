@@ -36,7 +36,7 @@ void main() {
 
   test('pedido feito por este aparelho: não apaga os dados, só encerra a sessão', () async {
     final handler = RemoteWipeHandler(auth: auth, wipeData: wipeData);
-    auth.beginOwnWipe();
+    await auth.beginOwnWipe();
 
     await handler.handle();
 
@@ -48,17 +48,29 @@ void main() {
 
   test('pedido feito por este aparelho e cancelado: o aviso volta a apagar', () async {
     final handler = RemoteWipeHandler(auth: auth, wipeData: wipeData);
-    auth.beginOwnWipe();
-    auth.cancelOwnWipe();
+    await auth.beginOwnWipe();
+    await auth.cancelOwnWipe();
 
     await handler.handle();
 
     expect(calls.first, 'apagou dados');
   });
 
+  test('o app fechou depois do pedido: a marca sobrevive e nada é apagado', () async {
+    await auth.beginOwnWipe();
+    final reopened = AuthController(auth.service);
+    await reopened.restore();
+    final handler = RemoteWipeHandler(auth: reopened, wipeData: wipeData);
+
+    await handler.handle();
+
+    expect(calls, isNot(contains('apagou dados')));
+    expect(reopened.status, AuthStatus.loggedOut);
+  });
+
   test('a marca do próprio pedido não passa para a próxima sessão', () async {
     final handler = RemoteWipeHandler(auth: auth, wipeData: wipeData);
-    auth.beginOwnWipe();
+    await auth.beginOwnWipe();
     await handler.handle();
     await auth.login(username: 'maria', password: 'Segredo@1');
     calls.clear();

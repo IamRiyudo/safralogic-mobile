@@ -12,6 +12,10 @@ class TokenStorage {
   static const _refreshToken = 'refresh_token';
   static const _expiresAt = 'access_token_expires_at';
 
+  /// Este aparelho pediu a limpeza dos outros. Fica fora de [clear] e sobrevive ao
+  /// app fechar: sem ela, o aviso do servidor apagaria a fila do próprio aparelho.
+  static const _ownWipe = 'own_wipe_requested';
+
   /// Chave do id token de versões antigas do app, apagada junto na saída.
   static const _legacyIdToken = 'id_token';
 
@@ -39,6 +43,10 @@ class TokenStorage {
     final value = await _storage.read(key: _expiresAt);
     return value == null ? null : DateTime.tryParse(value);
   }
+
+  Future<void> markOwnWipe() => _storage.write(key: _ownWipe, value: 'true');
+  Future<void> clearOwnWipe() => _storage.delete(key: _ownWipe);
+  Future<bool> get ownWipeMarked async => await _storage.read(key: _ownWipe) != null;
 
   Future<void> clear() async {
     await _storage.delete(key: _accessToken);

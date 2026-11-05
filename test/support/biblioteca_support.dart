@@ -67,9 +67,9 @@ class StubAuth extends Fake implements AuthController {
   /// Passos do pedido de limpeza dos outros aparelhos, na ordem em que ocorreram.
   final ownWipe = <String>[];
   @override
-  void beginOwnWipe() => ownWipe.add('begin');
+  Future<void> beginOwnWipe() async => ownWipe.add('begin');
   @override
-  void cancelOwnWipe() => ownWipe.add('cancel');
+  Future<void> cancelOwnWipe() async => ownWipe.add('cancel');
   @override
   Future<void> ownWipeDone() async => ownWipe.add('done');
 }

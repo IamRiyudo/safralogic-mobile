@@ -19,7 +19,6 @@ class AuthController extends ChangeNotifier {
   AuthUser? _user;
   String? _error;
   String? _notice;
-  bool _ownWipeRequested = false;
 
   AuthStatus get status => _status;
   AuthUser? get user => _user;
@@ -89,23 +88,34 @@ class AuthController extends ChangeNotifier {
 
   /// Este aparelho está pedindo a limpeza dos outros: o aviso que o servidor
   /// devolverá a ele não pode apagar os dados de quem está com o aparelho na mão.
-  bool get ownWipeRequested => _ownWipeRequested;
+  Future<bool> get ownWipeRequested => _service.storage.ownWipeMarked;
 
   /// Marca antes de enviar o pedido, porque uma renovação em segundo plano pode
   /// receber o aviso antes de a resposta do pedido chegar.
-  void beginOwnWipe() => _ownWipeRequested = true;
+  Future<void> beginOwnWipe() => _service.storage.markOwnWipe();
 
   /// O servidor recusou o pedido sem tê-lo gravado: o aviso volta ao normal.
-  void cancelOwnWipe() => _ownWipeRequested = false;
+  Future<void> cancelOwnWipe() => _service.storage.clearOwnWipe();
 
   /// O pedido deste aparelho foi gravado e o servidor encerrou as sessões: sai
   /// do login, mantendo os dados do aparelho.
   Future<void> ownWipeDone() async {
     await _service.storage.clear();
+    await _service.storage.clearOwnWipe();
     _user = null;
     _error = null;
     _notice = 'Pedido enviado. Os outros aparelhos apagam os dados ao se '
         'conectar. Entre de novo neste aparelho.';
+    _set(AuthStatus.loggedOut);
+  }
+
+  /// A identificação do aparelho falhou: sai da sessão para entrar com a senha da
+  /// conta. Os dados e a fila ficam, cifrados, e voltam depois do login.
+  Future<void> leaveLockedSession() async {
+    await _service.storage.clear();
+    _user = null;
+    _error = null;
+    _notice = 'Entre com a senha da sua conta. É preciso ter sinal.';
     _set(AuthStatus.loggedOut);
   }
 
@@ -127,7 +137,6 @@ class AuthController extends ChangeNotifier {
   }
 
   void _set(AuthStatus status) {
-    if (status == AuthStatus.loggedOut) _ownWipeRequested = false;
     _status = status;
     notifyListeners();
   }
