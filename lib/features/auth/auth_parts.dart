@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/app_alert.dart';
 import 'brand_mark.dart';
 
 /// Peças das telas de entrada, com as medidas do sistema web.
@@ -161,7 +162,6 @@ class AuthCard extends StatelessWidget {
                 color: AppColors.textoSecundario,
                 fontSize: 15,
                 height: 24 / 15,
-                letterSpacing: 0,
               ),
             ),
           ],
@@ -186,7 +186,6 @@ class AuthFooter extends StatelessWidget {
         color: color,
         fontSize: 13,
         height: 18 / 13,
-        letterSpacing: 0,
       ),
     );
   }
@@ -194,7 +193,7 @@ class AuthFooter extends StatelessWidget {
 
 enum AuthAlertKind { error, success }
 
-/// Aviso dentro do cartão, sempre com ícone e texto, nunca só com cor.
+/// Aviso dentro do cartão: o [AppAlert] do app, com o par de estados do login.
 class AuthAlert extends StatelessWidget {
   const AuthAlert({
     super.key,
@@ -209,45 +208,10 @@ class AuthAlert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isError = kind == AuthAlertKind.error;
-    final color = isError ? AppColors.erro : AppColors.sucesso;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: isError ? AppColors.erroClaro : AppColors.marcaClara,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.2)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Icon(
-                icon ??
-                    (isError ? LucideIcons.triangleAlert : LucideIcons.circleCheck),
-                color: color,
-                size: 16,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 15,
-                  height: 24 / 15,
-                  letterSpacing: 0,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return AppAlert(
+      message: message,
+      icon: icon,
+      kind: kind == AuthAlertKind.error ? AlertKind.error : AlertKind.success,
     );
   }
 }
@@ -324,7 +288,6 @@ class _AuthFieldState extends State<AuthField> {
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
                 height: 17 / 14,
-                letterSpacing: 0,
               ),
             ),
             const SizedBox(height: 3),
@@ -352,7 +315,6 @@ class _AuthFieldState extends State<AuthField> {
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   height: 18 / 13,
-                  letterSpacing: 0,
                 ),
               ),
             ],
@@ -385,7 +347,6 @@ class _AuthFieldState extends State<AuthField> {
         color: AppColors.texto,
         fontSize: 16,
         height: 1.25,
-        letterSpacing: 0,
       ),
       onChanged: (value) {
         field.didChange(value);
@@ -458,7 +419,6 @@ class AuthSubmitButton extends StatelessWidget {
             fontSize: 16,
             fontWeight: FontWeight.w500,
             height: 24 / 16,
-            letterSpacing: 0,
           ),
         ),
         child: Row(
@@ -517,7 +477,6 @@ class AuthLink extends StatelessWidget {
           fontSize: 13,
           fontWeight: weight,
           height: 18 / 13,
-          letterSpacing: 0,
         ),
       ),
       child: Text(label),
