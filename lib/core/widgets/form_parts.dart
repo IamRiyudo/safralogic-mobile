@@ -358,3 +358,40 @@ String missingStatus(List<String> items, String purpose) {
   final head = items.length == 1 ? 'Falta 1 item' : 'Faltam ${items.length} itens';
   return '$head para $purpose: $names.';
 }
+
+/// Erro de um campo que não é texto digitado (escolha numa lista), no mesmo
+/// desenho do [AppTextField]: ícone, vermelho forte e anunciado por leitor de tela.
+class FieldErrorText extends StatelessWidget {
+  const FieldErrorText(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(LucideIcons.circleAlert, size: 14, color: AppColors.erroForte),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.erroForte,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
