@@ -107,9 +107,16 @@ class CalculatorRepository {
 
   /// Grava no histórico; o backend recalcula a partir da entrada, o app nunca
   /// envia o resultado.
+  ///
+  /// [soilAnalysisLayerId] diz de que camada de laudo vieram os teores (o
+  /// documento do cálculo registra a origem); teores digitados vão sem ele.
   Future<SavedCalculation> save(int fieldId, CalcMethod method, Map<String, dynamic> body,
-      {bool boletim100 = false}) async {
-    final response = await _dio.post<dynamic>(method.savePath(fieldId, boletim100: boletim100), data: body);
+      {bool boletim100 = false, int? soilAnalysisLayerId}) async {
+    final response = await _dio.post<dynamic>(
+      method.savePath(fieldId, boletim100: boletim100),
+      data: body,
+      queryParameters: soilAnalysisLayerId == null ? null : {'soilAnalysisLayerId': soilAnalysisLayerId},
+    );
     return SavedCalculation.fromJson((response.data as Map).cast<String, dynamic>());
   }
 

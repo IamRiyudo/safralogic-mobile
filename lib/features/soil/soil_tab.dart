@@ -14,6 +14,8 @@ import '../common/error_text.dart';
 import '../common/paged_footer.dart';
 import '../pdf/pdf_viewer_page.dart';
 import 'pick_pdf.dart';
+import 'review/review_repository.dart';
+import 'review/soil_review_page.dart';
 import 'soil_diagnosis_page.dart';
 import 'soil_models.dart';
 import 'soil_repository.dart';
@@ -31,6 +33,7 @@ class SoilTab extends StatefulWidget {
     this.pickPdf = pickPdfFromDevice,
     this.pdfViewerBuilder = defaultPdfBytesViewer,
     this.onOpenCalculator,
+    this.reviewRepository,
   });
 
   final int fieldId;
@@ -42,6 +45,9 @@ class SoilTab extends StatefulWidget {
 
   /// Ponto de entrada da calculadora do talhão. Sem valor, o botão não aparece.
   final VoidCallback? onOpenCalculator;
+
+  /// Troca nos testes a API da revisão do laudo.
+  final SoilReviewRepository? reviewRepository;
 
   @override
   State<SoilTab> createState() => _SoilTabState();
@@ -144,6 +150,20 @@ class _SoilTabState extends State<SoilTab> {
         ),
       ),
     );
+  }
+
+  void _review(SoilAnalysis a) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SoilReviewPage(
+          analysisId: a.id,
+          fileName: a.fileName,
+          repository: widget.reviewRepository,
+          loadPdf: () => _repository.pdf(a),
+          pdfViewerBuilder: widget.pdfViewerBuilder,
+        ),
+      ),
+    ).then((_) => _list?.refresh());
   }
 
   void _diagnose(SoilAnalysis a) {
@@ -270,6 +290,13 @@ class _SoilTabState extends State<SoilTab> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              if (state?.canDiagnose ?? false)
+                OutlinedButton.icon(
+                  key: Key('review-${a.id}'),
+                  onPressed: _busy ? null : () => _review(a),
+                  icon: const Icon(LucideIcons.listChecks, size: 16),
+                  label: const Text('Revisar leitura'),
+                ),
               if (state?.canDiagnose ?? false)
                 OutlinedButton.icon(
                   onPressed: _busy ? null : () => _diagnose(a),

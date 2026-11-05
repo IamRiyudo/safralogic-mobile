@@ -15,6 +15,12 @@ import '../common/error_text.dart';
 import 'calculator_history_page.dart';
 import 'calculator_inputs.dart';
 import 'calculator_method.dart';
+import '../soil/review/calculator_layer_picker.dart';
+import '../soil/review/review_models.dart' show SoilLayer;
+import '../soil/review/review_repository.dart';
+import '../soil/soil_models.dart' show SoilAnalysis;
+import '../soil/soil_repository.dart';
+import '../../core/data/paged_list.dart' show PageResult;
 import 'calculator_reading.dart';
 import 'calculator_repository.dart';
 
@@ -60,6 +66,11 @@ const _manuals = [
 
 class _CalculatorPageState extends State<CalculatorPage> {
   CalculatorRepository? _repository;
+  List<SoilAnalysis> _readAnalyses = const [];
+  SoilReviewRepository? _soilReview;
+
+  /// Camada do laudo de onde vieram os teores; nula quando foram digitados.
+  int? _soilLayerId;
   bool _started = false;
   bool _loading = true;
   bool _fieldMissing = false;
@@ -99,7 +110,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _repository = CalculatorRepository(AppScope.of(context).api.dio);
+    final dio = AppScope.of(context).api.dio;
+    _repository = CalculatorRepository(dio);
+    _soilReview = SoilReviewRepository(dio);
     _bootstrap();
   }
 
@@ -133,10 +146,16 @@ class _CalculatorPageState extends State<CalculatorPage> {
     final results = await Future.wait<Object?>([
       _tolerate(() => _uf == null ? Future<RegionInfo?>.value(null) : _repository!.region(_uf!)),
       _tolerate(() => _repository!.cropDefaults(_uf, field.currentCrop)),
+      // Laudos já lidos: se a consulta falhar, o seletor some e digitar continua possível.
+      _tolerate(() => SoilRepository(AppScope.of(context).api.dio).page(widget.fieldId, 0, size: 100)),
     ]);
     if (!mounted) return;
     _region = results[0] as RegionInfo?;
     _suggestion = results[1] as CropSuggestion?;
+    _readAnalyses = [
+      for (final a in (results[2] as PageResult<SoilAnalysis>?)?.items ?? const <SoilAnalysis>[])
+        if (a.state?.canDiagnose ?? false) a,
+    ];
     _values = initialValues(
       area: field.area,
       gypsumMethodOfRegion: _region?.gypsumMethod,
@@ -185,6 +204,13 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   void _choose(String key, String code) {
     _setText(key, code);
+    _changed();
+  }
+
+  /// Preenche os teores com os da camada do laudo e guarda de onde vieram.
+  void _applyLayer(SoilLayer layer) {
+    calculatorValuesFromLayer(layer).forEach(_setText);
+    _soilLayerId = layer.id;
     _changed();
   }
 
@@ -270,7 +296,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
       _saveError = null;
     });
     try {
-      await _repository!.save(widget.fieldId, _method, body, boletim100: _boletim100);
+      await _repository!.save(widget.fieldId, _method, body,
+          boletim100: _boletim100, soilAnalysisLayerId: _soilLayerId);
       if (!mounted) return;
       setState(() {
         _saving = false;
@@ -680,6 +707,13 @@ class _CalculatorPageState extends State<CalculatorPage> {
             ),
           ],
         ),
+      ),
+      CalculatorLayerPicker(
+        fieldId: widget.fieldId,
+        analyses: _readAnalyses,
+        review: _soilReview!,
+        onPicked: _applyLayer,
+        onCleared: () => _soilLayerId = null,
       ),
       if (hasSuggestion)
         AppAlert(
