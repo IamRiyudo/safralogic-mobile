@@ -21,8 +21,8 @@ class VisitQueue extends ChangeNotifier {
     JsonStore? store,
     Future<Directory> Function()? baseDir,
     this.onSent,
-  })  : _store = store ?? JsonStore(),
-        _baseDir = baseDir ?? getApplicationDocumentsDirectory;
+  }) : _store = store ?? JsonStore(),
+       _baseDir = baseDir ?? getApplicationDocumentsDirectory;
 
   final Dio _dio;
   final JsonStore _store;
@@ -43,15 +43,19 @@ class VisitQueue extends ChangeNotifier {
   bool get offline => _offline;
   bool get isEmpty => _items.isEmpty;
 
-  List<PendingVisit> of(int fieldId) => _items.where((v) => v.fieldId == fieldId).toList();
+  List<PendingVisit> of(int fieldId) =>
+      _items.where((v) => v.fieldId == fieldId).toList();
 
   Future<void> start() async {
     final json = await _store.read(_file);
+    final raw = (json as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
     _items
       ..clear()
-      ..addAll((json as List? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(PendingVisit.fromJson));
+      ..addAll(raw.map(PendingVisit.fromJson));
+    // Visita antiga ganha a chave ao carregar; grava para o id não mudar no próximo ciclo.
+    if (raw.any((m) => m['clientRequestId'] == null)) await _persist();
     notifyListeners();
     _timer ??= Timer.periodic(const Duration(seconds: 30), (_) {
       if (_items.isNotEmpty) sync();
@@ -83,23 +87,26 @@ class VisitQueue extends ChangeNotifier {
     final saved = <String>[];
     for (var i = 0; i < photoPaths.length; i++) {
       final ext = photoPaths[i].split('.').last.toLowerCase();
-      final target = '${dir.path}/${localId}_$i.${ext.length <= 4 ? ext : 'jpg'}';
+      final target =
+          '${dir.path}/${localId}_$i.${ext.length <= 4 ? ext : 'jpg'}';
       await File(photoPaths[i]).copy(target);
       saved.add(target);
     }
 
-    _items.add(PendingVisit(
-      localId: localId,
-      fieldId: fieldId,
-      title: title,
-      date: date,
-      createdAt: DateTime.now(),
-      diagnostico: diagnostico,
-      atividades: atividades,
-      proximasEtapas: proximasEtapas,
-      photos: saved,
-      diagnosticItems: diagnosticItems,
-    ));
+    _items.add(
+      PendingVisit(
+        localId: localId,
+        fieldId: fieldId,
+        title: title,
+        date: date,
+        createdAt: DateTime.now(),
+        diagnostico: diagnostico,
+        atividades: atividades,
+        proximasEtapas: proximasEtapas,
+        photos: saved,
+        diagnosticItems: diagnosticItems,
+      ),
+    );
     await _persist();
     notifyListeners();
     unawaited(sync());
@@ -114,6 +121,7 @@ class VisitQueue extends ChangeNotifier {
     var sentAny = false;
     try {
       for (final item in List.of(_items)) {
+        if (item.blocked) continue;
         try {
           await _send(item);
           _items.remove(item);
@@ -126,7 +134,20 @@ class VisitQueue extends ChangeNotifier {
             _offline = true;
             break; // sem sinal: tenta tudo de novo mais tarde
           }
-          item.lastError = _message(e);
+          final status = e.response?.statusCode;
+          if (status == 409) {
+            // Chave já usada em outro talhão ou em visita excluída: repetir não adianta.
+            // A visita fica na lista, parada, para a pessoa decidir (nada se perde).
+            item
+              ..idConflict = true
+              ..blocked = true
+              ..lastError =
+                  'Este envio já foi usado por outra visita. '
+                  'Toque para tentar de novo com um novo envio ou descartar.';
+          } else {
+            item.lastError = _message(e);
+            if (_isPermanentRejection(status)) item.blocked = true;
+          }
           await _persist();
         }
         notifyListeners();
@@ -143,8 +164,9 @@ class VisitQueue extends ChangeNotifier {
     if (!item.created) {
       // Uma tentativa anterior pode ter criado a visita sem a resposta chegar.
       // Antes de criar de novo, procura a mesma visita no servidor.
-      if (item.createAttempted) {
+      if (item.legacyLookupPending) {
         item.serverId = await _findExisting(item);
+        item.legacyLookupPending = false;
       }
       if (!item.created) {
         item.createAttempted = true;
@@ -162,7 +184,9 @@ class VisitQueue extends ChangeNotifier {
 
     if (item.photosLeft > 0) {
       // Mesma ideia para as fotos: confere quantas o servidor já tem.
-      final visit = await _dio.get<Map<String, dynamic>>('/visits/${item.serverId}');
+      final visit = await _dio.get<Map<String, dynamic>>(
+        '/visits/${item.serverId}',
+      );
       item.uploadedPhotos = _photoCount(visit.data) > item.uploadedPhotos
           ? _photoCount(visit.data).clamp(0, item.photos.length)
           : item.uploadedPhotos;
@@ -172,37 +196,51 @@ class VisitQueue extends ChangeNotifier {
         final response = await _dio.post<Map<String, dynamic>>(
           '/visits/${item.serverId}/photos',
           data: FormData.fromMap({
-            'file': await MultipartFile.fromFile(path, filename: path.split('/').last),
+            'file': await MultipartFile.fromFile(
+              path,
+              filename: path.split('/').last,
+            ),
           }),
         );
-        item.uploadedPhotos = _photoCount(response.data).clamp(item.uploadedPhotos + 1, item.photos.length);
+        item.uploadedPhotos = _photoCount(response.data)
+            .clamp(item.uploadedPhotos + 1, item.photos.length);
         await _persist();
         notifyListeners();
       }
     }
   }
 
+  /// Só para visita guardada antes da chave existir. Com `clientRequestId`, o
+  /// reenvio do POST já devolve a visita criada (200), sem procurar.
   Future<int?> _findExisting(PendingVisit item) async {
-    try {
-      final response = await _dio.get<dynamic>(
-        '/fields/${item.fieldId}/visits',
-        queryParameters: {'size': 50, 'sort': 'date,desc'},
-      );
-      final data = response.data;
-      final content = data is Map<String, dynamic> ? data['content'] as List? : data as List?;
-      for (final v in (content ?? const []).whereType<Map<String, dynamic>>()) {
-        if (v['title'] == item.title &&
-            v['date'] == item.dateParam &&
-            (v['diagnostico'] ?? '') == (item.diagnostico ?? '') &&
-            (v['atividades'] ?? '') == (item.atividades ?? '')) {
-          return v['id'] as int;
-        }
+    final response = await _dio.get<dynamic>(
+      '/fields/${item.fieldId}/visits',
+      queryParameters: {'size': 50, 'sort': 'date,desc'},
+    );
+    final data = response.data;
+    final content = data is Map<String, dynamic>
+        ? data['content'] as List?
+        : data as List?;
+    for (final v in (content ?? const []).whereType<Map<String, dynamic>>()) {
+      if (v['title'] == item.title &&
+          v['date'] == item.dateParam &&
+          (v['diagnostico'] ?? '') == (item.diagnostico ?? '') &&
+          (v['atividades'] ?? '') == (item.atividades ?? '')) {
+        return v['id'] as int;
       }
-    } on DioException catch (e) {
-      if (e.response?.statusCode != 404) rethrow;
     }
     return null;
   }
+
+  /// Recusa que repetir não resolve (400, 403, 404, 409, 413, 415, 422...).
+  /// 401 (sessão), 408 e 429 (tente depois) e 5xx continuam sendo repetidos.
+  static bool _isPermanentRejection(int? status) =>
+      status != null &&
+      status >= 400 &&
+      status < 500 &&
+      status != 401 &&
+      status != 408 &&
+      status != 429;
 
   static int _photoCount(Map<String, dynamic>? visit) =>
       visit?['fotos'] is List ? (visit!['fotos'] as List).length : 0;
@@ -210,7 +248,11 @@ class VisitQueue extends ChangeNotifier {
   static String _message(DioException e) {
     final data = e.response?.data;
     if (data is Map) {
-      final msg = data['message'] ?? data['detail'] ?? data['error'];
+      final messages = data['messages'];
+      final first = messages is List && messages.isNotEmpty
+          ? messages.first
+          : null;
+      final msg = first ?? data['message'] ?? data['detail'] ?? data['error'];
       if (msg != null) return '$msg';
     }
     return 'O servidor recusou o envio (erro ${e.response?.statusCode ?? '-'}).';
@@ -226,12 +268,18 @@ class VisitQueue extends ChangeNotifier {
     }
   }
 
-  Future<void> _persist() => _store.write(_file, _items.map((v) => v.toJson()).toList());
+  Future<void> _persist() =>
+      _store.write(_file, _items.map((v) => v.toJson()).toList());
 
   /// Tenta de novo uma visita que o servidor recusou.
   Future<void> retry(String localId) async {
     for (final v in _items.where((v) => v.localId == localId)) {
       v.lastError = null;
+      v.blocked = false;
+      if (v.idConflict) {
+        v.clientRequestId = PendingVisit.newClientRequestId();
+        v.idConflict = false;
+      }
     }
     await _persist();
     notifyListeners();

@@ -96,8 +96,8 @@ class AgendaRepository {
     return snapshot;
   }
 
-  /// Visitas do ciclo ativo do talhão. Talhão sem ciclo ativo responde 404:
-  /// nesse caso não há visitas para mostrar.
+  /// Visitas do ciclo ativo do talhão. Sem ciclo ativo o backend novo responde
+  /// 200 vazio; o 404 só vem de backend antigo e continua tratado como "sem visitas".
   Future<List<Map<String, dynamic>>> _visitsOf(Field field) async {
     try {
       return await _page('/fields/${field.id}/visits', {'size': 50, 'sort': 'date,desc'});
