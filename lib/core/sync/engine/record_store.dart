@@ -60,6 +60,14 @@ class SyncRequest {
     waitSeconds: waitSeconds,
   );
 
+  /// O mesmo pedido com chave nova: o servidor só recusa de forma definitiva o que
+  /// não criou, e a chave antiga pode ter sido recusada por já ser de outro registro.
+  SyncRequest withNewKey() {
+    final current = body;
+    if (current == null || !current.containsKey('clientRequestId')) return this;
+    return withBody({...current, 'clientRequestId': newUuid()});
+  }
+
   /// O mesmo pedido, com as referências trocadas pelo id do servidor.
   SyncRequest withServerIds(Map<String, int> known) => SyncRequest(
     method: method,
@@ -148,7 +156,8 @@ class RecordStore {
   }
 
   /// Altera um registro. Registro ainda não enviado leva a mudança no próprio
-  /// pedido pendente; duas edições seguidas viram um pedido só.
+  /// pedido pendente; duas edições seguidas viram um pedido só. Criação recusada
+  /// também absorve: a edição é a correção da pessoa, e o pedido volta a tentar.
   Future<void> update({
     required String localId,
     required Map<String, dynamic> data,
@@ -165,14 +174,25 @@ class RecordStore {
       await _writeData(record, data, day: day, sortKey: sortKey, searchText: searchText);
 
       final mergeable = pending.where(
-        (e) => e.state == OutboxStates.pending && _absorbs(e, request, kind ?? OutboxKinds.update),
+        (e) =>
+            (e.state == OutboxStates.pending || e.kind == OutboxKinds.create) &&
+            _absorbs(e, request, kind ?? OutboxKinds.update),
       );
       if (mergeable.isNotEmpty) {
         final entry = mergeable.last;
         final current = SyncRequest.fromJson(_map(entry.payloadJson));
-        await _setPayload(
-          entry.seq,
-          current.withBody({...?current.body, ...?request.body}),
+        final merged = current.withBody({...?current.body, ...?request.body});
+        if (entry.state == OutboxStates.pending) {
+          await _setPayload(entry.seq, merged);
+          return;
+        }
+        await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).write(
+          OutboxEntriesCompanion(
+            state: const Value(OutboxStates.pending),
+            lastError: const Value(null),
+            attempts: const Value(0),
+            payloadJson: Value(jsonEncode(merged.withNewKey().toJson())),
+          ),
         );
         return;
       }

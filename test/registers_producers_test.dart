@@ -158,6 +158,19 @@ void main() {
       expect('$row', isNot(contains('529')));
     });
 
+    testWidgets('cadastro que não subiu mostra o documento para corrigir', (tester) async {
+      await tester.runAsync(() => seedRow(local, 'producers', producerJson(1, 'Ana Souza')));
+      final producer = Producer.fromJson(producerJson(1, 'Ana Souza'));
+      await tester.pumpWidget(host(ProducerFormPage(
+        producer: producer,
+        repository: repos.producers,
+        unsentDocument: '529.982.247-25',
+      )));
+
+      expect(find.text('CPF ou CNPJ'), findsOneWidget);
+      expect(find.text('529.982.247-25'), findsOneWidget);
+    });
+
     testWidgets('edição não pede nem grava documento e vai como PUT', (tester) async {
       await tester.runAsync(() => seedRow(local, 'producers', producerJson(1, 'Ana Souza')));
       final producer = Producer.fromJson(producerJson(1, 'Ana Souza'));
@@ -188,6 +201,30 @@ void main() {
     });
 
     Widget page() => host(ProducerPage(producerId: 1, repository: repos.producers, farms: repos.farms));
+
+    testWidgets('nova fazenda atualiza a contagem do topo da ficha', (tester) async {
+      await seedAna(tester);
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.text('1 fazenda'), findsOneWidget);
+
+      await tester.tap(find.text('Nova fazenda'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'Santa Luzia');
+      await tester.enterText(find.byType(TextField).at(1), 'Goiânia');
+      await tester.pump();
+      await tester.ensureVisible(find.text('Escolher o estado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Escolher o estado'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Acre'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Salvar fazenda'));
+      await tester.tap(find.text('Salvar fazenda'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 fazendas'), findsOneWidget);
+    });
 
     testWidgets('mostra contato, fazendas do produtor e a contagem de talhões', (tester) async {
       await seedAna(tester);

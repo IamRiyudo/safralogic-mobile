@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 
 import '../db/app_database.dart';
 import '../storage/account_session.dart';
-import '../uuid.dart';
 import 'engine/record_store.dart';
 import 'engine/sync_coordinator.dart';
 import 'sent_notices.dart';
@@ -28,6 +27,7 @@ class PendingItem {
     this.photoCount = 0,
     this.attempts = 0,
     this.error,
+    this.dependsOn = const {},
   });
 
   final String localId;
@@ -53,6 +53,9 @@ class PendingItem {
   final String state;
   final int attempts;
   final String? error;
+
+  /// Registros de outras linhas que precisam subir antes desta.
+  final Set<String> dependsOn;
 
   bool get stopped => state != OutboxStates.pending;
 
@@ -99,6 +102,12 @@ class PendingSends extends ChangeNotifier implements AccountBound {
 
   bool get isEmpty => _shown.isEmpty;
 
+  /// Linhas que só podem subir depois de [item], na ordem da fila, netos inclusive.
+  List<PendingItem> dependentsOf(PendingItem item) => [
+    for (final other in _behind({item.localId}, _all))
+      if (other.localId != item.localId) other,
+  ];
+
   /// Pedidos de um registro que ainda esperam, pelo id das telas.
   List<PendingItem> of(String entity, int id) => [
     for (final item in _all)
@@ -136,9 +145,7 @@ class PendingSends extends ChangeNotifier implements AccountBound {
             );
   }
 
-  /// Dá outra chance a um pedido parado. O envio de criação leva uma chave nova:
-  /// o servidor só recusa de forma definitiva o que não criou, e a chave antiga
-  /// pode ter sido recusada por já ser de outro registro.
+  /// Dá outra chance a um pedido parado. O envio de criação leva uma chave nova.
   Future<void> retry(PendingItem item) async {
     final db = await _db();
     await db.transaction(() async {
@@ -156,7 +163,7 @@ class PendingSends extends ChangeNotifier implements AccountBound {
             attempts: const Value(0),
             payloadJson: Value(
               entry.kind == OutboxKinds.create
-                  ? _withNewKey(entry.payloadJson)
+                  ? jsonEncode(_requestOf(entry).withNewKey().toJson())
                   : entry.payloadJson,
             ),
           ),
@@ -166,38 +173,49 @@ class PendingSends extends ChangeNotifier implements AccountBound {
     unawaited(_coordinator?.sync());
   }
 
-  /// A pessoa desiste do envio. Criação some junto com o registro e as fotos;
-  /// alteração volta ao que o registro era; exclusão devolve o registro.
+  /// A pessoa desiste do envio. Criação some junto com o registro, as fotos e o que
+  /// dependia dela, que nunca mais poderia subir; alteração volta ao que o registro
+  /// era; exclusão devolve o registro.
   Future<void> discard(PendingItem item) async {
     final db = await _db();
-    _discarded.addAll(item.seqs);
+    final targets = [
+      item,
+      if (item.kind == OutboxKinds.create) ...dependentsOf(item),
+    ];
+    _discarded.addAll(targets.expand((t) => t.seqs));
     final files = <String>[];
     await db.transaction(() async {
-      final entries =
-          await (db.select(db.outboxEntries)
-                ..where((e) => e.seq.isIn(item.seqs))
-                ..orderBy([(e) => OrderingTerm.desc(e.seq)]))
-              .get();
-      for (final entry in entries) {
-        files.addAll(_filesOf([entry]));
-      }
-      if (item.kind == OutboxKinds.create) {
-        await (db.delete(
-          db.outboxEntries,
-        )..where((e) => e.localId.equals(item.localId))).go();
-        await (db.delete(
-          db.localRecords,
-        )..where((r) => r.localId.equals(item.localId))).go();
-        return;
-      }
-      for (final entry in entries) {
-        await _undo(db, entry);
-        await (db.delete(
-          db.outboxEntries,
-        )..where((e) => e.seq.equals(entry.seq))).go();
+      // Do fim para o começo: quem depende sai antes daquilo de que depende.
+      for (final target in targets.reversed) {
+        files.addAll(await _drop(db, target));
       }
     });
     await _deleteFiles(files);
+  }
+
+  /// Tira uma linha da fila e devolve os arquivos que ela deixou sem dono.
+  Future<List<String>> _drop(AppDatabase db, PendingItem item) async {
+    final entries =
+        await (db.select(db.outboxEntries)
+              ..where((e) => e.seq.isIn(item.seqs))
+              ..orderBy([(e) => OrderingTerm.desc(e.seq)]))
+            .get();
+    if (item.kind == OutboxKinds.create) {
+      await (db.delete(
+        db.outboxEntries,
+      )..where((e) => e.localId.equals(item.localId))).go();
+      await (db.delete(
+        db.localRecords,
+      )..where((r) => r.localId.equals(item.localId))).go();
+      return _filesOf(entries);
+    }
+    for (final entry in entries) {
+      await _undo(db, entry);
+      await (db.delete(
+        db.outboxEntries,
+      )..where((e) => e.seq.equals(entry.seq))).go();
+    }
+    return _filesOf(entries);
   }
 
   /// Tira da fila as fotos de um registro que a pessoa excluiu, e os arquivos delas.
@@ -276,14 +294,38 @@ class PendingSends extends ChangeNotifier implements AccountBound {
     notifyListeners();
   }
 
-  /// Parado, já tentado, ou sem sinal: o que só espera a vez do motor fica de fora.
+  /// Parado, preso atrás de um parado, já tentado, ou sem sinal: o que só espera a
+  /// vez do motor fica de fora.
   List<PendingItem> _visible(List<PendingItem> groups) {
     final activity = _coordinator?.activity;
     final blind =
         activity == SyncActivity.offline || activity == SyncActivity.error;
+    final held = _behind({
+      for (final item in groups)
+        if (item.stopped) item.localId,
+    }, groups).toSet();
     return [
       for (final item in groups)
-        if (item.stopped || item.attempts > 0 || blind) item,
+        if (held.contains(item) || item.attempts > 0 || blind) item,
+    ];
+  }
+
+  /// As linhas de [roots] e tudo o que depende delas, na ordem de [items].
+  static List<PendingItem> _behind(Set<String> roots, List<PendingItem> items) {
+    final reached = {...roots};
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final item in items) {
+        if (!reached.contains(item.localId) && item.dependsOn.any(reached.contains)) {
+          reached.add(item.localId);
+          grew = true;
+        }
+      }
+    }
+    return [
+      for (final item in items)
+        if (reached.contains(item.localId)) item,
     ];
   }
 
@@ -387,6 +429,9 @@ class PendingSends extends ChangeNotifier implements AccountBound {
       state: stopped?.state ?? OutboxStates.pending,
       attempts: members.fold(0, (a, e) => a > e.attempts ? a : e.attempts),
       error: stopped == null ? null : (stopped.lastError ?? _conflictText),
+      dependsOn: {
+        for (final e in members) ...referencedLocalIds(_requestOf(e)),
+      }..remove(lead.localId),
     );
   }
 
@@ -406,25 +451,13 @@ class PendingSends extends ChangeNotifier implements AccountBound {
     }
   }
 
-  static String _withNewKey(String payloadJson) {
-    final request = SyncRequest.fromJson(
-      jsonDecode(payloadJson) as Map<String, dynamic>,
-    );
-    final body = request.body;
-    if (body == null || !body.containsKey('clientRequestId')) {
-      return payloadJson;
-    }
-    return jsonEncode(
-      request.withBody({...body, 'clientRequestId': newUuid()}).toJson(),
-    );
-  }
+  static SyncRequest _requestOf(OutboxEntry entry) => SyncRequest.fromJson(
+    jsonDecode(entry.payloadJson) as Map<String, dynamic>,
+  );
 
   static List<String> _filesOf(List<OutboxEntry> entries) => [
     for (final e in entries)
-      if (SyncRequest.fromJson(
-            jsonDecode(e.payloadJson) as Map<String, dynamic>,
-          )
-          case final r when r.deleteFileAfterSend && r.filePath != null)
+      if (_requestOf(e) case final r when r.deleteFileAfterSend && r.filePath != null)
         r.filePath!,
   ];
 

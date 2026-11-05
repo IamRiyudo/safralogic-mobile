@@ -74,8 +74,16 @@ class _ProducerPageState extends State<ProducerPage> {
   }
 
   Future<void> _edit(Producer p) async {
+    final document = await _repo.unsentDocument(p.id);
+    if (!mounted) return;
     final saved = await Navigator.of(context).push<Producer>(
-      MaterialPageRoute(builder: (_) => ProducerFormPage(producer: p, repository: widget.repository)),
+      MaterialPageRoute(
+        builder: (_) => ProducerFormPage(
+          producer: p,
+          repository: widget.repository,
+          unsentDocument: document,
+        ),
+      ),
     );
     if (saved != null && mounted) setState(() => _state = Loaded.value(saved));
   }
@@ -116,16 +124,14 @@ class _ProducerPageState extends State<ProducerPage> {
         builder: (_) => FarmFormPage(fixedProducer: p, farms: widget.farms),
       ),
     );
-    if (saved != null) {
-      await _farmList.refresh();
-    }
+    if (saved != null) await _load();
   }
 
   Future<void> _openFarm(FarmDetails f) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => FarmPage(farmId: f.id, farms: widget.farms, producers: widget.repository)),
     );
-    if (mounted) await _farmList.refresh();
+    if (mounted) await _load();
   }
 
   @override

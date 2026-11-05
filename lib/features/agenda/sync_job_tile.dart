@@ -9,6 +9,10 @@ import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
+import '../producers/producer_form_page.dart';
+import '../producers/producer_models.dart';
+import '../producers/producers_repository.dart';
+import 'agenda_widgets.dart' show pluralize;
 import 'models.dart';
 
 const _nouns = {
@@ -25,6 +29,34 @@ const _nouns = {
   'reports': 'relatório',
 };
 
+const _pluralNouns = {
+  'visits': 'visitas',
+  'operations': 'operações',
+  'fields': 'talhões',
+  'farms': 'fazendas',
+  'producers': 'produtores',
+  'cycles': 'safras',
+  'library': 'itens da biblioteca',
+  'soil-analyses': 'análises de solo',
+  'soil-analysis-layers': 'camadas da análise',
+  'soil-calculations': 'cálculos',
+  'reports': 'relatórios',
+};
+
+/// "2 fazendas, 1 talhão e 1 visita": o que se perde junto ao descartar.
+String dependentsText(List<PendingItem> dependents) {
+  final counts = <String, int>{};
+  for (final item in dependents) {
+    counts[item.entity] = (counts[item.entity] ?? 0) + 1;
+  }
+  final parts = [
+    for (final MapEntry(key: entity, value: count) in counts.entries)
+      '$count ${pluralize(count, _nouns[entity] ?? 'registro', _pluralNouns[entity] ?? 'registros')}',
+  ];
+  if (parts.length < 2) return parts.join();
+  return '${parts.take(parts.length - 1).join(', ')} e ${parts.last}';
+}
+
 /// O que a linha "Aguardando envio" escreve de um pedido: "Finalizar visita",
 /// "Alterar operação", e o nome do registro embaixo.
 class PendingLabel {
@@ -36,7 +68,11 @@ class PendingLabel {
   factory PendingLabel.of(PendingItem item) {
     final noun = _nouns[item.entity] ?? 'registro';
     final verb = switch (item.kind) {
-      OutboxKinds.create => item.entity == 'operations' ? 'Agendar' : 'Cadastrar',
+      OutboxKinds.create => switch (item.entity) {
+        'operations' => 'Agendar',
+        'soil-calculations' => 'Salvar',
+        _ => 'Cadastrar',
+      },
       OutboxKinds.update => 'Alterar',
       OutboxKinds.delete => 'Excluir',
       OutboxKinds.photo => 'Enviar fotos da',
@@ -49,7 +85,7 @@ class PendingLabel {
 
   static String? _subtitleOf(PendingItem item) {
     if (item.entity == 'operations') return OperationType.parse(item.data['type']).label;
-    final name = item.data['title'] ?? item.data['name'] ?? item.data['identification'];
+    final name = item.data['title'] ?? item.data['name'] ?? item.data['identification'] ?? item.data['methodName'];
     return name is String && name.isNotEmpty ? name : null;
   }
 }
@@ -68,11 +104,23 @@ class SyncJobTile extends StatelessWidget {
       ? 'Descartar ${item.entity == 'operations' ? 'esta operação' : 'este cadastro'}?'
       : 'Descartar esta alteração?';
 
-  static String discardMessage(PendingItem item) => item.entity == 'visits' && item.kind == 'finalize'
-      ? 'A visita volta a ficar em aberto e a finalização não será enviada.'
-      : item.kind == OutboxKinds.create
-      ? 'Ela não será enviada e sairá do celular.'
-      : 'A alteração não será enviada e o registro volta ao que era.';
+  static String discardMessage(
+    PendingItem item, {
+    List<PendingItem> dependents = const [],
+  }) {
+    if (item.entity == 'visits' && item.kind == 'finalize') {
+      return 'A visita volta a ficar em aberto e a finalização não será enviada.';
+    }
+    if (item.kind != OutboxKinds.create) {
+      return 'A alteração não será enviada e o registro volta ao que era.';
+    }
+    final subject = item.entity == 'operations'
+        ? 'Esta operação não será enviada e sairá'
+        : 'Este cadastro não será enviado e sairá';
+    return dependents.isEmpty
+        ? '$subject do celular.'
+        : '$subject do celular, junto com o que depende dele: ${dependentsText(dependents)}.';
+  }
 
   /// Pede confirmação e descarta; devolve se descartou.
   static Future<bool> confirmDiscard(BuildContext context, PendingItem item) async {
@@ -80,7 +128,7 @@ class SyncJobTile extends StatelessWidget {
     final ok = await showConfirmDialog(
       context,
       title: discardTitle(item),
-      message: discardMessage(item),
+      message: discardMessage(item, dependents: pending.dependentsOf(item)),
       confirmLabel: 'Descartar',
       destructive: true,
     );
@@ -88,11 +136,32 @@ class SyncJobTile extends StatelessWidget {
     return ok;
   }
 
+  /// O documento é o único dado do produtor que as telas de edição não mostram.
+  bool get _fixable => item.entity == 'producers' && item.kind == OutboxKinds.create;
+
+  Future<void> _fix(BuildContext context) async {
+    final repository = ProducersRepository(AppScope.of(context).local);
+    final id = item.ids.first;
+    final producer = await repository.find(id);
+    final document = await repository.unsentDocument(id);
+    if (!context.mounted) return;
+    await Navigator.of(context).push<Producer>(
+      MaterialPageRoute(
+        builder: (_) => ProducerFormPage(
+          producer: producer,
+          repository: repository,
+          unsentDocument: document,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final error = item.stopped ? item.error : null;
     final pending = AppScope.of(context).pending;
     final label = PendingLabel.of(item);
+    final waiting = pending.dependentsOf(item).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -114,7 +183,10 @@ class SyncJobTile extends StatelessWidget {
         ),
         if (error != null)
           SyncJobActions(
-            message: error,
+            message: waiting == 0
+                ? error
+                : '$error ${pluralize(waiting, '1 envio depende', '$waiting envios dependem')} deste.',
+            onFix: _fixable ? () => _fix(context) : null,
             onRetry: () => pending.retry(item),
             onDiscard: () => confirmDiscard(context, item),
           ),
@@ -123,13 +195,15 @@ class SyncJobTile extends StatelessWidget {
   }
 }
 
-/// Motivo da recusa com as duas saídas, para a lista e para a tela da visita.
+/// Motivo da recusa com as saídas, para a lista e para a tela da visita. [onFix]
+/// abre o que precisa ser corrigido, quando a recusa depende de um dado.
 class SyncJobActions extends StatelessWidget {
   const SyncJobActions({
     super.key,
     required this.message,
     required this.onRetry,
     required this.onDiscard,
+    this.onFix,
     this.padding = const EdgeInsets.fromLTRB(16, 0, 16, 16),
   });
 
@@ -138,6 +212,7 @@ class SyncJobActions extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   final VoidCallback onDiscard;
+  final VoidCallback? onFix;
 
   @override
   Widget build(BuildContext context) {
@@ -148,6 +223,14 @@ class SyncJobActions extends StatelessWidget {
         children: [
           AppAlert(message: message),
           const SizedBox(height: 12),
+          if (onFix != null) ...[
+            FilledButton.icon(
+              onPressed: onFix,
+              icon: const Icon(LucideIcons.pencil, size: 16),
+              label: const Text('Corrigir'),
+            ),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Expanded(

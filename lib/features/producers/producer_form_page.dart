@@ -16,11 +16,20 @@ final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 /// é pedido na criação: o servidor o guarda em hash e não há como mostrá-lo.
 /// Devolve o [Producer] salvo ao fechar.
 class ProducerFormPage extends StatefulWidget {
-  const ProducerFormPage({super.key, this.producer, this.repository});
+  const ProducerFormPage({
+    super.key,
+    this.producer,
+    this.repository,
+    this.unsentDocument,
+  });
 
   /// Presente = edição.
   final Producer? producer;
   final ProducersRepository? repository;
+
+  /// CPF ou CNPJ de um cadastro que ainda não subiu: só nesse caso a edição mostra
+  /// o campo, porque depois disso o servidor guarda apenas o hash.
+  final String? unsentDocument;
 
   @override
   State<ProducerFormPage> createState() => _ProducerFormPageState();
@@ -29,7 +38,7 @@ class ProducerFormPage extends StatefulWidget {
 class _ProducerFormPageState extends State<ProducerFormPage> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.producer?.name);
-  late final _document = TextEditingController();
+  late final _document = TextEditingController(text: widget.unsentDocument);
   late final _whatsapp = TextEditingController(text: widget.producer?.whatsapp);
   late final _email = TextEditingController(text: widget.producer?.email);
 
@@ -41,6 +50,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
   String? _error;
 
   bool get _editing => widget.producer != null;
+  bool get _hasDocument => !_editing || widget.unsentDocument != null;
 
   @override
   void dispose() {
@@ -56,12 +66,12 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
       (_name.text.trim() != (widget.producer?.name ?? '') ||
           _email.text.trim() != (widget.producer?.email ?? '') ||
           _whatsapp.text.trim() != (widget.producer?.whatsapp ?? '') ||
-          _document.text.trim().isNotEmpty);
+          _document.text.trim() != (widget.unsentDocument ?? ''));
 
   List<String> get _missing => [
         if (_name.text.trim().length < 2) 'o nome',
         if (!_emailPattern.hasMatch(_email.text.trim())) 'o e-mail',
-        if (!_editing && !isValidDocument(_document.text)) 'o CPF ou CNPJ',
+        if (_hasDocument && !isValidDocument(_document.text)) 'o CPF ou CNPJ',
       ];
 
   Future<void> _save() async {
@@ -78,7 +88,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
         name: _name.text,
         email: _email.text,
         whatsapp: _whatsapp.text,
-        document: _editing ? null : _document.text,
+        document: _hasDocument ? _document.text : null,
         clientRequestId: _requestId,
       );
       if (!mounted) return;
@@ -128,7 +138,7 @@ class _ProducerFormPageState extends State<ProducerFormPage> {
                 },
               ),
             ),
-            if (!_editing)
+            if (_hasDocument)
               labeled(
                 'CPF ou CNPJ',
                 AppTextField(

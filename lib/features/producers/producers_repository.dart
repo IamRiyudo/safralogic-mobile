@@ -29,9 +29,16 @@ class ProducersRepository {
     return _read(json);
   }
 
-  /// [document] e [clientRequestId] só na criação: na edição o servidor guarda o
-  /// hash e a ausência do campo significa "manter o que está gravado". O CPF vai
-  /// só no pedido da fila; o registro mostrado guarda apenas o tipo do documento.
+  /// O CPF ou CNPJ de um cadastro que ainda não subiu; null se já subiu, porque o
+  /// servidor só guarda o hash. É o que permite corrigir um documento recusado.
+  Future<String?> unsentDocument(int id) async {
+    final body = await _local.unsentBody('producers', id);
+    return (body?['cpf'] ?? body?['cnpj']) as String?;
+  }
+
+  /// [document] só na criação ou em cadastro que ainda não subiu: depois o servidor
+  /// guarda o hash, e a ausência do campo significa "manter o que está gravado". O
+  /// CPF vai só no pedido da fila; o registro mostrado guarda apenas o tipo dele.
   Future<Producer> save({
     int? id,
     required String name,
@@ -48,6 +55,7 @@ class ProducersRepository {
         'name': name.trim(),
         'email': email.trim(),
         'whatsapp': phone.isEmpty ? null : phone,
+        if (digits.isNotEmpty) 'documentType': _documentType(digits),
       };
       await _local.update(
         'producers',
@@ -56,7 +64,15 @@ class ProducersRepository {
         request: SyncRequest(
           method: 'PUT',
           path: '/producers/${await _local.refOf('producers', id)}',
-          body: {'name': name.trim(), 'email': email.trim(), 'whatsapp': phone.isEmpty ? null : phone},
+          body: {
+            'name': name.trim(),
+            'email': email.trim(),
+            'whatsapp': phone.isEmpty ? null : phone,
+            if (digits.isNotEmpty) ...{
+              'cpf': digits.length == 11 ? formatDocument(digits) : null,
+              'cnpj': digits.length == 14 ? formatDocument(digits) : null,
+            },
+          },
         ),
       );
       return _read(data);
@@ -67,7 +83,7 @@ class ProducersRepository {
         'name': name.trim(),
         'email': email.trim(),
         'whatsapp': ?(phone.isEmpty ? null : phone),
-        'documentType': digits.length == 14 ? 'CNPJ' : 'CPF',
+        'documentType': _documentType(digits),
         'farmCount': 0,
       },
       request: SyncRequest(
@@ -85,6 +101,8 @@ class ProducersRepository {
     );
     return _read(saved);
   }
+
+  static String _documentType(String digits) => digits.length == 14 ? 'CNPJ' : 'CPF';
 
   /// Some com as fazendas e os talhões dele, como o servidor faz.
   Future<void> delete(int id) async {

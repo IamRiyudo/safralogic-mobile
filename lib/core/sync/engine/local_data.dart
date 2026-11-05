@@ -222,6 +222,19 @@ class LocalData {
     return _Parent((await _row(db, path, parentId))?.localId);
   }
 
+  /// Corpo do pedido de criação de um registro que nunca chegou ao servidor. Registro
+  /// que já subiu devolve null.
+  Future<Map<String, dynamic>?> unsentBody(String entity, int id) async {
+    final db = await _database();
+    final row = await _row(db, entity, id);
+    if (row == null || row.serverId != null) return null;
+    final entry = await (db.select(db.outboxEntries)
+          ..where((e) => e.localId.equals(row.localId) & e.kind.equals(OutboxKinds.create)))
+        .getSingleOrNull();
+    if (entry == null) return null;
+    return SyncRequest.fromJson(jsonDecode(entry.payloadJson) as Map<String, dynamic>).body;
+  }
+
   Future<LocalRecord> _require(AppDatabase db, String entity, int id) async {
     final row = await _row(db, entity, id);
     if (row == null) throw StateError('Registro $entity não está no aparelho.');
