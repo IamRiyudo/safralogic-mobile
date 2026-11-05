@@ -48,14 +48,7 @@ class MorePage extends StatelessWidget {
       destructive: true,
     );
     if (!confirmed) return;
-    await scope.pending.deleteUnsentFiles();
-    // Para o motor antes de apagar o banco: uma rodada no meio reabriria um banco vazio.
-    scope.coordinator?.closeAccount();
-    scope.pending.closeAccount();
-    scope.agenda.closeAccount();
-    await scope.database?.destroy();
-    final folder = await scope.folder?.current();
-    if (folder != null && await folder.exists()) await folder.delete(recursive: true);
+    await scope.wiper.wipe();
     await scope.auth.logout();
   }
 

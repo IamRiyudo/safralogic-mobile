@@ -5,6 +5,7 @@ import '../../app_scope.dart';
 import '../../core/api/api_client.dart';
 import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/sync/engine/sync_coordinator.dart';
@@ -45,6 +46,8 @@ class ProfilePage extends StatelessWidget {
                   _EmailForm(userId: user?.id ?? '', email: user?.email ?? ''),
                   const SurfaceTitle('Senha'),
                   _PasswordForm(userId: user?.id ?? ''),
+                  const SurfaceTitle('Aparelho perdido'),
+                  _RemoteWipeForm(userId: user?.id ?? ''),
                 ],
               ),
             ),
@@ -60,6 +63,9 @@ const _noSignalEmail = 'Sem sinal. Trocar o e-mail precisa de conexão com o ser
 
 const _noSignalPassword = 'Sem sinal. Trocar a senha precisa de conexão com o servidor e não '
     'fica na fila, porque a senha nunca é guardada no aparelho. Conecte-se e tente de novo.';
+
+const _noSignalWipe = 'Sem sinal. Apagar os dados dos outros aparelhos precisa de conexão com '
+    'o servidor e não fica na fila. Conecte-se e tente de novo.';
 
 /// O último sincronismo já viu o servidor fora de alcance: avisa antes de esperar o
 /// tempo de conexão esgotar.
@@ -283,6 +289,88 @@ class _PasswordFormState extends State<_PasswordForm> {
                   ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Aparelho perdido: o dono manda apagar os dados dos outros aparelhos da conta.
+/// O servidor encerra todas as sessões, a deste aparelho inclusive; por isso o
+/// pedido é marcado como deste aparelho (para o aviso de volta não apagar os
+/// dados de quem está com ele na mão) e a pessoa volta ao login ao terminar.
+class _RemoteWipeForm extends StatefulWidget {
+  const _RemoteWipeForm({required this.userId});
+
+  final String userId;
+
+  @override
+  State<_RemoteWipeForm> createState() => _RemoteWipeFormState();
+}
+
+class _RemoteWipeFormState extends State<_RemoteWipeForm> {
+  bool _sending = false;
+  String? _failure;
+
+  Future<void> _submit() async {
+    if (_sending) return;
+    if (_knownOffline(context)) {
+      setState(() => _failure = _noSignalWipe);
+      return;
+    }
+    final scope = AppScope.of(context);
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Apagar os dados dos outros aparelhos?',
+      message: 'Todos os aparelhos onde você entrou saem da conta, este também. '
+          'Os outros apagam os dados guardados neles quando se conectarem. '
+          'Neste aparelho os dados ficam, mas você entra de novo com a senha.'
+          '${scope.pending.all.isEmpty ? '' : ' O que ainda não foi enviado daqui sobe depois do novo login.'}',
+      confirmLabel: 'Apagar dos outros',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _sending = true;
+      _failure = null;
+    });
+    // Marca antes: uma renovação em segundo plano pode receber o aviso antes da resposta.
+    scope.auth.beginOwnWipe();
+    try {
+      await scope.api.dio.post<void>('/users/${widget.userId}/remote-wipe');
+      await scope.auth.ownWipeDone();
+      return;
+    } on Exception catch (e) {
+      // Com resposta do servidor, o pedido não foi gravado. Sem resposta não dá
+      // para saber: a marca fica, e o pior caso é este aparelho só sair da conta.
+      if (e is DioException && e.response != null) scope.auth.cancelOwnWipe();
+      if (mounted) {
+        setState(() {
+          _failure = _failureMessage(e, 'Não foi possível pedir a limpeza. Tente de novo.', _noSignalWipe);
+        });
+      }
+    }
+    if (mounted) setState(() => _sending = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = _failure;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (failure != null) ...[
+            FormErrorAlert(message: failure),
+            const SizedBox(height: 16),
+          ],
+          const Text('Perdeu o celular ou o tablet? Só você, dono da conta, pode mandar apagar os dados dos outros aparelhos.'),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: _sending ? null : _submit,
+            child: Text(_sending ? 'Enviando...' : 'Apagar dados dos outros aparelhos'),
+          ),
+        ],
       ),
     );
   }

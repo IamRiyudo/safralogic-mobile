@@ -8,7 +8,11 @@ import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/auth/auth_service.dart';
 import 'core/db/account_database.dart';
+import 'core/security/app_lock.dart';
+import 'core/security/local_auth_authenticator.dart';
 import 'core/storage/account_session.dart';
+import 'core/storage/account_wiper.dart';
+import 'core/storage/remote_wipe_handler.dart';
 import 'core/storage/json_store.dart';
 import 'core/sync/engine/changes_puller.dart';
 import 'core/sync/engine/local_data.dart';
@@ -24,8 +28,18 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final authService = AuthService();
-  final auth = AuthController(authService);
-  final api = ApiClient(auth: authService, onSessionExpired: auth.sessionExpired);
+  // O app abre trancado; entrar com usuário e senha já é a identificação.
+  final appLock = AppLock(authenticator: LocalAuthAuthenticator());
+  final auth = AuthController(authService, onPasswordLogin: appLock.markUnlocked);
+  // A API nasce antes do motor e do banco, que dependem dela: o apagador só
+  // existe depois, e a limpeza remota o alcança por aqui.
+  late final AccountWiper wiper;
+  final remoteWipe = RemoteWipeHandler(auth: auth, wipeData: () => wiper.wipe());
+  final api = ApiClient(
+    auth: authService,
+    onSessionExpired: auth.sessionExpired,
+    onRemoteWipe: remoteWipe.handle,
+  );
 
   final folder = AccountFolder();
   final store = JsonStore.ofAccount(folder);
@@ -68,6 +82,14 @@ Future<void> main() async {
     bound: [coordinator, agenda, pending, database],
   );
 
+  wiper = AccountWiper(
+    pending: pending,
+    agenda: agenda,
+    coordinator: coordinator,
+    database: database,
+    folder: folder,
+  );
+
   final settings = AppSettings();
   await settings.load();
 
@@ -80,6 +102,8 @@ Future<void> main() async {
     coordinator: coordinator,
     database: database,
     folder: folder,
+    wiper: wiper,
+    appLock: appLock,
     settings: settings,
     child: const SafraLogicApp(),
   ));

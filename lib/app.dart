@@ -5,6 +5,7 @@ import 'app_scope.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/app_lock_gate.dart';
 import 'features/auth/login_page.dart';
 import 'features/home/home_shell.dart';
 
@@ -30,7 +31,9 @@ class SafraLogicApp extends StatelessWidget {
               disableAnimations:
                   media.disableAnimations || scope.settings.reducedMotion,
             ),
-            child: child!,
+            child: scope.appLock == null
+                ? child!
+                : AppLockGate(lock: scope.appLock!, auth: auth, child: child!),
           );
         },
       ),

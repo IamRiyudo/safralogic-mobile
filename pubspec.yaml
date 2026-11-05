@@ -49,6 +49,7 @@ dependencies:
   drift: ^2.35.3
   sqlite3: ^3.9.0
   pdf: ^3.13.1
+  local_auth: ^3.0.2
 
 dev_dependencies:
   flutter_test:

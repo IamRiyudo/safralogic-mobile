@@ -135,6 +135,29 @@ void main() {
       });
     }
 
+    test('401 com REMOTE_WIPE_REQUESTED vira RemoteWipeRequestedException', () async {
+      build((_) => FakeReply(401, {
+            'code': 'REMOTE_WIPE_REQUESTED',
+            'messages': ['Limpeza remota solicitada para esta conta'],
+          }));
+      await signedIn();
+
+      await expectLater(
+        service.refresh(),
+        throwsA(isA<RemoteWipeRequestedException>()),
+      );
+    });
+
+    test('400 com outro código continua sendo sessão expirada', () async {
+      build((_) => FakeReply(401, {'code': 'OUTRO_CODIGO'}));
+      await signedIn();
+
+      await expectLater(
+        service.refresh(),
+        throwsA(isA<SessionExpiredException>()),
+      );
+    });
+
     test('sem rede vira OfflineException e mantém a sessão', () async {
       buildOffline();
       await signedIn();

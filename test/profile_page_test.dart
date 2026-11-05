@@ -95,4 +95,100 @@ void main() {
     expect(backend.requests.single.path, '/users/u-1/email');
     expect(backend.requests.single.body, {'email': 'nova@exemplo.com'});
   });
+
+  group('apagar dados dos outros aparelhos', () {
+    const action = 'Apagar dados dos outros aparelhos';
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<StubAuth> openWipe(WidgetTester tester, FakeBackend backend, {bool offline = false}) async {
+      final auth = await pumpWithLocal(tester, const ProfilePage(), local,
+          offline: offline, user: _user, dio: _dio(backend));
+      await tester.pump();
+      await tester.ensureVisible(find.text(action));
+      await tester.pump();
+      return auth;
+    }
+
+    testWidgets('sem sinal conhecido: avisa na hora, sem diálogo nem pedido', (tester) async {
+      final backend = FakeBackend((r) => FakeReply(200));
+      final auth = await openWipe(tester, backend, offline: true);
+
+      await tester.tap(find.text(action));
+      await tester.pump();
+
+      expect(find.textContaining('Sem sinal. Apagar os dados dos outros aparelhos precisa de conexão'), findsOneWidget);
+      expect(find.byType(Dialog), findsNothing);
+      expect(backend.requests, isEmpty);
+      expect(auth.ownWipe, isEmpty);
+    });
+
+    testWidgets('a confirmação explica o que acontece, inclusive neste aparelho', (tester) async {
+      final backend = FakeBackend((r) => FakeReply(200));
+      await openWipe(tester, backend);
+
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Os outros apagam os dados guardados neles quando se conectarem'), findsOneWidget);
+      expect(find.textContaining('Neste aparelho os dados ficam'), findsOneWidget);
+    });
+
+    testWidgets('cancelar não envia nada', (tester) async {
+      final backend = FakeBackend((r) => FakeReply(200));
+      final auth = await openWipe(tester, backend);
+
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(backend.requests, isEmpty);
+      expect(auth.ownWipe, isEmpty);
+    });
+
+    testWidgets('confirmar marca o pedido como deste aparelho, envia o POST e encerra a sessão', (tester) async {
+      final backend = FakeBackend((r) => FakeReply(200, {'requestedAt': '2026-11-05T18:00:00Z', 'sessionsRevoked': true}));
+      final auth = await openWipe(tester, backend);
+
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Apagar dos outros'));
+      await settle(tester);
+
+      expect(backend.requests.single.method, 'POST');
+      expect(backend.requests.single.path, '/users/u-1/remote-wipe');
+      expect(auth.ownWipe, ['begin', 'done']);
+    });
+
+    testWidgets('o servidor recusa: mostra o erro e devolve o aviso ao normal', (tester) async {
+      final backend = FakeBackend((r) => FakeReply(403, {'messages': ['Acesso negado']}));
+      final auth = await openWipe(tester, backend);
+
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Apagar dos outros'));
+      await settle(tester);
+
+      expect(find.text('Acesso negado'), findsOneWidget);
+      expect(auth.ownWipe, ['begin', 'cancel']);
+    });
+
+    testWidgets('a conexão cai no meio: não dá para saber se gravou, então a marca fica', (tester) async {
+      final backend = FakeBackend((r) => throw StateError('offline'));
+      final auth = await openWipe(tester, backend);
+
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Apagar dos outros'));
+      await settle(tester);
+
+      expect(find.textContaining('Sem sinal. Apagar os dados dos outros aparelhos precisa de conexão'), findsOneWidget);
+      expect(auth.ownWipe, ['begin']);
+    });
+  });
 }
