@@ -85,7 +85,7 @@ class AgendaMonthView extends StatelessWidget {
                 const Divider(),
                 Padding(
                   padding: const EdgeInsets.all(16),
-                  child: OutlinedButton.icon(
+                  child: FilledButton.icon(
                     onPressed: () => onSchedule(selected),
                     icon: const Icon(LucideIcons.calendarPlus, size: 18),
                     label: const Text('Agendar neste dia'),

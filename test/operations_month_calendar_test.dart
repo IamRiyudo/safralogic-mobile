@@ -61,6 +61,28 @@ void main() {
     );
   }
 
+  testWidgets('deslizar para o lado troca o mês, nos dois sentidos', (tester) async {
+    await open(tester, const []);
+    expect(find.text('Novembro de 2026'), findsOneWidget);
+
+    await tester.fling(find.text('15'), const Offset(-300, 0), 800);
+    await tester.pumpAndSettle();
+    expect(find.text('Dezembro de 2026'), findsOneWidget);
+
+    await tester.fling(find.text('15'), const Offset(300, 0), 800);
+    await tester.pumpAndSettle();
+    expect(find.text('Novembro de 2026'), findsOneWidget);
+  });
+
+  testWidgets('selecionado é círculo cheio com número branco, hoje é só aro', (tester) async {
+    final sel = ValueNotifier(DateTime(2026, 11, 12));
+    await open(tester, const [], selected: sel);
+
+    Text day(String n) => tester.widget<Text>(find.text(n));
+    expect(day('12').style?.color, Colors.white);
+    expect(day('5').style?.color, isNot(Colors.white));
+  });
+
   testWidgets('dia com operação mostra a contagem em texto e o nome acessível', (tester) async {
     final handle = tester.ensureSemantics();
     await open(tester, [op(1, DateTime(2026, 11, 5)), op(2, DateTime(2026, 11, 5)), op(3, DateTime(2026, 11, 12))]);

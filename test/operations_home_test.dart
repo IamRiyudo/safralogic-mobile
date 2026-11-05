@@ -105,12 +105,14 @@ void main() {
     expect(find.text('Escolha a data'), findsOneWidget);
   });
 
-  testWidgets('alternar para Mês mostra o calendário e o botão continua à vista', (tester) async {
+  testWidgets('alternar para Mês mostra o calendário primeiro e uma ação só', (tester) async {
     await open(tester);
     await tester.tap(find.text('Mês'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Próximo mês'), findsOneWidget);
-    expect(find.text('Agendar operação'), findsOneWidget);
+    expect(find.text('Agendar operação'), findsNothing);
+    expect(find.text('Agendar neste dia'), findsOneWidget);
+    expect(find.text('Para hoje'), findsNothing);
     expect(find.text('Esta semana'), findsNothing);
     await tester.tap(find.text('Agenda'));
     await tester.pumpAndSettle();

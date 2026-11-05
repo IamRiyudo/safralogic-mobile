@@ -123,18 +123,22 @@ class _HomePageState extends State<HomePage> {
                         monthSelected: _monthView,
                         onChanged: (month) => setState(() => _monthView = month),
                       ),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: () => _schedule(_monthView ? _selected : null),
-                        icon: const Icon(LucideIcons.calendarPlus, size: 18),
-                        label: const Text('Agendar operação'),
-                      ),
+                      // No Mês, a ação principal é "Agendar neste dia", junto do dia.
+                      if (!_monthView) ...[
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: () => _schedule(null),
+                          icon: const Icon(LucideIcons.calendarPlus, size: 18),
+                          label: const Text('Agendar operação'),
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 24),
                 SyncBanner(agenda: agenda),
-                if (!failedWithoutData) ...[
+                // No Mês, o calendário vem primeiro: é por ele que a pessoa veio.
+                if (!failedWithoutData && !_monthView) ...[
                   AgendaSummary(
                     forToday: agenda.hasData ? forToday.length : null,
                     next7Days: agenda.hasData ? upcoming.length : null,

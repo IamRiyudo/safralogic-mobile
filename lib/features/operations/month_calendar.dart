@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/format.dart';
@@ -18,10 +19,15 @@ String dayCellLabel(DateTime day, {required int count, required bool isToday, re
 
 String _countLabel(int n) => n > 99 ? '99+' : '$n';
 
+/// Velocidade mínima, em px/s, para o deslize trocar o mês.
+const _swipeSpeed = 250.0;
+
 /// Calendário do mês (visão "Mês" do web, adaptada ao toque): semana de domingo
 /// a sábado, setas de mês de 44 px, dia de 48 px de altura e a contagem de
-/// operações escrita embaixo do número, nunca só uma cor. Hoje leva um aro e o
-/// leitor de tela ouve "hoje". Não guarda estado: quem usa controla o mês e o dia.
+/// operações escrita embaixo do número, nunca só uma cor. O dia selecionado é um
+/// círculo verde cheio e hoje é só um aro, para os dois nunca se confundirem.
+/// Deslizar para o lado troca o mês; as setas seguem para quem prefere tocar.
+/// Não guarda estado: quem usa controla o mês e o dia.
 class MonthCalendar extends StatelessWidget {
   const MonthCalendar({
     super.key,
@@ -45,6 +51,7 @@ class MonthCalendar extends StatelessWidget {
     final texts = Theme.of(context).textTheme;
     final cells = monthCells(month);
     final showingToday = firstOfMonth(today) == firstOfMonth(month);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -109,26 +116,39 @@ class MonthCalendar extends StatelessWidget {
           ),
         ),
         const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-          child: Column(
-            children: [
-              for (var w = 0; w < cells.length ~/ 7; w++)
-                Row(
-                  children: [
-                    for (var c = 0; c < 7; c++)
-                      Expanded(
-                        child: _DayCell(
-                          day: cells[w * 7 + c],
-                          today: today,
-                          selected: selected,
-                          countOf: countOf,
-                          onSelect: onSelect,
-                        ),
-                      ),
-                  ],
-                ),
-            ],
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragEnd: (details) {
+            final speed = details.primaryVelocity ?? 0;
+            if (speed.abs() < _swipeSpeed) return;
+            onMonthChanged(addMonths(month, speed < 0 ? 1 : -1));
+          },
+          child: AnimatedSwitcher(
+            duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
+            switchInCurve: Curves.easeOut,
+            child: Padding(
+              key: ValueKey(firstOfMonth(month)),
+              padding: const EdgeInsets.all(4),
+              child: Column(
+                children: [
+                  for (var w = 0; w < cells.length ~/ 7; w++)
+                    Row(
+                      children: [
+                        for (var c = 0; c < 7; c++)
+                          Expanded(
+                            child: _DayCell(
+                              day: cells[w * 7 + c],
+                              today: today,
+                              selected: selected,
+                              countOf: countOf,
+                              onSelect: onSelect,
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
         if (!showingToday || (selected != null && !sameDay(selected!, today)))
@@ -184,41 +204,48 @@ class _DayCell extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(1),
           child: Material(
-            color: isSelected ? AppColors.marcaClara : Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: BorderSide(color: isSelected ? AppColors.marca : Colors.transparent),
-            ),
+            color: Colors.transparent,
             child: InkWell(
               borderRadius: radius,
-              onTap: () => onSelect(dateOnly(d)),
+              highlightColor: AppColors.marcaClara,
+              splashFactory: NoSplash.splashFactory,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelect(dateOnly(d));
+              },
               child: SizedBox(
                 height: 46,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                    AnimatedContainer(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 120),
+                      curve: Curves.easeOut,
+                      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
                       alignment: Alignment.center,
-                      decoration: isToday
-                          ? BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.marca, width: 2),
-                            )
-                          : null,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isSelected ? AppColors.marca : Colors.transparent,
+                        border: Border.all(
+                          color: isToday ? AppColors.marca : Colors.transparent,
+                          width: 1.5,
+                        ),
+                      ),
                       child: Text(
                         '${d.day}',
                         style: TextStyle(
                           fontSize: 14,
                           height: 1.2,
-                          fontWeight: isToday || isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: AppColors.texto,
+                          fontWeight: isToday || isSelected ? FontWeight.w600 : FontWeight.w400,
+                          color: isSelected ? Colors.white : AppColors.texto,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
                     SizedBox(
-                      height: 14,
+                      height: 13,
                       child: count == 0
                           ? null
                           : Text(
