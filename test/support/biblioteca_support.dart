@@ -63,6 +63,15 @@ class StubAuth extends Fake implements AuthController {
   String? get accountId => _user?.id;
   @override
   Future<void> passwordChanged() async => passwordChangedCalled = true;
+
+  /// Passos do pedido de limpeza dos outros aparelhos, na ordem em que ocorreram.
+  final ownWipe = <String>[];
+  @override
+  void beginOwnWipe() => ownWipe.add('begin');
+  @override
+  void cancelOwnWipe() => ownWipe.add('cancel');
+  @override
+  Future<void> ownWipeDone() async => ownWipe.add('done');
 }
 
 class StubApi extends Fake implements ApiClient {
