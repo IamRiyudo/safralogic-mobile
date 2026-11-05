@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 
@@ -98,6 +99,13 @@ Set<String> referencedLocalIds(SyncRequest request) => _localRef
 
 /// Identificador local do registro.
 String newLocalId() => newUuid();
+
+/// Id das telas para o que nasceu no aparelho: negativo para nunca cruzar com id do
+/// servidor, e dentro dos 53 bits do JSON.
+int newTempId() {
+  final random = Random.secure();
+  return -(1 + random.nextInt(1 << 31) * (1 << 20) + random.nextInt(1 << 20));
+}
 
 /// O que a tela grava: o dado e o pedido entram juntos, na mesma transação.
 class RecordStore {

@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/db/app_database.dart';
 import 'package:safralogic_mobile/core/storage/json_store.dart';
 import 'package:safralogic_mobile/core/sync/engine/local_data.dart';
-import 'package:safralogic_mobile/core/sync/legacy_import.dart';
+import 'package:safralogic_mobile/core/sync/engine/json_migration.dart';
 import 'package:safralogic_mobile/core/sync/pending_sends.dart';
 import 'package:safralogic_mobile/core/sync/sync_job.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart';
@@ -71,7 +71,7 @@ void main() {
     () async {
       await store.write('fila_visitas', [visit().toJson()]);
 
-      await LegacyQueueImport(db, store).run();
+      await JsonQueueMigration(db, store).run();
 
       final saved = Visit.fromJson((await local.all('visits')).single);
       expect(saved.id, isNegative);
@@ -85,7 +85,7 @@ void main() {
   test('visita já criada no servidor leva o id dele', () async {
     await store.write('fila_visitas', [visit(serverId: 44).toJson()]);
 
-    await LegacyQueueImport(db, store).run();
+    await JsonQueueMigration(db, store).run();
 
     expect(Visit.fromJson((await local.all('visits')).single).id, 44);
   });
@@ -93,7 +93,7 @@ void main() {
   test('a operação da fila antiga também vira registro legível', () async {
     await store.write('fila_envios', [operation().toJson()]);
 
-    await LegacyQueueImport(db, store).run();
+    await JsonQueueMigration(db, store).run();
 
     final saved = Operation.fromJson((await local.all('operations')).single);
     expect(saved.id, isNegative);
@@ -102,7 +102,7 @@ void main() {
 
   test('a lista "Aguardando envio" mostra a visita antiga com a foto, uma linha só', () async {
     await store.write('fila_visitas', [visit().toJson()]);
-    await LegacyQueueImport(db, store).run();
+    await JsonQueueMigration(db, store).run();
     final pending = PendingSends(database: () async => db);
     addTearDown(pending.dispose);
 
@@ -117,11 +117,11 @@ void main() {
 
   test('repetir a importação não duplica nem troca o id', () async {
     await store.write('fila_visitas', [visit().toJson()]);
-    await LegacyQueueImport(db, store).run();
+    await JsonQueueMigration(db, store).run();
     final first = Visit.fromJson((await local.all('visits')).single).id;
     await store.write('fila_visitas', [visit().toJson()]);
 
-    await LegacyQueueImport(db, store).run();
+    await JsonQueueMigration(db, store).run();
 
     expect(await local.all('visits'), hasLength(1));
     expect(Visit.fromJson((await local.all('visits')).single).id, first);
@@ -129,7 +129,7 @@ void main() {
   });
 
   test('sem arquivo antigo não faz nada', () async {
-    await LegacyQueueImport(db, store).run();
+    await JsonQueueMigration(db, store).run();
 
     expect(await db.select(db.localRecords).get(), isEmpty);
   });

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:drift/drift.dart';
 
@@ -117,7 +116,7 @@ class LocalData {
   }) async {
     final db = await _database();
     final config = syncEntityOf(entity);
-    final tempId = _newTempId();
+    final tempId = newTempId();
     final saved = {...data, 'id': tempId};
     final parent = parentId == null
         ? null
@@ -239,12 +238,6 @@ class LocalData {
 
   static Map<String, dynamic> _json(LocalRecord row) =>
       jsonDecode(row.dataJson) as Map<String, dynamic>;
-
-  /// Negativo para nunca cruzar com id do servidor, e dentro dos 53 bits do JSON.
-  static int _newTempId() {
-    final random = Random.secure();
-    return -(1 + random.nextInt(1 << 31) * (1 << 20) + random.nextInt(1 << 20));
-  }
 }
 
 class _Parent {

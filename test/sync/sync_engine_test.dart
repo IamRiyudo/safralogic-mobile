@@ -312,6 +312,31 @@ void main() {
       });
     });
 
+    test('resposta de um pedido não apaga edição que ainda vai subir', () async {
+      final id = await seeded({'title': 'Antes'}, serverId: 7);
+      await store.enqueueFor(
+        localId: id,
+        kind: OutboxKinds.photo,
+        request: const SyncRequest(method: 'POST', path: '/visits/7/photos'),
+      );
+      await store.update(
+        localId: id,
+        data: {'title': 'Editado'},
+        request: const SyncRequest(method: 'PUT', path: '/visits/7', body: {'title': 'Editado'}),
+      );
+      final seen = <String>[];
+      backend.handler = (r) {
+        seen.add(r.method);
+        if (r.method == 'POST') return FakeReply(200, {'id': 7, 'title': 'Antes', 'fotos': ['a']});
+        throw StateError('offline');
+      };
+
+      await engine.upload();
+
+      expect(seen, ['POST', 'PUT']);
+      expect(jsonDecode((await record(id)).dataJson)['title'], 'Editado');
+    });
+
     test('If-Match sai com a versão em que a pessoa editou', () async {
       final id = await seeded({'area': 10});
       await store.update(

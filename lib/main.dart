@@ -14,7 +14,7 @@ import 'core/sync/engine/changes_puller.dart';
 import 'core/sync/engine/local_data.dart';
 import 'core/sync/engine/sync_coordinator.dart';
 import 'core/sync/engine/sync_engine.dart';
-import 'core/sync/legacy_import.dart';
+import 'core/sync/engine/json_migration.dart';
 import 'core/sync/pending_sends.dart';
 import 'features/agenda/agenda_controller.dart';
 import 'features/agenda/agenda_repository.dart';
@@ -38,7 +38,7 @@ Future<void> main() async {
     if (imported[db] == null) {
       imported[db] = true;
       try {
-        await LegacyQueueImport(db, store).run();
+        await JsonQueueMigration(db, store).run();
       } on Object catch (e) {
         imported[db] = null;
         debugPrint('Fila antiga não importada, tenta na próxima rodada: ${e.runtimeType}');

@@ -96,6 +96,31 @@ void main() {
     expect(record.serverId, 44);
   });
 
+  test('o registro migrado abre nas telas, com id temporário', () async {
+    await store.write('fila_visitas', [visit().toJson()]);
+    await store.write('fila_envios', [job().toJson()]);
+
+    await runMigration();
+
+    final rows = await db.select(db.localRecords).get();
+    expect(rows, hasLength(2));
+    for (final row in rows) {
+      final id = jsonDecode(row.dataJson)['id'] as int;
+      expect(id, isNegative);
+      expect(row.tempId, id);
+    }
+  });
+
+  test('registro já criado usa o id do servidor', () async {
+    await store.write('fila_visitas', [visit(serverId: 44, photos: ['/a.jpg']).toJson()]);
+
+    await runMigration();
+
+    final row = await db.select(db.localRecords).getSingle();
+    expect(jsonDecode(row.dataJson)['id'], 44);
+    expect(row.tempId, isNull);
+  });
+
   test('recusa e motivo continuam parados para a pessoa decidir', () async {
     await store.write('fila_envios', [job(blocked: true).toJson()]);
 

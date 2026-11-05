@@ -5,7 +5,7 @@ import '../agenda/models.dart';
 
 /// Visita da fila antiga em JSON (`fila_visitas.json`), registrada no aparelho e
 /// ainda não enviada (toda ou em parte). O app não grava mais nela: a visita agora
-/// nasce no banco. Fica só para a migração (`LegacyQueueImport`) ler o que uma
+/// nasce no banco. Fica só para a migração (`JsonQueueMigration`) ler o que uma
 /// versão anterior deixou.
 ///
 /// O envio acontece em etapas, e cada etapa fica gravada aqui, para que

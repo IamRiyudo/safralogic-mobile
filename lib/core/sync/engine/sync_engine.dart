@@ -191,10 +191,16 @@ class SyncEngine {
       if (record.serverId != null && record.serverId != serverId) return;
       await _absorbDownloadedCopy(entry, serverId);
       await _pointChildrenAt(entry.localId, serverId);
+      // Com outro pedido do registro na fila, a tela mostra a edição da pessoa: a
+      // resposta oficial chega quando o último pedido subir.
+      final stillQueued = await (_db.select(_db.outboxEntries)
+            ..where((e) => e.localId.equals(entry.localId))
+            ..limit(1))
+          .get();
       await (_db.update(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).write(
         LocalRecordsCompanion(
           serverId: Value(serverId),
-          dataJson: Value(jsonEncode(data)),
+          dataJson: stillQueued.isEmpty ? Value(jsonEncode(data)) : const Value.absent(),
           etag: etag == null ? const Value.absent() : Value(etag),
           updatedAt: Value(_clock()),
         ),
