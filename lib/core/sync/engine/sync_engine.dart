@@ -327,7 +327,7 @@ class SyncEngine {
       payload = jsonEncode(
         SyncRequest(
           method: 'PUT',
-          path: '${request.path.split('?').first}/$serverId',
+          path: _resourcePath(current.entity, request.path, serverId),
           body: body,
         ).toJson(),
       );
@@ -344,6 +344,11 @@ class SyncEngine {
       ),
     );
   }
+
+  /// Onde o registro criado é alterado. Visita nasce sob o talhão, mas mora em /visits.
+  static String _resourcePath(String entity, String createPath, int id) => entity == 'visits'
+      ? '/visits/$id'
+      : '${createPath.split('?').first}/$id';
 
   Future<void> _deleteSentFile(SyncRequest request) async {
     final path = request.filePath;

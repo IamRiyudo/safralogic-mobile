@@ -129,6 +129,21 @@ void main() {
     expect(await outbox(), isEmpty);
   });
 
+  test('C1d visita editada durante o envio vai para /visits, nao para o caminho da criacao', () async {
+    final id = await store.create(entity: 'visits', data: {'title': 'Velha'}, request: post('/fields/3/visits', {'title': 'Velha', 'clientRequestId': 'k1'}));
+    var calls = 0;
+    gate.h = (o) async {
+      if (++calls == 1) {
+        await store.update(localId: id, data: {'title': 'Nova'}, request: SyncRequest(method: 'PUT', path: '/visits/@local:$id', body: {'title': 'Nova'}));
+        return Reply(201, {'id': 60, 'title': 'Velha'}, 'e1');
+      }
+      return Reply(200, {'id': 60, 'title': 'Nova'}, 'e2');
+    };
+    await engine.upload();
+    await engine.upload();
+    expect(gate.seen.last, startsWith('PUT /visits/60'));
+  });
+
   test('C2 resposta perdida + edicao: a correcao sai como PUT separado e nao some', () async {
     final id = await store.create(entity: 'farms', data: {'name': 'Velho'}, request: post('/farms', {'name': 'Velho', 'clientRequestId': 'k1'}));
     final server = <String, Map<String, dynamic>>{};
