@@ -10,13 +10,11 @@ import '../common/error_text.dart';
 import '../farms/farm_models.dart';
 import '../farms/farms_repository.dart';
 import '../registers/register_form_layout.dart';
+import 'coordinate_format.dart';
 import 'device_location.dart';
 import 'farm_map.dart';
 
-/// "-13,452134" -> -13.452134; aceita vírgula ou ponto. Nulo se não for número.
-double? parseCoordinate(String raw) => double.tryParse(raw.trim().replaceAll(',', '.'));
-
-String formatCoordinate(double v) => v.toStringAsFixed(6).replaceAll('.', ',');
+export 'coordinate_format.dart';
 
 /// Texto de cada problema: o que houve e o que a pessoa pode fazer. Digitar
 /// a coordenada é sempre uma saída.

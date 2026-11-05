@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
 import '../../core/widgets/app_alert.dart';
+import 'coordinate_format.dart';
 import 'map_config.dart';
 import 'uf_centroid.dart';
 
@@ -123,6 +124,11 @@ class _FarmMapState extends State<FarmMap> {
                         ),
                       ],
                     ),
+                  if (_tilesFailed)
+                    Align(
+                      alignment: Alignment.bottomLeft,
+                      child: _FallbackCoordinates(point: point, picking: _picking),
+                    ),
                   const SimpleAttributionWidget(source: Text(MapConfig.attribution)),
                 ],
               ),
@@ -134,10 +140,42 @@ class _FarmMapState extends State<FarmMap> {
           const AppAlert(
             kind: AlertKind.warning,
             icon: LucideIcons.cloudOff,
-            message: 'O mapa não carregou, provavelmente por falta de sinal. As coordenadas continuam valendo.',
+            message:
+                'O mapa desta região não foi baixado e não há sinal. O ponto e as coordenadas continuam valendo.',
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Sem fundo de mapa, a coordenada escrita dentro do quadro é o que localiza
+/// a fazenda. Fica no canto oposto ao da atribuição.
+class _FallbackCoordinates extends StatelessWidget {
+  const _FallbackCoordinates({required this.point, required this.picking});
+
+  final LatLng? point;
+  final bool picking;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = point;
+    final text = p == null
+        ? (picking ? 'Sem ponto marcado. Toque para marcar.' : 'Sem ponto marcado')
+        : 'Latitude ${formatCoordinate(p.latitude)}, longitude ${formatCoordinate(p.longitude)}';
+    return Container(
+      key: const ValueKey('map-fallback-coordinates'),
+      margin: const EdgeInsets.all(8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.apoio60,
+        border: Border.all(color: AppColors.divisoria),
+        borderRadius: BorderRadius.circular(AppRadii.field),
+      ),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.texto),
+      ),
     );
   }
 }
