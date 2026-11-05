@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
@@ -77,6 +78,7 @@ class SyncEngine {
         ),
       );
       await _confirm(entry, response);
+      await _deleteSentFile(entry.kind, request.filePath);
       return null;
     } on DioException catch (e) {
       if (isNetworkError(e)) return UploadOutcome.offline;
@@ -227,6 +229,13 @@ class SyncEngine {
         ),
       );
     });
+  }
+
+  /// A foto já está no servidor. O PDF do laudo fica: a pessoa ainda pode abri-lo.
+  Future<void> _deleteSentFile(String kind, String? path) async {
+    if (kind != 'photo' || path == null) return;
+    final file = File(path);
+    if (await file.exists()) await file.delete();
   }
 
   /// A resposta de uma criação pode se perder depois de o servidor gravar. Aí a
