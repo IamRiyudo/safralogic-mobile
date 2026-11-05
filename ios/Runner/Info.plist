@@ -82,5 +82,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>O SafraLogic usa a câmera para fotografar o talhão durante a visita técnica.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>O SafraLogic acessa a galeria para anexar fotos à visita técnica.</string>
 </dict>
 </plist>

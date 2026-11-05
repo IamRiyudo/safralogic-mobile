@@ -5,6 +5,9 @@ import 'app_scope.dart';
 import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/auth/auth_service.dart';
+import 'features/agenda/agenda_controller.dart';
+import 'features/agenda/agenda_repository.dart';
+import 'features/visit/visit_queue.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +16,16 @@ Future<void> main() async {
   final auth = AuthController(authService);
   final api = ApiClient(auth: authService, onSessionExpired: auth.sessionExpired);
 
-  runApp(AppScope(auth: auth, api: api, child: const SafraLogicApp()));
+  final agenda = AgendaController(AgendaRepository(dio: api.dio));
+
+  final visits = VisitQueue(dio: api.dio, onSent: agenda.refresh);
+
+  runApp(AppScope(
+    auth: auth,
+    api: api,
+    agenda: agenda,
+    visits: visits,
+    child: const SafraLogicApp(),
+  ));
   await auth.restore();
 }

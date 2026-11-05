@@ -1,0 +1,43 @@
+/// Formatação de datas em português, sem depender de pacote extra.
+const _diasSemana = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+const _meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+String _dois(int n) => n.toString().padLeft(2, '0');
+
+DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// "05/11/2026"
+String formatDate(DateTime d) => '${_dois(d.day)}/${_dois(d.month)}/${d.year}';
+
+/// "05/11 às 14:32"
+String formatDateTime(DateTime d) =>
+    '${_dois(d.day)}/${_dois(d.month)} às ${_dois(d.hour)}:${_dois(d.minute)}';
+
+/// "quinta, 5 nov"
+String formatDayLabel(DateTime d) =>
+    '${_diasSemana[d.weekday - 1]}, ${d.day} ${_meses[d.month - 1]}';
+
+/// "Hoje", "Amanhã", "Ontem" ou "quinta, 5 nov".
+String relativeDay(DateTime d, {DateTime? now}) {
+  final hoje = dateOnly(now ?? DateTime.now());
+  final diff = dateOnly(d).difference(hoje).inDays;
+  return switch (diff) {
+    0 => 'Hoje',
+    1 => 'Amanhã',
+    -1 => 'Ontem',
+    _ => formatDayLabel(d),
+  };
+}
+
+/// "07:30:00" -> "07:30"
+String? shortTime(String? time) =>
+    time == null || time.length < 5 ? time : time.substring(0, 5);
+
+/// 12.5 -> "12,5"; 10 -> "10"; 2.25 -> "2,25"
+String formatNumber(num? n) {
+  if (n == null) return '-';
+  if (n == n.roundToDouble()) return n.toInt().toString();
+  var text = n.toStringAsFixed(2);
+  text = text.replaceAll(RegExp(r'0+$'), '');
+  return text.replaceAll('.', ',');
+}

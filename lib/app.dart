@@ -6,7 +6,7 @@ import 'core/auth/auth_controller.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/login_page.dart';
 import 'features/auth/splash_page.dart';
-import 'features/home/home_page.dart';
+import 'features/home/home_shell.dart';
 
 class SafraLogicApp extends StatelessWidget {
   const SafraLogicApp({super.key});
@@ -27,7 +27,7 @@ class SafraLogicApp extends StatelessWidget {
         builder: (context, _) => switch (auth.status) {
           AuthStatus.checking => const SplashPage(),
           AuthStatus.loggedOut => const LoginPage(),
-          AuthStatus.loggedIn => const HomePage(),
+          AuthStatus.loggedIn => const HomeShell(),
         },
       ),
     );

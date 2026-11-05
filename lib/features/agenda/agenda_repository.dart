@@ -1,0 +1,111 @@
+import 'package:dio/dio.dart';
+
+import '../../core/storage/json_store.dart';
+import 'models.dart';
+
+/// Retrato dos dados do agrônomo guardado no aparelho.
+class AgendaSnapshot {
+  const AgendaSnapshot({
+    required this.syncedAt,
+    required this.farms,
+    required this.fields,
+    required this.operations,
+    required this.visits,
+  });
+
+  final DateTime syncedAt;
+  final List<Farm> farms;
+  final List<Field> fields;
+  final List<Operation> operations;
+  final List<Visit> visits;
+
+  Map<String, dynamic> toJson() => {
+        'syncedAt': syncedAt.toIso8601String(),
+        'farms': farms.map((e) => e.toJson()).toList(),
+        'fields': fields.map((e) => e.toJson()).toList(),
+        'operations': operations.map((e) => e.toJson()).toList(),
+        'visits': visits.map((e) => e.toJson()).toList(),
+      };
+
+  static AgendaSnapshot? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    List<T> list<T>(String key, T Function(Map<String, dynamic>) f) =>
+        (json[key] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(f)
+            .toList();
+    return AgendaSnapshot(
+      syncedAt: DateTime.tryParse('${json['syncedAt']}') ?? DateTime(1970),
+      farms: list('farms', Farm.fromJson),
+      fields: list('fields', Field.fromJson),
+      operations: list('operations', Operation.fromJson),
+      visits: list('visits', Visit.fromJson),
+    );
+  }
+}
+
+/// Busca fazendas, talhões, operações e visitas na API e guarda uma cópia
+/// no aparelho, para a agenda e a ficha do talhão abrirem sem sinal.
+class AgendaRepository {
+  AgendaRepository({required this._dio, JsonStore? store})
+      : _store = store ?? JsonStore();
+
+  final Dio _dio;
+  final JsonStore _store;
+
+  static const _file = 'agenda';
+
+  Future<AgendaSnapshot?> loadLocal() async =>
+      AgendaSnapshot.fromJson(await _store.read(_file));
+
+  Future<void> clearLocal() => _store.delete(_file);
+
+  /// Baixa tudo de novo. Lança DioException se não houver conexão.
+  Future<AgendaSnapshot> sync() async {
+    final results = await Future.wait([
+      _page('/farms', {'size': 200}),
+      _page('/fields', {'size': 500}),
+      _page('/operations', {'size': 500, 'sort': 'date,asc'}),
+    ]);
+    final farms = results[0].map(Farm.fromJson).toList();
+    final fields = results[1].map(Field.fromJson).toList();
+    final operations = results[2].map(Operation.fromJson).toList();
+
+    // O backend ainda não tem a lista de visitas de todos os talhões
+    // (card WEB-02), então busca talhão por talhão.
+    final visitLists = await Future.wait(fields.map(_visitsOf));
+    final visits = visitLists.expand((l) => l).map(Visit.fromJson).toList();
+
+    final snapshot = AgendaSnapshot(
+      syncedAt: DateTime.now(),
+      farms: farms,
+      fields: fields,
+      operations: operations,
+      visits: visits,
+    );
+    await _store.write(_file, snapshot.toJson());
+    return snapshot;
+  }
+
+  /// Visitas do ciclo ativo do talhão. Talhão sem ciclo ativo responde 404:
+  /// nesse caso não há visitas para mostrar.
+  Future<List<Map<String, dynamic>>> _visitsOf(Field field) async {
+    try {
+      return await _page('/fields/${field.id}/visits', {'size': 50, 'sort': 'date,desc'});
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return const [];
+      rethrow;
+    }
+  }
+
+  /// As listas da API vêm paginadas: os itens ficam em "content".
+  Future<List<Map<String, dynamic>>> _page(
+    String path,
+    Map<String, dynamic> query,
+  ) async {
+    final response = await _dio.get<dynamic>(path, queryParameters: query);
+    final data = response.data;
+    final content = data is Map<String, dynamic> ? data['content'] : data;
+    return (content as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+  }
+}
