@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/db/app_database.dart';
+import 'package:safralogic_mobile/core/sync/conflict_resolver.dart';
 import 'package:safralogic_mobile/core/sync/engine/record_store.dart';
 import 'package:safralogic_mobile/core/sync/engine/sync_engine.dart';
 
@@ -457,6 +458,23 @@ void main() {
       expect(jsonDecode(entry.payloadJson)['body']['date'], '2026-11-04');
       expect(jsonDecode(entry.serverJson!)['date'], '2026-11-06');
       expect(jsonDecode((await record(id)).dataJson)['date'], '2026-11-04');
+    });
+
+    test('manter a minha depois do conflito sobe com a escolha da pessoa e esvazia a fila', () async {
+      await edited({'date': '2026-11-04', 'area': 12});
+      backend.handler = (r) => r.method == 'GET'
+          ? FakeReply(200, {'id': 7, 'date': '2026-11-06', 'area': 10, 'operator': 'Ana'})
+          : FakeReply(412);
+      await engine.upload();
+      final conflict = (await outbox()).single;
+
+      await ConflictResolver(() async => db).keepMine(conflict.seq, useServerFor: {'date'});
+      backend.handler = (r) => FakeReply(200, {'id': 7, 'date': '2026-11-06', 'area': 12});
+      expect(await engine.upload(), UploadOutcome.finished);
+
+      expect(backend.last.method, 'PUT');
+      expect(backend.last.body, {'date': '2026-11-06', 'area': 12});
+      expect(await outbox(), isEmpty);
     });
 
     test('pedido em conflito segura os seguintes do mesmo registro', () async {
