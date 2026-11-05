@@ -180,6 +180,13 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   const SizedBox(height: 32),
+                  if (scope.database?.recoveredFromLostKey.value ?? false) ...[
+                    const AppAlert(
+                      message: 'Os dados deste aparelho não abriram e foram baixados de novo. '
+                          'O que ainda não tinha subido não pôde ser recuperado.',
+                    ),
+                    const SizedBox(height: 32),
+                  ],
                   if (waiting.isNotEmpty) ...[
                     SectionBlock(
                       title: 'Aguardando envio',
