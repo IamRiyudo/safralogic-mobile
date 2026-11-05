@@ -14,6 +14,7 @@ class SyncRequest {
     this.body,
     this.filePath,
     this.deleteFileAfterSend = false,
+    this.waitSeconds,
   });
 
   factory SyncRequest.fromJson(Map<String, dynamic> json) => SyncRequest(
@@ -22,6 +23,7 @@ class SyncRequest {
     body: json['body'] as Map<String, dynamic>?,
     filePath: json['filePath'] as String?,
     deleteFileAfterSend: json['deleteFileAfterSend'] as bool? ?? false,
+    waitSeconds: json['waitSeconds'] as int?,
   );
 
   final String method;
@@ -34,12 +36,18 @@ class SyncRequest {
   /// A foto da visita sai do aparelho ao subir; o PDF do laudo fica para abrir.
   final bool deleteFileAfterSend;
 
+  /// Espera pela resposta, para pedido demorado de propósito, como gerar relatório
+  /// com IA. Sem isso, a espera curta do app seria lida como falta de sinal, e o
+  /// pedido voltaria a cada rodada.
+  final int? waitSeconds;
+
   Map<String, dynamic> toJson() => {
     'method': method,
     'path': path,
     if (body != null) 'body': body,
     if (filePath != null) 'filePath': filePath,
     if (deleteFileAfterSend) 'deleteFileAfterSend': true,
+    'waitSeconds': ?waitSeconds,
   };
 
   SyncRequest withBody(Map<String, dynamic> next) => SyncRequest(
@@ -48,6 +56,7 @@ class SyncRequest {
     body: next,
     filePath: filePath,
     deleteFileAfterSend: deleteFileAfterSend,
+    waitSeconds: waitSeconds,
   );
 
   /// O mesmo pedido, com as referências trocadas pelo id do servidor.
@@ -60,6 +69,7 @@ class SyncRequest {
     body: body == null ? null : _swap(body!, known) as Map<String, dynamic>,
     filePath: filePath,
     deleteFileAfterSend: deleteFileAfterSend,
+    waitSeconds: waitSeconds,
   );
 
   static Object? _swap(Object? value, Map<String, int> known) {

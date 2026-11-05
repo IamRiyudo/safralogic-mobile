@@ -23,6 +23,9 @@ class ReportNotCachedException implements Exception {
 /// Relatórios do aparelho. A lista e o pedido de geração passam pelo banco local
 /// (o pedido sobe quando houver sinal); a montagem do PDF, com ou sem IA, acontece
 /// no servidor. O PDF já baixado fica na pasta da conta e abre sem sinal.
+/// O servidor leva até 300 s gerando com IA; a folga cobre a ida e a volta.
+const _generationWaitSeconds = 330;
+
 class ReportsRepository {
   ReportsRepository({
     required this._local,
@@ -97,6 +100,7 @@ class ReportsRepository {
       request: SyncRequest(
         method: 'POST',
         path: '/reports/generate',
+        waitSeconds: _generationWaitSeconds,
         body: {
           'farmId': await _local.refOf('farms', farmId),
           'fieldIds': [await _local.refOf('fields', fieldId)],

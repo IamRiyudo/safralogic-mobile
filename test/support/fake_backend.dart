@@ -14,6 +14,7 @@ class RecordedRequest {
     this.body, [
     this.query = const {},
     this.headers = const {},
+    this.receiveTimeout,
   ]);
 
   final String method;
@@ -21,6 +22,7 @@ class RecordedRequest {
   final dynamic body;
   final Map<String, dynamic> query;
   final Map<String, dynamic> headers;
+  final Duration? receiveTimeout;
 }
 
 /// Resposta pronta do backend falso.
@@ -58,6 +60,7 @@ class FakeBackend implements HttpClientAdapter {
       options.data,
       options.queryParameters,
       options.headers,
+      options.receiveTimeout,
     );
     requests.add(request);
     final FakeReply reply;

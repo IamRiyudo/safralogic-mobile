@@ -81,6 +81,10 @@ class SyncEngine {
         options: Options(
           method: resolved.method,
           headers: {'If-Match': ?entry.baseEtag},
+          receiveTimeout: switch (resolved.waitSeconds) {
+            final seconds? => Duration(seconds: seconds),
+            null => null,
+          },
         ),
       );
       await _confirm(entry, response);

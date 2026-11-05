@@ -258,6 +258,31 @@ void main() {
       expect(entry.attempts, 1);
     });
 
+    test('pedido demorado leva a própria espera, sobrevive à fila e ao id real', () async {
+      final farm = await store.create(
+        entity: 'farms',
+        data: {'name': 'A'},
+        request: post('/farms', {'name': 'A'}),
+      );
+      await store.create(
+        entity: 'reports',
+        data: const {},
+        request: SyncRequest(
+          method: 'POST',
+          path: '/reports/generate',
+          body: {'farmId': localRef(farm)},
+          waitSeconds: 330,
+        ),
+      );
+      backend.handler = (r) => FakeReply(201, {'id': r.path == '/farms' ? 1 : 2});
+
+      await engine.upload();
+
+      expect(backend.last.path, '/reports/generate');
+      expect(backend.last.receiveTimeout, const Duration(seconds: 330));
+      expect(backend.requests.first.receiveTimeout, isNot(const Duration(seconds: 330)));
+    });
+
     test('If-Match sai com a versão em que a pessoa editou', () async {
       final id = await seeded({'area': 10});
       await store.update(
