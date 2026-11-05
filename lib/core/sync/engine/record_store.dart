@@ -176,6 +176,9 @@ class RecordStore {
       final mergeable = pending.where(
         (e) =>
             (e.state == OutboxStates.pending || e.kind == OutboxKinds.create) &&
+            // Criação que pode ter sido gravada não leva a edição: o reenvio com a
+            // mesma chave devolve o registro antigo e a correção sumiria.
+            !(e.kind == OutboxKinds.create && e.maybeCreated) &&
             _absorbs(e, request, kind ?? OutboxKinds.update),
       );
       if (mergeable.isNotEmpty) {
@@ -191,7 +194,7 @@ class RecordStore {
             state: const Value(OutboxStates.pending),
             lastError: const Value(null),
             attempts: const Value(0),
-            payloadJson: Value(jsonEncode(merged.withNewKey().toJson())),
+            payloadJson: Value(jsonEncode(merged.toJson())),
           ),
         );
         return;

@@ -184,7 +184,7 @@ void main() {
     expect(entry.lastError, isNull);
     final body = SyncRequest.fromJson(jsonDecode(entry.payloadJson) as Map<String, dynamic>).body!;
     expect(body['cpf'], '418.326.079-50');
-    expect(body['clientRequestId'], isNot('chave-1'), reason: 'a chave antiga foi recusada');
+    expect(body['clientRequestId'], 'chave-1', reason: 'só 409 de chave gasta troca a chave');
     expect(f['id'], isNegative);
   });
 

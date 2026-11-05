@@ -74,6 +74,11 @@ class OutboxEntries extends Table {
   IntColumn get attempts => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().nullable()();
 
+  /// Criação que já saiu para o servidor sem resposta definitiva: ele pode ter
+  /// gravado. Enquanto for verdade, a edição não entra no corpo da criação, porque
+  /// o reenvio com a mesma chave devolve o registro antigo.
+  BoolColumn get maybeCreated => boolean().withDefault(const Constant(false))();
+
   /// Em conflito: o registro como está no servidor, ao lado da edição da pessoa.
   TextColumn get serverJson => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
@@ -106,14 +111,16 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
-  /// A versão 2 só acrescenta a previsão do clima: nada do que já está no
-  /// aparelho (registros, fila) é tocado.
+  /// A versão 2 acrescenta a previsão do clima; a 3, a marca "criação já enviada"
+  /// na fila. Só entra tabela e coluna com padrão: nada do que já está no aparelho
+  /// (registros, fila) é tocado.
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) await m.createTable(weatherForecasts);
+      if (from < 3) await m.addColumn(outboxEntries, outboxEntries.maybeCreated);
     },
   );
 }

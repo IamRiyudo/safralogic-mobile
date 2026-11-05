@@ -34,13 +34,25 @@ class SyncEngine {
   /// impede laço se o registro mudar sem parar no servidor.
   static const _maxMergeRetries = 3;
 
+  /// Erro 5xx ou 408/429 repetido: depois de tantas rodadas o pedido para com erro
+  /// visível, para não prender o envio e a descida do aparelho inteiro. Cinco rodadas
+  /// são ~2,5 min no relógio de 30 s: cobre um deploy do servidor sem esconder um
+  /// defeito fixo.
+  static const _maxServerFailures = 5;
+
   Future<UploadOutcome> upload() async {
     final held = <String>{};
-    final entries = await (_db.select(_db.outboxEntries)
-          ..orderBy([(e) => OrderingTerm.asc(e.seq)]))
-        .get();
+    final seqs = (await (_db.select(_db.outboxEntries)
+              ..orderBy([(e) => OrderingTerm.asc(e.seq)]))
+            .get())
+        .map((e) => e.seq)
+        .toList();
 
-    for (final entry in entries) {
+    for (final seq in seqs) {
+      // Relê o pedido na hora de enviar: a pessoa pode ter editado durante a rodada.
+      final entry = await (_db.select(_db.outboxEntries)..where((e) => e.seq.equals(seq)))
+          .getSingleOrNull();
+      if (entry == null) continue;
       switch (await _process(entry, held)) {
         case _Step.sent:
           break;
@@ -64,7 +76,19 @@ class SyncEngine {
       return _Step.held;
     }
     final resolved = await _resolve(request);
-    if (resolved == null) return _Step.held;
+    if (resolved == null) {
+      // Só para com erro se o registro citado não existe mais; se ele só espera
+      // subir, o pedido espera junto.
+      final ids = referencedLocalIds(request);
+      final existing = await (_db.select(_db.localRecords)..where((r) => r.localId.isIn(ids))).get();
+      if (existing.length == ids.length) return _Step.held;
+      await _hold(
+        entry,
+        OutboxStates.blocked,
+        'O registro a que este envio se refere foi excluído do aparelho. Descarte este envio.',
+      );
+      return _Step.held;
+    }
     return _send(entry, request, resolved);
   }
 
@@ -74,7 +98,12 @@ class SyncEngine {
     SyncRequest resolved, {
     int attempt = 0,
   }) async {
+    final wasAmbiguous = entry.maybeCreated;
     try {
+      // Marca antes de sair: se o app cair no meio, a criação conta como possivelmente gravada.
+      if (entry.kind == OutboxKinds.create && !entry.maybeCreated) {
+        await _setMaybeCreated(entry.seq, true);
+      }
       final response = await _dio.request<dynamic>(
         resolved.path,
         data: await _bodyOf(resolved),
@@ -87,22 +116,75 @@ class SyncEngine {
           },
         ),
       );
-      await _confirm(entry, response);
-      await _deleteSentFile(request);
+      if (entry.kind == OutboxKinds.create && !_hasRecordId(response.data)) {
+        await _hold(
+          entry,
+          OutboxStates.blocked,
+          'O servidor respondeu sem confirmar o registro. Toque em tentar de novo; se repetir, avise o suporte.',
+        );
+        return _Step.held;
+      }
+      final done = await _confirm(entry, response);
+      if (done) await _deleteSentFile(request);
       return _Step.sent;
+    } on FileSystemException {
+      await _hold(
+        entry,
+        OutboxStates.blocked,
+        'O arquivo deste envio (foto ou laudo) não está mais no aparelho. Descarte este envio e tire a foto de novo.',
+      );
+      return _Step.held;
     } on DioException catch (e) {
       if (isNetworkError(e)) return _Step.offline;
       final status = e.response?.statusCode;
       if (status == 412 && attempt < _maxMergeRetries) {
         return _reconcile(entry, request, resolved, attempt);
       }
+      // Excluir de novo o que já não existe é o resultado que a pessoa queria; vale
+      // quando a resposta da primeira exclusão se perdeu.
+      if (entry.kind == OutboxKinds.delete && (status == 404 || status == 410)) {
+        await _confirmDelete(entry);
+        return _Step.sent;
+      }
       if (isPermanentRejection(status)) {
-        await _hold(entry, OutboxStates.blocked, serverMessage(e));
+        // 409 de uma criação: a chave já é de outro registro, nada foi criado com ela.
+        final spent = entry.kind == OutboxKinds.create && status == 409;
+        await _hold(
+          entry,
+          OutboxStates.blocked,
+          serverMessage(e),
+          payloadJson: spent ? jsonEncode(request.withNewKey().toJson()) : null,
+          // Recusa sem tentativa ambígua antes prova que nada foi criado.
+          maybeCreated: spent || !wasAmbiguous ? false : null,
+        );
+        return _Step.held;
+      }
+      if (entry.attempts + 1 >= _maxServerFailures) {
+        await _hold(
+          entry,
+          OutboxStates.blocked,
+          'O servidor não conseguiu receber este envio (${serverMessage(e)}). Toque em tentar de novo mais tarde; se repetir, avise o suporte.',
+        );
         return _Step.held;
       }
       await _noteFailure(entry, serverMessage(e));
       return _Step.serverUnavailable;
     }
+  }
+
+  bool _hasRecordId(dynamic data) => data is Map<String, dynamic> && data['id'] is int;
+
+  Future<void> _setMaybeCreated(int seq, bool value) async {
+    await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(seq))).write(
+      OutboxEntriesCompanion(maybeCreated: Value(value)),
+    );
+  }
+
+  Future<void> _confirmDelete(OutboxEntry entry) async {
+    await _db.transaction(() async {
+      await (_db.delete(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).go();
+      await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).go();
+    });
   }
 
   /// Outra pessoa mudou o registro: junta o que der; o resto vira conflito.
@@ -171,15 +253,24 @@ class SyncEngine {
     });
   }
 
-  /// O servidor confirmou: guarda o id real e o dado oficial, e tira da fila.
-  Future<void> _confirm(OutboxEntry entry, Response<dynamic> response) async {
+  /// O servidor confirmou: guarda o id real e o dado oficial, e tira da fila. Se a
+  /// pessoa editou o pedido enquanto ele estava no ar, o pedido fica com a edição
+  /// (criação vira PUT para o registro criado) e o dado da tela não é sobrescrito.
+  /// Devolve se o pedido saiu da fila.
+  Future<bool> _confirm(OutboxEntry entry, Response<dynamic> response) {
     final data = response.data;
     final etag = response.headers.value('etag');
-    await _db.transaction(() async {
-      await (_db.delete(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).go();
+    return _db.transaction(() async {
+      final current = await (_db.select(_db.outboxEntries)
+            ..where((e) => e.seq.equals(entry.seq)))
+          .getSingleOrNull();
+      final edited = current != null && current.payloadJson != entry.payloadJson;
+      if (!edited) {
+        await (_db.delete(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).go();
+      }
       if (entry.kind == OutboxKinds.delete) {
         await (_db.delete(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).go();
-        return;
+        return !edited;
       }
       // Nem toda resposta é o registro: gerar diagnóstico devolve um resumo. Só o
       // que traz o id do próprio registro pode substituir o dado guardado.
@@ -187,10 +278,20 @@ class SyncEngine {
             ..where((r) => r.localId.equals(entry.localId)))
           .getSingleOrNull();
       final serverId = data is Map<String, dynamic> && data['id'] is int ? data['id'] as int : null;
-      if (record == null || serverId == null) return;
-      if (record.serverId != null && record.serverId != serverId) return;
+      if (record == null || serverId == null) return !edited;
+      if (record.serverId != null && record.serverId != serverId) return !edited;
       await _absorbDownloadedCopy(entry, serverId);
       await _pointChildrenAt(entry.localId, serverId);
+      if (edited) {
+        await (_db.update(_db.localRecords)..where((r) => r.localId.equals(entry.localId))).write(
+          LocalRecordsCompanion(
+            serverId: Value(serverId),
+            etag: etag == null ? const Value.absent() : Value(etag),
+          ),
+        );
+        await _rebase(current, entry, serverId, data, etag);
+        return false;
+      }
       // Com outro pedido do registro na fila, a tela mostra a edição da pessoa: a
       // resposta oficial chega quando o último pedido subir.
       final stillQueued = await (_db.select(_db.outboxEntries)
@@ -205,7 +306,43 @@ class SyncEngine {
           updatedAt: Value(_clock()),
         ),
       );
+      return !edited;
     });
+  }
+
+  /// A edição que chegou durante o envio parte do que o servidor acabou de devolver.
+  /// Uma criação editada vira PUT para o registro criado (sem a chave de criação).
+  Future<void> _rebase(
+    OutboxEntry current,
+    OutboxEntry sent,
+    int serverId,
+    dynamic data,
+    String? etag,
+  ) async {
+    var payload = current.payloadJson;
+    var kind = current.kind;
+    if (current.kind == OutboxKinds.create) {
+      final request = SyncRequest.fromJson(jsonDecode(payload) as Map<String, dynamic>);
+      final body = {...?request.body}..remove('clientRequestId');
+      payload = jsonEncode(
+        SyncRequest(
+          method: 'PUT',
+          path: '${request.path.split('?').first}/$serverId',
+          body: body,
+        ).toJson(),
+      );
+      kind = OutboxKinds.update;
+    }
+    await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(current.seq))).write(
+      OutboxEntriesCompanion(
+        kind: Value(kind),
+        payloadJson: Value(payload),
+        baseEtag: etag == null ? const Value.absent() : Value(etag),
+        baseJson: Value(jsonEncode(data)),
+        maybeCreated: const Value(false),
+        attempts: const Value(0),
+      ),
+    );
   }
 
   Future<void> _deleteSentFile(SyncRequest request) async {
@@ -257,9 +394,13 @@ class SyncEngine {
     String? error, {
     String? etag,
     String? serverJson,
+    String? payloadJson,
+    bool? maybeCreated,
   }) async {
     await (_db.update(_db.outboxEntries)..where((e) => e.seq.equals(entry.seq))).write(
       OutboxEntriesCompanion(
+        payloadJson: payloadJson == null ? const Value.absent() : Value(payloadJson),
+        maybeCreated: maybeCreated == null ? const Value.absent() : Value(maybeCreated),
         state: Value(state),
         lastError: Value(error),
         attempts: Value(entry.attempts + 1),
