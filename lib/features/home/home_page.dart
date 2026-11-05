@@ -12,6 +12,11 @@ import '../../core/widgets/surface.dart';
 import '../agenda/agenda_controller.dart';
 import '../agenda/agenda_widgets.dart';
 import '../agenda/operation_detail_page.dart';
+import '../operations/agenda_month_view.dart';
+import '../operations/calendar_math.dart';
+import '../operations/month_calendar.dart';
+import '../operations/operation_form_page.dart';
+import '../operations/view_switch.dart';
 import '../visit/visit_detail_page.dart';
 import '../visit/visit_form_page.dart';
 
@@ -27,6 +32,9 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   bool _started = false;
+  bool _monthView = false;
+  DateTime _selected = dateOnly(DateTime.now());
+  DateTime _month = firstOfMonth(DateTime.now());
 
   @override
   void didChangeDependencies() {
@@ -41,6 +49,17 @@ class _HomePageState extends State<HomePage> {
 
   void _open(Widget page) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  void _schedule([DateTime? day]) {
+    _open(OperationFormPage(initialDate: day));
+  }
+
+  void _select(DateTime day) {
+    setState(() {
+      _selected = dateOnly(day);
+      _month = firstOfMonth(day);
+    });
   }
 
   /// "Talhão, Fazenda": dois dados separados por vírgula, sem ponto médio.
@@ -95,6 +114,25 @@ class _HomePageState extends State<HomePage> {
                   subtitle: fullDateLabel(DateTime.now()),
                 ),
                 const SizedBox(height: 24),
+                Surface(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ViewSwitch(
+                        monthSelected: _monthView,
+                        onChanged: (month) => setState(() => _monthView = month),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: () => _schedule(_monthView ? _selected : null),
+                        icon: const Icon(LucideIcons.calendarPlus, size: 18),
+                        label: const Text('Agendar operação'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
                 SyncBanner(agenda: agenda),
                 if (!failedWithoutData) ...[
                   AgendaSummary(
@@ -107,7 +145,35 @@ class _HomePageState extends State<HomePage> {
                 ],
                 if (loading)
                   const Skeleton(height: 256, radius: AppRadii.surface)
+                else if (agenda.hasData && _monthView)
+                  AgendaMonthView(
+                    month: _month,
+                    selected: _selected,
+                    today: today,
+                    operations: agenda.snapshot!.operations,
+                    placeOf: (id) => _place(agenda, id),
+                    onSelect: _select,
+                    onMonthChanged: (m) => setState(() => _month = m),
+                    onOpen: (o) => _open(OperationDetailPage(operation: o)),
+                    onSchedule: _schedule,
+                  )
                 else if (agenda.hasData) ...[
+                  SectionBlock(
+                    title: 'Esta semana',
+                    child: Surface(
+                      child: WeekStrip(
+                        today: today,
+                        countOf: (d) => agenda.snapshot!.operations
+                            .where((o) => sameDay(o.date, d))
+                            .length,
+                        onSelect: (d) => setState(() {
+                          _monthView = true;
+                          _select(d);
+                        }),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
                   if (unsent.isNotEmpty) ...[
                     SectionBlock(
                       title: 'Aguardando envio',

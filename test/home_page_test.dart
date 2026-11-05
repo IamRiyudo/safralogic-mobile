@@ -105,7 +105,7 @@ Future<void> _pump(
   double width = 360,
   Widget home = const HomePage(),
 }) async {
-  tester.view.physicalSize = Size(width, 800);
+  tester.view.physicalSize = Size(width, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final service = buildAuthService(FakeBackend.offline());

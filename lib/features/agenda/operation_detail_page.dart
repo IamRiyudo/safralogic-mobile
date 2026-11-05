@@ -12,7 +12,11 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
+import '../common/error_text.dart';
 import '../field/field_page.dart';
+import '../operations/operation_form_page.dart';
+import '../operations/operations_service.dart';
+import '../operations/reschedule_sheet.dart';
 import 'detail_widgets.dart';
 import 'models.dart';
 import 'operation_style.dart';
@@ -34,6 +38,7 @@ class OperationDetailPage extends StatefulWidget {
 class _OperationDetailPageState extends State<OperationDetailPage> {
   bool _salvando = false;
   String? _erro;
+  VoidCallback? _retry;
 
   /// Concluir e reabrir precisam de conexão: o servidor confere as regras
   /// (por exemplo, não concluir duas vezes) e a agenda é atualizada em seguida.
@@ -59,6 +64,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
 
     final scope = AppScope.of(context);
     final navigator = Navigator.of(context);
+    _retry = () => _mudarSituacao(concluir: concluir, confirmar: false);
     setState(() {
       _salvando = true;
       _erro = null;
@@ -77,6 +83,50 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
       );
     } on Object {
       _falhou('Não foi possível salvar a mudança. Tente de novo.');
+    }
+  }
+
+  /// Editar abre o formulário; salvo, a agenda já foi atualizada e esta tela,
+  /// que mostrava a versão antiga, fecha.
+  Future<void> _editar() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => OperationFormPage(operation: widget.operation),
+      ),
+    );
+    if (saved == true && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _reagendar() async {
+    final saved = await showRescheduleSheet(context, widget.operation);
+    if (saved && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _excluir({bool confirmar = true}) async {
+    final o = widget.operation;
+    if (confirmar) {
+      final confirmou = await showConfirmDialog(
+        context,
+        title: 'Excluir ${o.type.label.toLowerCase()}?',
+        message: 'A operação será apagada da agenda e do talhão. Isso não pode ser desfeito.',
+        confirmLabel: 'Excluir',
+        destructive: true,
+      );
+      if (!confirmou || !mounted) return;
+    }
+    final scope = AppScope.of(context);
+    final navigator = Navigator.of(context);
+    _retry = () => _excluir(confirmar: false);
+    setState(() {
+      _salvando = true;
+      _erro = null;
+    });
+    try {
+      await OperationsService(scope.api.dio).delete(o.id);
+      await scope.agenda.refresh();
+      if (mounted) navigator.pop();
+    } catch (e) {
+      _falhou(errorText(e, 'Não foi possível excluir a operação. Tente de novo.'));
     }
   }
 
@@ -243,13 +293,37 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
             const SizedBox(height: 16),
             DetailGroup(title: 'Execução', children: doneLines),
           ],
+          const SizedBox(height: 16),
+          DetailGroup(
+            title: 'Ações',
+            padded: false,
+            children: [
+              if (o.pending) ...[
+                ListRow(
+                  title: 'Editar operação',
+                  leading: const Icon(LucideIcons.pencil, size: 16, color: AppColors.textoSecundario),
+                  onTap: _salvando ? null : _editar,
+                ),
+                const Divider(),
+                ListRow(
+                  title: 'Reagendar',
+                  leading: const Icon(LucideIcons.calendarClock, size: 16, color: AppColors.textoSecundario),
+                  onTap: _salvando ? null : _reagendar,
+                ),
+                const Divider(),
+              ],
+              ListRow(
+                title: 'Excluir operação',
+                leading: const Icon(LucideIcons.trash2, size: 16, color: AppColors.erroForte),
+                onTap: _salvando ? null : _excluir,
+              ),
+            ],
+          ),
         ],
       ),
       bottomNavigationBar: _Footer(
         error: _erro,
-        onRetry: _salvando
-            ? null
-            : () => _mudarSituacao(concluir: o.pending, confirmar: false),
+        onRetry: _salvando ? null : _retry,
         child: o.pending
             ? FilledButton.icon(
                 onPressed: _salvando

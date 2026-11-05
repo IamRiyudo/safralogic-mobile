@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:safralogic_mobile/core/theme/app_theme.dart';
+import 'package:safralogic_mobile/features/agenda/models.dart';
+import 'package:safralogic_mobile/features/operations/agenda_month_view.dart';
+import 'package:safralogic_mobile/features/operations/month_calendar.dart';
+
+Operation op(int id, DateTime date, {String? time = '07:30:00', bool pending = true}) => Operation(
+  id: id,
+  fieldId: 1,
+  type: OperationType.spraying,
+  pending: pending,
+  date: date,
+  time: time,
+);
+
+void main() {
+  final today = DateTime(2026, 11, 5);
+
+  Future<void> open(
+    WidgetTester tester,
+    List<Operation> ops, {
+    double width = 390,
+    DateTime? month,
+    List<DateTime>? scheduled,
+    List<Operation>? opened,
+    ValueNotifier<DateTime>? selected,
+  }) async {
+    tester.view.physicalSize = Size(width, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sel = selected ?? ValueNotifier(today);
+    var visible = month ?? DateTime(2026, 11);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => ValueListenableBuilder<DateTime>(
+              valueListenable: sel,
+              builder: (context, day, _) => ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  AgendaMonthView(
+                    month: visible,
+                    selected: day,
+                    today: today,
+                    operations: ops,
+                    placeOf: (_) => 'Talhão 7, Fazenda Boa Vista',
+                    onSelect: (d) => sel.value = d,
+                    onMonthChanged: (m) => setState(() => visible = m),
+                    onOpen: (o) => opened?.add(o),
+                    onSchedule: (d) => scheduled?.add(d),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('dia com operação mostra a contagem em texto e o nome acessível', (tester) async {
+    final handle = tester.ensureSemantics();
+    await open(tester, [op(1, DateTime(2026, 11, 5)), op(2, DateTime(2026, 11, 5)), op(3, DateTime(2026, 11, 12))]);
+
+    expect(find.text('2'), findsWidgets);
+    expect(
+      find.bySemanticsLabel('quinta-feira, 5 de novembro, hoje, 2 operações'),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('quinta-feira, 12 de novembro, 1 operação'), findsOneWidget);
+    expect(find.bySemanticsLabel('sexta-feira, 6 de novembro, sem operações'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
+  testWidgets('dia vazio mostra vazio e o botão agenda com a data tocada', (tester) async {
+    final scheduled = <DateTime>[];
+    await open(tester, const [], scheduled: scheduled);
+    expect(find.textContaining('Hoje, 5 de novembro', findRichText: true), findsOneWidget);
+    expect(find.text('Nenhuma operação neste dia.'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('sábado, 14 de novembro, sem operações'));
+    await tester.pump();
+    expect(find.textContaining('Sábado, 14 de novembro', findRichText: true), findsOneWidget);
+
+    await tester.tap(find.text('Agendar neste dia'));
+    expect(scheduled, [DateTime(2026, 11, 14)]);
+  });
+
+  testWidgets('tocar no dia lista as operações em ordem de hora e abre a tocada', (tester) async {
+    final opened = <Operation>[];
+    await open(
+      tester,
+      [op(1, DateTime(2026, 11, 12), time: '08:00:00'), op(2, DateTime(2026, 11, 12), time: '06:00:00', pending: false)],
+      opened: opened,
+    );
+    await tester.tap(find.bySemanticsLabel('quinta-feira, 12 de novembro, 2 operações'));
+    await tester.pump();
+    expect(find.textContaining('Quinta-feira, 12 de novembro', findRichText: true), findsOneWidget);
+    expect(find.text('Concluída'), findsOneWidget);
+    final first = tester.getTopLeft(find.text('06:00')).dy;
+    final second = tester.getTopLeft(find.text('08:00')).dy;
+    expect(first, lessThan(second));
+
+    await tester.tap(find.text('08:00'));
+    expect(opened.single.id, 1);
+  });
+
+  testWidgets('botões de mês trocam o título, atravessam o ano e têm 44 px', (tester) async {
+    await open(tester, const [], month: DateTime(2026, 12));
+    expect(find.text('Dezembro de 2026'), findsOneWidget);
+    final next = find.byTooltip('Próximo mês');
+    expect(tester.getSize(next).width, greaterThanOrEqualTo(44));
+    expect(tester.getSize(next).height, greaterThanOrEqualTo(44));
+    await tester.tap(next);
+    await tester.pump();
+    expect(find.text('Janeiro de 2027'), findsOneWidget);
+    await tester.tap(find.byTooltip('Mês anterior'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Mês anterior'));
+    await tester.pump();
+    expect(find.text('Novembro de 2026'), findsOneWidget);
+    expect(find.text('Ir para hoje'), findsNothing); // selecionado é hoje e o mês é o de hoje
+  });
+
+  testWidgets('Ir para hoje volta ao dia e ao mês de hoje', (tester) async {
+    await open(tester, const [], month: DateTime(2027, 3));
+    await tester.tap(find.text('Ir para hoje'));
+    await tester.pump();
+    expect(find.textContaining('Hoje, 5 de novembro', findRichText: true), findsOneWidget);
+  });
+
+  for (final m in [DateTime(2026, 2), DateTime(2028, 2), DateTime(2026, 4), DateTime(2026, 12)]) {
+    for (final width in [320.0, 390.0]) {
+      testWidgets('mês ${m.month}/${m.year} com muitos itens em ${width.toInt()} px sem estouro', (tester) async {
+        final days = DateUtils.getDaysInMonth(m.year, m.month);
+        final ops = [
+          for (var d = 1; d <= days; d++)
+            for (var i = 0; i < (d == 10 ? 120 : (d % 3)); i++) op(d * 1000 + i, DateTime(m.year, m.month, d)),
+        ];
+        await open(tester, ops, width: width, month: m);
+        expect(find.text('99+'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        // Altura do dia: 46 + 1 + 1 de margem = 48 px.
+        final cell = find.bySemanticsLabel(RegExp(r', 10 de'));
+        expect(cell, findsOneWidget);
+        expect(tester.getSize(find.ancestor(of: find.text('99+'), matching: find.byType(InkWell)).first).height, 46);
+        // Nenhum dia passa da borda da tela.
+        final box = tester.getRect(find.byType(MonthCalendar));
+        expect(box.right, lessThanOrEqualTo(width));
+        // Em 320 px o dia tem ~41 px de largura (7 colunas); 44 px só cabe de ~360 px.
+        final w = tester.getSize(find.ancestor(of: find.text('99+'), matching: find.byType(InkWell)).first).width;
+        if (width >= 390) expect(w, greaterThanOrEqualTo(44));
+      });
+    }
+  }
+
+  testWidgets('WeekStrip mostra domingo a sábado com contagem e avisa o dia tocado', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tapped = <DateTime>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: WeekStrip(
+            today: today,
+            countOf: (d) => d.day == 7 ? 9 : 0,
+            onSelect: tapped.add,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget); // domingo 1º
+    expect(find.text('7'), findsOneWidget); // sábado 7
+    await tester.tap(find.text('9'));
+    expect(tapped.single, DateTime(2026, 11, 7));
+    expect(tester.takeException(), isNull);
+  });
+}
