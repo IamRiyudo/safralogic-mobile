@@ -105,16 +105,7 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
     );
   }
 
-  /// Sem o arquivo, o motivo escrito: na fila, ou sem sinal para baixar.
-  static String _message(Object error) => switch (error) {
-        ReportNotReadyException() =>
-          'Este relatório ainda está na fila. O PDF é gerado no servidor e aparece '
-              'aqui quando o pedido subir, com sinal.',
-        ReportNotCachedException() =>
-          'Sem sinal, e este PDF ainda não foi baixado neste aparelho. Conecte-se '
-              'uma vez para baixá-lo; depois ele abre sem sinal.',
-        _ => errorText(error, 'Não deu para abrir o PDF.'),
-      };
+  static String _message(Object error) => reportPdfErrorText(error, 'Não deu para abrir o PDF.');
 
   Widget _body(BuildContext context, File? file) {
     if (file != null) return widget.viewerBuilder(context, file);
@@ -149,3 +140,21 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
     );
   }
 }
+
+/// Sem o arquivo, o motivo escrito: na fila, ainda gerando, falhou ou sem sinal
+/// para baixar. A tela do PDF e a do envio dizem o mesmo.
+String reportPdfErrorText(Object error, String fallback) => switch (error) {
+      ReportNotReadyException(queued: true) =>
+        'Este relatório ainda está na fila. O PDF é gerado no servidor e aparece '
+            'aqui quando o pedido subir, com sinal.',
+      ReportNotReadyException() =>
+        'Este relatório ainda está sendo gerado no servidor. O PDF aparece aqui '
+            'quando ficar pronto.',
+      ReportFailedException(:final failure) =>
+        'O servidor não conseguiu gerar este relatório. '
+            '${failure?.text ?? 'Peça de novo na lista de relatórios.'}',
+      ReportNotCachedException() =>
+        'Sem sinal, e este PDF ainda não foi baixado neste aparelho. Conecte-se '
+            'uma vez para baixá-lo; depois ele abre sem sinal.',
+      _ => errorText(error, fallback),
+    };

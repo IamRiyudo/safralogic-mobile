@@ -97,6 +97,27 @@ class SyncCoordinator extends ChangeNotifier implements AccountBound {
     }
   }
 
+  /// Baixa só [entityPath], sem subir a fila: a tela que acompanha uma mudança no
+  /// servidor chama a cada poucos segundos. Uma rodada em curso já baixa tudo, então
+  /// esta não roda junto; e o pedido de rodada que chegar no meio roda ao final.
+  Future<void> refresh(String entityPath) async {
+    if (_running) return;
+    final session = _session;
+    _running = true;
+    try {
+      final parts = await _parts();
+      if (session != _session) return;
+      await parts.puller.pullOne(entityPath);
+    } catch (e) {
+      debugPrint('Falha ao acompanhar $entityPath: ${e.runtimeType}');
+    } finally {
+      if (session == _session) {
+        _running = false;
+        if (_again) unawaited(sync());
+      }
+    }
+  }
+
   Future<void> _refreshCounts(AppDatabase db) async {
     final rows = await db.select(db.outboxEntries).get();
     _attention = rows.where((e) => e.state != OutboxStates.pending).length;

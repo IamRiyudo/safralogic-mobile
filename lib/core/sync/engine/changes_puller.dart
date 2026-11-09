@@ -30,14 +30,23 @@ class ChangesPuller {
 
   Future<PullOutcome> pullAll() async {
     for (final entity in syncEntities) {
-      try {
-        await _pull(entity);
-      } on DioException catch (e) {
-        if (isNetworkError(e)) return PullOutcome.offline;
-        rethrow;
-      }
+      if (await _pullOrOffline(entity) == PullOutcome.offline) return PullOutcome.offline;
     }
     return PullOutcome.finished;
+  }
+
+  /// Só uma entidade: a tela que acompanha algo no servidor (o relatório em
+  /// geração) não baixa as outras dez a cada volta.
+  Future<PullOutcome> pullOne(String path) => _pullOrOffline(syncEntityOf(path));
+
+  Future<PullOutcome> _pullOrOffline(SyncEntity entity) async {
+    try {
+      await _pull(entity);
+      return PullOutcome.finished;
+    } on DioException catch (e) {
+      if (isNetworkError(e)) return PullOutcome.offline;
+      rethrow;
+    }
   }
 
   Future<void> _pull(SyncEntity entity) async {

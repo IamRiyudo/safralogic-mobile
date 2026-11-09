@@ -8,8 +8,8 @@ import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/surface.dart';
-import '../common/error_text.dart';
 import 'report_models.dart';
+import 'report_pdf_page.dart';
 import 'report_sharing.dart';
 import 'reports_repository.dart';
 
@@ -112,7 +112,7 @@ class _SendReportPageState extends State<SendReportPage> {
     } on ReportNotCachedException {
       if (mounted) setState(() => _error = _noSignal);
     } on Exception catch (e) {
-      if (mounted) setState(() => _error = errorText(e, 'Não deu para preparar o PDF.'));
+      if (mounted) setState(() => _error = reportPdfErrorText(e, 'Não deu para preparar o PDF.'));
     } finally {
       if (mounted) setState(() => _sending = false);
     }

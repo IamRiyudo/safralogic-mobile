@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -9,9 +10,20 @@ import '../../core/sync/engine/local_data.dart';
 import '../../core/sync/engine/record_store.dart';
 import 'report_models.dart';
 
-/// O relatório ainda está na fila: o PDF só existe depois que o servidor o gera.
+/// O PDF ainda não existe: o pedido está na fila do aparelho ou o servidor ainda
+/// o está gerando.
 class ReportNotReadyException implements Exception {
-  const ReportNotReadyException();
+  const ReportNotReadyException({this.queued = false});
+
+  /// Ainda não subiu: falta sinal, não falta o servidor terminar.
+  final bool queued;
+}
+
+/// O servidor não conseguiu gerar o PDF; [failure] diz por quê, quando se sabe.
+class ReportFailedException implements Exception {
+  const ReportFailedException(this.failure);
+
+  final ReportFailure? failure;
 }
 
 /// O PDF não está guardado no aparelho e não há sinal para baixá-lo.
@@ -20,11 +32,9 @@ class ReportNotCachedException implements Exception {
 }
 
 /// Relatórios do aparelho. A lista e o pedido de geração passam pelo banco local
-/// (o pedido sobe quando houver sinal); a montagem do PDF, com ou sem IA, acontece
-/// no servidor. O PDF já baixado fica na pasta da conta e abre sem sinal.
-/// O servidor leva até 300 s gerando com IA; a folga cobre a ida e a volta.
-const _generationWaitSeconds = 330;
-
+/// (o pedido sobe quando houver sinal); o servidor responde 202 e monta o PDF, com
+/// ou sem IA, em segundo plano. A situação nova desce pela sincronização. O PDF já
+/// baixado fica na pasta da conta e abre sem sinal.
 class ReportsRepository {
   ReportsRepository({
     required this._local,
@@ -94,7 +104,6 @@ class ReportsRepository {
       request: SyncRequest(
         method: 'POST',
         path: '/reports/generate',
-        waitSeconds: _generationWaitSeconds,
         body: {
           'farmId': await _local.refOf('farms', farmId),
           'fieldIds': [await _local.refOf('fields', fieldId)],
@@ -109,6 +118,18 @@ class ReportsRepository {
     return Report.fromJson(saved);
   }
 
+  /// O mesmo pedido de um relatório que falhou, com outra chave: a antiga já é
+  /// daquele relatório, e reenviá-la devolveria o que falhou.
+  Future<Report> requestAgain(Report failed, {required String clientRequestId}) => requestGeneration(
+        farmId: failed.farmId,
+        fieldId: failed.fieldId,
+        cycleId: failed.cycleId,
+        type: failed.type,
+        useAi: failed.useAi,
+        observation: failed.observation,
+        clientRequestId: clientRequestId,
+      );
+
   static String _stamp(DateTime d) =>
       '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
 
@@ -122,13 +143,18 @@ class ReportsRepository {
 
   /// Abre o PDF guardado ou o baixa com o token. O relatório não muda depois de
   /// gerado, então o arquivo existente vale para sempre. Lança
-  /// [ReportNotReadyException] se o pedido ainda não subiu e
-  /// [ReportNotCachedException] se faltam o arquivo e o sinal.
+  /// [ReportNotReadyException] se o pedido ainda não subiu ou está em geração,
+  /// [ReportFailedException] se a geração falhou e [ReportNotCachedException] se
+  /// faltam o arquivo e o sinal.
   Future<File> downloadPdf(Report report) async {
     final id = await _serverIdOf(report);
-    if (id == null) throw const ReportNotReadyException();
+    if (id == null) throw const ReportNotReadyException(queued: true);
     final file = await _fileOf(id);
     if (await file.exists() && await file.length() > 0) return file;
+    // A tela pode ter o relatório de antes da última descida: vale o do aparelho.
+    final current = await _currentOf(report, id);
+    if (current.generating) throw const ReportNotReadyException();
+    if (current.failed) throw ReportFailedException(current.failure);
     final Response<List<int>> response;
     try {
       response = await _dio.get<List<int>>(
@@ -140,10 +166,34 @@ class ReportsRepository {
       );
     } on DioException catch (e) {
       if (_noSignal(e)) throw const ReportNotCachedException();
+      // Mudou entre a lista e o toque: o 409 diz se ainda gera ou se falhou.
+      if (e.response?.statusCode == 409) {
+        throw _codeOf(e.response?.data) == 'REPORT_FAILED'
+            ? const ReportFailedException(null)
+            : const ReportNotReadyException();
+      }
       rethrow;
     }
     await file.writeAsBytes(response.data ?? const [], flush: true);
     return file;
+  }
+
+  /// O corpo do erro chega em bytes, porque o pedido é de bytes.
+  static String? _codeOf(Object? body) {
+    try {
+      final json = switch (body) {
+        final List<int> bytes => jsonDecode(utf8.decode(bytes)),
+        final other => other,
+      };
+      return json is Map ? json['code'] as String? : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<Report> _currentOf(Report report, int serverId) async {
+    final stored = await _local.byId(_entity, serverId);
+    return stored == null ? report : Report.fromJson(stored);
   }
 
   static bool _noSignal(DioException e) =>
