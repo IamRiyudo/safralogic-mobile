@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:safralogic_mobile/core/db/app_database.dart';
 import 'package:safralogic_mobile/features/reports/generate_report_page.dart';
 import 'package:safralogic_mobile/features/reports/report_models.dart';
 import 'package:safralogic_mobile/features/reports/report_pdf_page.dart';
@@ -184,6 +186,90 @@ void main() {
       await _io(tester);
 
       expect(find.text('PDF aberto: 1.pdf'), findsOneWidget);
+    });
+  });
+
+  group('situação', () {
+    Future<_Env> open(WidgetTester tester, List<Map<String, dynamic>> reports, {Future<void> Function()? follow}) async {
+      final env = await _env(tester, reports: reports);
+      await pumpWithLocal(
+        tester,
+        ReportsPage(repository: env.repo, follow: follow ?? () async {}),
+        env.local,
+        offline: true,
+        agenda: env.agenda,
+      );
+      await _settle(tester);
+      return env;
+    }
+
+    testWidgets('selos escritos: pronto, gerando e falhou com o motivo', (tester) async {
+      await open(tester, [
+        reportJson(1),
+        reportJson(2, status: 'GENERATING', at: '2026-11-05T15:00:00'),
+        reportJson(3, status: 'FAILED', failureCode: 'SYSTEM_BUSY', at: '2026-11-05T16:00:00'),
+      ]);
+
+      expect(find.text('Pronto'), findsOneWidget);
+      expect(find.text('Gerando'), findsOneWidget);
+      expect(find.text('Falhou'), findsOneWidget);
+      expect(find.text('O sistema estava ocupado. Peça de novo.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('em geração o toque não oferece ver nem enviar', (tester) async {
+      await open(tester, [reportJson(2, status: 'GENERATING')]);
+
+      await tester.tap(find.text('Relatório de Visita Técnica'));
+      await _settle(tester);
+
+      expect(find.text('Ver PDF'), findsNothing);
+      expect(find.text('Enviar ao produtor'), findsNothing);
+    });
+
+    testWidgets('falha que repetir resolve: "Pedir de novo" põe o mesmo pedido na fila', (tester) async {
+      final env = await open(tester, [reportJson(3, status: 'FAILED', failureCode: 'INTERRUPTED')]);
+
+      await tester.tap(find.text('Relatório de Visita Técnica'));
+      await _settle(tester);
+      expect(find.text('Ver PDF'), findsNothing);
+      await tester.tap(find.text('Pedir de novo'));
+      await _io(tester);
+
+      final requests = await _requests(tester, env.local);
+      expect(requests.single['path'], '/reports/generate');
+      expect(requests.single['body'], containsPair('fieldIds', [3]));
+      expect(find.text('Na fila'), findsOneWidget);
+    });
+
+    testWidgets('falha dos dados não oferece pedir de novo, que falharia igual', (tester) async {
+      await open(tester, [reportJson(3, status: 'FAILED', failureCode: 'GENERATION_ERROR')]);
+
+      expect(find.text('Os dados do talhão não formaram o PDF.'), findsOneWidget);
+      await tester.tap(find.text('Relatório de Visita Técnica'));
+      await _settle(tester);
+      expect(find.text('Pedir de novo'), findsNothing);
+    });
+
+    testWidgets('acompanha o relatório em geração, avisa quando fica pronto e para de acompanhar', (tester) async {
+      var follows = 0;
+      final env = await open(tester, [reportJson(2, status: 'GENERATING')], follow: () async => follows++);
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(follows, 1);
+
+      // A descida trouxe a situação nova.
+      await tester.runAsync(() async {
+        await (env.local.db.update(env.local.db.localRecords)
+              ..where((r) => r.entity.equals('reports') & r.serverId.equals(2)))
+            .write(LocalRecordsCompanion(dataJson: Value(jsonEncode(reportJson(2, status: 'READY')))));
+      });
+      await _io(tester);
+
+      expect(find.text('Pronto'), findsOneWidget);
+      expect(find.text('Relatório pronto'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 15));
+      expect(follows, 1);
     });
   });
 

@@ -313,6 +313,20 @@ void main() {
       expect(coordinator.activity, SyncActivity.idle);
     });
 
+    test('acompanhar uma entidade baixa só ela, sem subir nem tocar nas outras', () async {
+      routes['reports'] = (_) => FakeReply(200, {
+        ...emptyPage('r1'),
+        'items': [
+          {'id': 5, 'farmId': 1, 'fieldId': 3, 'type': 'visit', 'status': 'READY', 'createdAt': '2026-11-05T10:00:00'},
+        ],
+      });
+
+      await coordinator.refresh('reports');
+
+      expect(backend.requests.map((r) => r.path), ['/sync/changes/reports']);
+      expect((await of('reports')).single.serverId, 5);
+    });
+
     test('sem sinal diz que está sem sinal e mantém a contagem', () async {
       await store.create(
         entity: 'farms',

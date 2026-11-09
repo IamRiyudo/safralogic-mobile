@@ -24,6 +24,8 @@ Map<String, dynamic> reportJson(
   bool useAi = false,
   int? cycleId,
   String at = '2026-11-05T14:32:00',
+  String? status,
+  String? failureCode,
 }) => {
   'id': id,
   'farmId': farmId,
@@ -35,6 +37,8 @@ Map<String, dynamic> reportJson(
   'fileName': 'relatorio-$id.pdf',
   'generatedByName': 'Maria Souza',
   'createdAt': at,
+  'status': ?status,
+  'failureCode': ?failureCode,
 };
 
 Map<String, dynamic> _payload(OutboxEntry e) => jsonDecode(e.payloadJson) as Map<String, dynamic>;
@@ -104,6 +108,8 @@ void main() {
         'observation': 'Voltar em 15 dias',
         'clientRequestId': 'chave-1',
       });
+      // O servidor responde 202 na hora e monta o PDF depois: sem a espera longa de antes.
+      expect(request.containsKey('waitSeconds'), isFalse);
     });
 
     test('sem safra e sem observação, não manda observação e a safra vai nula', () async {
@@ -182,6 +188,42 @@ void main() {
     });
   });
 
+  group('situação', () {
+    test('lê a situação e o motivo; registro antigo sem o campo é pronto', () {
+      final old = Report.fromJson(reportJson(1));
+      final generating = Report.fromJson(reportJson(2, status: 'GENERATING'));
+      final busy = Report.fromJson(reportJson(3, status: 'FAILED', failureCode: 'SYSTEM_BUSY'));
+      final broken = Report.fromJson(reportJson(4, status: 'FAILED', failureCode: 'GENERATION_ERROR'));
+
+      expect(old.ready, isTrue);
+      expect(generating.generating, isTrue);
+      expect(generating.ready, isFalse);
+      expect(busy.failure, ReportFailure.systemBusy);
+      expect(busy.canRetry, isTrue);
+      expect(broken.canRetry, isFalse);
+    });
+
+    test('pedir de novo repete os dados do que falhou, com outra chave', () async {
+      final failed = Report.fromJson({
+        ...reportJson(7, cycleId: 11, useAi: true, type: 'management', status: 'FAILED', failureCode: 'INTERRUPTED'),
+        'observation': 'Voltar em 15 dias',
+      });
+
+      final again = await repo.requestAgain(failed, clientRequestId: 'chave-nova');
+
+      expect(again.pending, isTrue);
+      expect(_payload((await local.outbox()).single)['body'], {
+        'farmId': 1,
+        'fieldIds': [3],
+        'cycleId': 11,
+        'type': 'management',
+        'useAi': true,
+        'observation': 'Voltar em 15 dias',
+        'clientRequestId': 'chave-nova',
+      });
+    });
+  });
+
   group('PDF', () {
     Future<ReportsRepository> online(SpyBackend backend) async =>
         ReportsRepository(local: local.data, dio: dioOn(backend), cacheDir: () async => tmp);
@@ -235,6 +277,47 @@ void main() {
         repository.downloadPdf(Report.fromJson(reportJson(5))),
         throwsA(isA<DioException>()),
       );
+    });
+
+    test('em geração ou com falha, não pede o PDF ao servidor', () async {
+      final backend = SpyBackend((r) => FakeReply(200));
+      final repository = await online(backend);
+
+      await expectLater(
+        repository.downloadPdf(Report.fromJson(reportJson(5, status: 'GENERATING'))),
+        throwsA(isA<ReportNotReadyException>()),
+      );
+      await expectLater(
+        repository.downloadPdf(Report.fromJson(reportJson(6, status: 'FAILED', failureCode: 'SYSTEM_BUSY'))),
+        throwsA(isA<ReportFailedException>().having((e) => e.failure, 'failure', ReportFailure.systemBusy)),
+      );
+      expect(backend.requests, isEmpty);
+    });
+
+    test('tela com o relatório ainda em geração abre o PDF se o aparelho já sabe que ficou pronto', () async {
+      await seedIndexed(local, 'reports', reportJson(5, status: 'READY'));
+      final repository = await online(
+        SpyBackend((r) => FakeReply(404), bytesFor: (r) => Uint8List.fromList(utf8.encode('%PDF-1.4'))),
+      );
+
+      final file = await repository.downloadPdf(Report.fromJson(reportJson(5, status: 'GENERATING')));
+
+      expect(file.path, endsWith('/relatorios/5.pdf'));
+    });
+
+    test('409 do servidor vira o motivo certo, não erro genérico', () async {
+      final notReady = await online(SpyBackend((r) => FakeReply(409, {'code': 'REPORT_NOT_READY'})));
+      final failed = await online(SpyBackend((r) => FakeReply(409, {'code': 'REPORT_FAILED'})));
+
+      await expectLater(
+        notReady.downloadPdf(Report.fromJson(reportJson(5))),
+        throwsA(isA<ReportNotReadyException>()),
+      );
+      await expectLater(
+        failed.downloadPdf(Report.fromJson(reportJson(5))),
+        throwsA(isA<ReportFailedException>()),
+      );
+      expect(File('${tmp.path}/relatorios/5.pdf').existsSync(), isFalse);
     });
 
     test('relatório ainda na fila não tem PDF', () async {
