@@ -29,4 +29,14 @@ void main() {
     }
     expect(offenders, isEmpty, reason: 'PageHeader com subtitle em: $offenders');
   });
+
+  test('aviso não vai dentro de uma Surface que só o contém: cartão dentro de cartão (antipadrão 2)', () {
+    final offenders = <String>[];
+    final wrapped = RegExp(r'Surface\(\s*padding:[^,]*(?:\([^)]*\))?,\s*child:\s*AppAlert\(', dotAll: true);
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!file.path.endsWith('.dart')) continue;
+      if (wrapped.hasMatch(file.readAsStringSync())) offenders.add(file.path);
+    }
+    expect(offenders, isEmpty, reason: 'AppAlert sozinho dentro de Surface em: $offenders');
+  });
 }
