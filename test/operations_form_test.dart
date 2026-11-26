@@ -380,6 +380,62 @@ void main() {
     expect(find.textContaining('2026-11-20'), findsNothing);
   });
 
+  testWidgets('custo da operação: seção 4 opcional, "1.234,50" vai como 1234.5 e em branco não manda', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20));
+    await pickTime(tester);
+    expect(find.text('Custo'), findsOneWidget);
+    expect(find.text('Quanto a operação custou, para fechar o custo da safra.'), findsOneWidget);
+    expect(find.text('Custo da operação (R\$) (opcional)', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Os insumos do estoque com preço entram sozinhos ao finalizar.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '1.234,50');
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+    final body = backend.requests.singleWhere((r) => r.method == 'POST').body as Map<String, dynamic>;
+    expect(body['cost'], 1234.5);
+  });
+
+  testWidgets('custo em branco não vai no corpo (sem custo, nunca zero)', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20));
+    await pickTime(tester);
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+    final body = backend.requests.singleWhere((r) => r.method == 'POST').body as Map<String, dynamic>;
+    expect(body.containsKey('cost'), isFalse);
+  });
+
+  testWidgets('custo inválido é recusado no campo e não envia', (tester) async {
+    await open(tester, fieldId: 7, initialDate: DateTime(2026, 11, 20));
+    await pickTime(tester);
+    await tester.enterText(find.byType(TextField).last, '1,2,3');
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+    expect(find.text('Digite um valor em reais, igual ou maior que zero.'), findsOneWidget);
+    expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+  });
+
+  testWidgets('editar mostra o custo atual e apagar manda cost nulo', (tester) async {
+    final existing = Operation(
+      id: 55,
+      fieldId: 7,
+      cycleId: 5,
+      type: OperationType.spraying,
+      pending: true,
+      date: DateTime(2026, 11, 20),
+      time: '07:30:00',
+      area: 10,
+      cost: 480,
+    );
+    await open(tester, operation: existing);
+    expect(find.text('480,00'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '');
+    await tester.tap(find.text('Salvar operação'));
+    await tester.pumpAndSettle();
+    final put = backend.requests.singleWhere((r) => r.method == 'PUT');
+    final body = put.body as Map<String, dynamic>;
+    expect(body.containsKey('cost'), isTrue);
+    expect(body['cost'], isNull);
+  });
+
   testWidgets('editar manda PUT com o ciclo da operação e sem clientRequestId', (tester) async {
     final existing = Operation(
       id: 55,
