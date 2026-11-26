@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Mesmo fundo da abertura do app: evita o clarão branco ao abrir. -->
-    <color name="fundo_abertura">#020617</color>
+    <color name="fundo_abertura">#0D3B2A</color>
     <!-- Verde da moldura do sistema, o fundo do ícone do app. -->
     <color name="ic_launcher_background">#0D3B2A</color>
 </resources>

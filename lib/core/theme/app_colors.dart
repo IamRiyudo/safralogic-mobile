@@ -49,10 +49,24 @@ class AppColors {
   static const molduraSelecionado = Color(0xFF1D5640);
   static const marcaSobreEscuro = Color(0xFF6EE7B7);
 
-  /// Fundo atrás de diálogo (`bg-black/50`) e de folha (`bg-black/40`).
-  static const scrim = Color(0x80000000);
-  static const scrimFolha = Color(0x66000000);
+  /// Borda e hover da moldura (`sidebar-border` e `sidebar-hover` do web).
+  static const molduraBorda = Color(0xFF24503F);
+  static const molduraHover = Color(0xFF164A36);
 
-  /// Fundo da abertura e do login (slate-950 do web).
-  static const fundoAbertura = Color(0xFF020617);
+  /// Véu atrás de diálogo e folha: `veu-modal` do web, o verde da moldura a 55%.
+  static const scrim = Color(0x8C0D3B2A);
+  static const scrimFolha = scrim;
+
+  /// Fundo da abertura e do login: `bg-sidebar` do web (o login usa a moldura).
+  static const fundoAbertura = moldura;
+
+  /// Visor (`visor-*` do web): leitura sobre fundo verde bem escuro.
+  static const visor = Color(0xFF0B2E22);
+  static const visorTextoSecundario = Color(0xFFA7F3D0);
+  static const visorDestaque = Color(0xFF6EE7B7);
+  static const visorAlerta = Color(0xFFFCD34D);
+
+  /// Fita de aviso (`fita` e `fita-borda` do web).
+  static const fita = Color(0xFFFFFFFF);
+  static const fitaBorda = Color(0xFFE2E8F0);
 }
