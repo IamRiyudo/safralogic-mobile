@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/db/app_database.dart';
 import 'package:safralogic_mobile/core/sync/engine/record_store.dart';
 import 'package:safralogic_mobile/core/sync/engine/sync_coordinator.dart';
+import 'package:safralogic_mobile/core/widgets/surface.dart';
 import 'package:safralogic_mobile/features/sync/conflict_page.dart';
 import 'package:safralogic_mobile/features/sync/field_labels.dart';
 import 'package:safralogic_mobile/features/sync/pending_sends_page.dart';
@@ -75,6 +76,11 @@ void main() {
     expect(find.text('04/11/2026'), findsOneWidget);
     expect(find.text('06/11/2026'), findsOneWidget);
     expect(find.text('Manter a minha'), findsOneWidget);
+    expect(
+      find.ancestor(of: find.widgetWithText(FilledButton, 'Manter a minha'), matching: find.byType(Surface)),
+      findsOneWidget,
+      reason: 'a ação principal mora numa caixa, não solta no fundo (antipadrão 25)',
+    );
   });
 
   testWidgets('manter a minha reenvia: volta à fila e chama o motor', (tester) async {
