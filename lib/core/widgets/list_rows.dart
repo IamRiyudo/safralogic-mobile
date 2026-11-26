@@ -156,9 +156,14 @@ class DetailLine extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < 360) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [labelWidget, valueWidget],
+            // Largura cheia: sem ela, a coluna encolhe e uma Column pai
+            // centralizada leva o rótulo e o valor para o meio da ficha.
+            return SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [labelWidget, valueWidget],
+              ),
             );
           }
           return Row(

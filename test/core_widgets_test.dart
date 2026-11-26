@@ -87,6 +87,26 @@ void main() {
     expect(tester.getTopLeft(find.text('12 ha')).dy, greaterThan(tester.getTopLeft(find.text('Área')).dy));
   });
 
+  testWidgets('DetailLine estreito fica alinhado à esquerda mesmo dentro de Column centralizada', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: const Scaffold(
+        body: SizedBox(
+          width: 300,
+          child: Column(children: [
+            DetailLine(label: 'Data', value: '12/11/2026'),
+            DetailLine(label: 'Fazenda', value: 'Fazenda Boa Vista, setor norte'),
+          ]),
+        ),
+      ),
+    ));
+    // Rótulo e valor começam na borda esquerda, um por linha.
+    expect(tester.getTopLeft(find.text('Data')).dx, 0);
+    expect(tester.getTopLeft(find.text('12/11/2026')).dx, 0);
+    expect(tester.getTopLeft(find.text('Fazenda')).dx, 0);
+    expect(tester.getTopLeft(find.text('Fazenda Boa Vista, setor norte')).dx, 0);
+  });
+
   testWidgets('StatusBadge escreve o estado', (tester) async {
     await pump(tester, const StatusBadge('Pendente', tone: BadgeTone.warning));
     expect(find.text('Pendente'), findsOneWidget);
