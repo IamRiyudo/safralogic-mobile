@@ -19,6 +19,8 @@ class OperationDraft {
     this.estimatedYield,
     this.grainMoisture,
     this.destination = '',
+    this.cost,
+    this.clearCost = false,
   });
 
   final int fieldId;
@@ -37,6 +39,14 @@ class OperationDraft {
   final double? estimatedYield;
   final double? grainMoisture;
   final String destination;
+
+  /// Custo em R$ (`CampoCusto` do web). Nulo e sem [clearCost] não manda nada: o
+  /// servidor mantém o que já tinha.
+  final double? cost;
+
+  /// Campo apagado numa operação que já tinha custo: manda `cost: null`, que limpa
+  /// (`custoParaEnviar` do web).
+  final bool clearCost;
 
   bool get isHarvest => type == OperationType.harvesting;
 
@@ -57,6 +67,7 @@ class OperationDraft {
       'area': area,
       'equipment': ?text(equipment),
       'operator': ?text(operator),
+      if (clearCost) 'cost': null else 'cost': ?cost,
       if (isHarvest) ...{
         'cropVariety': ?text(cropVariety),
         'estimatedYield': ?estimatedYield,

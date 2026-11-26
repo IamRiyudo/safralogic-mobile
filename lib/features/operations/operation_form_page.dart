@@ -17,6 +17,7 @@ import '../../core/widgets/surface.dart';
 import '../agenda/models.dart';
 import '../agenda/operation_style.dart';
 import '../common/error_text.dart';
+import '../cycles/decimal_input.dart';
 import 'operation_draft.dart';
 import 'operations_service.dart';
 import 'option_sheet.dart';
@@ -58,6 +59,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
   final _yield = TextEditingController();
   final _moisture = TextEditingController();
   final _destination = TextEditingController();
+  final _cost = TextEditingController();
 
   /// Uma chave por formulário: o reenvio depois de falha de rede é o mesmo pedido.
   final String _requestId = newUuid();
@@ -97,6 +99,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
       _yield.text = _asText(op.estimatedYield);
       _moisture.text = _asText(op.grainMoisture);
       _destination.text = op.destination ?? '';
+      _cost.text = decimalText(op.cost, 2);
     } else {
       _fieldId = widget.fieldId;
       _date = widget.initialDate == null ? null : dateOnly(widget.initialDate!);
@@ -112,7 +115,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
 
   @override
   void dispose() {
-    for (final c in [_area, _equipment, _operator, _product, _dosage, _variety, _yield, _moisture, _destination]) {
+    for (final c in [_area, _equipment, _operator, _product, _dosage, _variety, _yield, _moisture, _destination, _cost]) {
       c.dispose();
     }
     super.dispose();
@@ -144,7 +147,7 @@ class _OperationFormPageState extends State<OperationFormPage> {
       _date != (widget.initialDate == null ? null : dateOnly(widget.initialDate!)) ||
       _time != null ||
       _area.text != _initialArea ||
-      [_equipment, _operator, _product, _dosage, _variety, _yield, _moisture, _destination]
+      [_equipment, _operator, _product, _dosage, _variety, _yield, _moisture, _destination, _cost]
           .any((c) => c.text.trim().isNotEmpty);
 
   bool get _dirtyEdit {
@@ -160,7 +163,8 @@ class _OperationFormPageState extends State<OperationFormPage> {
         _variety.text.trim() != (o.cropVariety ?? '') ||
         _parse(_yield.text) != o.estimatedYield ||
         _parse(_moisture.text) != o.grainMoisture ||
-        _destination.text.trim() != (o.destination ?? '');
+        _destination.text.trim() != (o.destination ?? '') ||
+        readCost(_cost.text).value != o.cost;
   }
 
   void _touch() => setState(() {});
@@ -303,6 +307,8 @@ class _OperationFormPageState extends State<OperationFormPage> {
       estimatedYield: _parse(_yield.text),
       grainMoisture: _parse(_moisture.text),
       destination: _destination.text,
+      cost: readCost(_cost.text).value,
+      clearCost: readCost(_cost.text).isEmpty && widget.operation?.cost != null,
     );
     setState(() {
       _saving = true;
@@ -374,6 +380,8 @@ class _OperationFormPageState extends State<OperationFormPage> {
                       _when(),
                       const SizedBox(height: 24),
                       _execution(),
+                      const SizedBox(height: 24),
+                      _costSection(),
                       const SizedBox(height: 24),
                       _summary(),
                     ],
@@ -550,6 +558,47 @@ class _OperationFormPageState extends State<OperationFormPage> {
               _text('Produto', _product),
               _text('Dosagem', _dosage),
             ],
+          ]),
+        ],
+      ),
+    );
+  }
+
+  /// Seção 4, opcional: o custo em reais ("1.234,50"). Em branco é "sem custo",
+  /// nunca zero (`CampoCusto` do web, mesma dica e mesmo limite do servidor).
+  Widget _costSection() {
+    return Surface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const FormSection(
+            number: 4,
+            title: 'Custo',
+            description: 'Quanto a operação custou, para fechar o custo da safra.',
+          ),
+          _body([
+            _labeled(
+              'Custo da operação (R\$)',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppTextField(
+                    controller: _cost,
+                    hint: '0,00',
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                    onChanged: (_) => _touch(),
+                    validator: (v) => readCost(v).error,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Serviço, combustível, mão de obra e máquina. Os insumos do estoque com preço entram sozinhos ao finalizar.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                  ),
+                ],
+              ),
+              optional: true,
+            ),
           ]),
         ],
       ),

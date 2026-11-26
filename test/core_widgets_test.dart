@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:safralogic_mobile/core/theme/app_radii.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/core/widgets/app_alert.dart';
 import 'package:safralogic_mobile/core/widgets/confirm_dialog.dart';
@@ -25,6 +26,12 @@ void main() {
     expect(t.headlineMedium!.fontSize, 28);
     expect(t.headlineMedium!.height! * 28, closeTo(34, 0.001));
     expect(t.bodyLarge!.height! * 15, closeTo(24, 0.001));
+  });
+
+  test('raio do campo é o do web (--radius-controle, 8 px), igual ao do botão', () {
+    expect(AppRadii.field, 8);
+    final border = AppTheme.light().inputDecorationTheme.border as OutlineInputBorder;
+    expect(border.borderRadius, BorderRadius.circular(8));
   });
 
   testWidgets('botão principal 48, secundário 44', (tester) async {
@@ -85,6 +92,26 @@ void main() {
       home: const Scaffold(body: SizedBox(width: 300, child: DetailLine(label: 'Área', value: '12 ha'))),
     ));
     expect(tester.getTopLeft(find.text('12 ha')).dy, greaterThan(tester.getTopLeft(find.text('Área')).dy));
+  });
+
+  testWidgets('DetailLine estreito fica alinhado à esquerda mesmo dentro de Column centralizada', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: const Scaffold(
+        body: SizedBox(
+          width: 300,
+          child: Column(children: [
+            DetailLine(label: 'Data', value: '12/11/2026'),
+            DetailLine(label: 'Fazenda', value: 'Fazenda Boa Vista, setor norte'),
+          ]),
+        ),
+      ),
+    ));
+    // Rótulo e valor começam na borda esquerda, um por linha.
+    expect(tester.getTopLeft(find.text('Data')).dx, 0);
+    expect(tester.getTopLeft(find.text('12/11/2026')).dx, 0);
+    expect(tester.getTopLeft(find.text('Fazenda')).dx, 0);
+    expect(tester.getTopLeft(find.text('Fazenda Boa Vista, setor norte')).dx, 0);
   });
 
   testWidgets('StatusBadge escreve o estado', (tester) async {

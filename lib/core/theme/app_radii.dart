@@ -5,8 +5,9 @@ class AppRadii {
   /// Botão (`rounded-botao`) e selo "Opcional" (`rounded-controle`).
   static const double button = 8;
 
-  /// Campo de texto (`rounded-lg` do `input.tsx`).
-  static const double field = 10;
+  /// Campo de texto, no mesmo canto do botão (`--radius-controle`, 8 px do
+  /// `index.css` do web: "botão e campo no mesmo canto").
+  static const double field = 8;
 
   /// Superfície, cartão e aviso de tela (`rounded-cartao`).
   static const double surface = 16;
