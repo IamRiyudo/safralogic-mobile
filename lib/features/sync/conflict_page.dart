@@ -6,6 +6,7 @@ import '../../core/sync/conflict_resolver.dart';
 import '../../core/sync/pending_sends.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/surface.dart';
@@ -84,8 +85,15 @@ class _ConflictPageState extends State<ConflictPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          PageHeader(title: label.title, subtitle: label.subtitle),
+          PageHeader(title: label.title),
           const SizedBox(height: 16),
+          if (label.subtitle != null) ...[
+            Surface(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: DetailLine(label: 'Registro', value: label.subtitle),
+            ),
+            const SizedBox(height: 16),
+          ],
           const AppAlert(
             kind: AlertKind.warning,
             message: 'Este registro mudou no servidor antes de a sua alteração subir. Escolha, em cada campo, qual versão fica.',

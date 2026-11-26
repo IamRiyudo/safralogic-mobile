@@ -207,16 +207,7 @@ class _ReportsPageState extends State<ReportsPage> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
-              PageHeader(
-                title: 'Documentação e relatórios',
-                subtitle: _list.isFirstLoad || _list.error != null && _list.items.isEmpty
-                    ? null
-                    : _list.total == 0
-                        ? 'Nenhum relatório gerado ainda'
-                        : _list.total == 1
-                            ? '1 relatório gerado'
-                            : '${_list.total} relatórios gerados',
-              ),
+              const PageHeader(title: 'Documentação e relatórios'),
               const SizedBox(height: 16),
               Surface(
                 padding: const EdgeInsets.all(16),

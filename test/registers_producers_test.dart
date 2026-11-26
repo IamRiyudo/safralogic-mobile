@@ -202,11 +202,12 @@ void main() {
 
     Widget page() => host(ProducerPage(producerId: 1, repository: repos.producers, farms: repos.farms));
 
-    testWidgets('nova fazenda atualiza a contagem do topo da ficha', (tester) async {
+    testWidgets('nova fazenda atualiza a contagem do bloco Fazendas da ficha', (tester) async {
       await seedAna(tester);
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
-      expect(find.text('1 fazenda'), findsOneWidget);
+      expect(find.text('1 fazenda'), findsNothing); // nada sob o título
+      expect(find.textContaining(RegExp(r'Fazendas\s+1')), findsOneWidget);
 
       await tester.tap(find.text('Nova fazenda'));
       await tester.pumpAndSettle();
@@ -223,7 +224,7 @@ void main() {
       await tester.tap(find.text('Salvar fazenda'));
       await tester.pumpAndSettle();
 
-      expect(find.text('2 fazendas'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'Fazendas\s+2')), findsOneWidget);
     });
 
     testWidgets('mostra contato, fazendas do produtor e a contagem de talhões', (tester) async {

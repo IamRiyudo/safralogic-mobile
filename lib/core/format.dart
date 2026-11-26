@@ -52,3 +52,17 @@ String formatNumber(num? n) {
   final sign = n < 0 ? '-' : '';
   return decimals.isEmpty ? '$sign$whole' : '$sign$whole,$decimals';
 }
+
+/// 12.3456, 2 -> "12,35"; 1234.5, 2 -> "1.234,50" (casas fixas, vírgula decimal).
+String formatFixed(num n, int places) {
+  final parts = n.abs().toStringAsFixed(places).split('.');
+  final whole = parts[0].replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '.');
+  final sign = n < 0 && double.parse(n.abs().toStringAsFixed(places)) != 0 ? '-' : '';
+  return parts.length == 1 ? '$sign$whole' : '$sign$whole,${parts[1]}';
+}
+
+/// 1234.5 -> "R$ 1.234,50"
+String formatMoney(num n) {
+  final text = formatFixed(n, 2);
+  return text.startsWith('-') ? '-R\$ ${text.substring(1)}' : 'R\$ $text';
+}

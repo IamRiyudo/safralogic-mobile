@@ -179,7 +179,8 @@ void main() {
       );
 
       expect(find.text('Talhões'), findsOneWidget);
-      expect(find.textContaining('talhões, '), findsOneWidget);
+      // Antipadrão 24: nada de contagem sob o título.
+      expect(find.textContaining('talhões, '), findsNothing);
       expect(find.text('Talhão 1'), findsOneWidget);
       expect(find.textContaining('Atrasada, era'), findsOneWidget);
       expect(find.text('1 operação atrasada'), findsOneWidget);
@@ -219,7 +220,8 @@ void main() {
         ],
       ),
     );
-    expect(find.text('1 talhão, 1 ha no total'), findsOneWidget);
+    expect(find.text('Único'), findsWidgets);
+    expect(find.text('1 talhão, 1 ha no total'), findsNothing);
   });
 
   testPage('sem dados e sem sinal: erro inline com nova tentativa', (
@@ -242,7 +244,7 @@ void main() {
         ),
     ];
     await _pump(tester, const FieldsPage(), _snap(fields: many));
-    expect(find.textContaining('300 talhões'), findsOneWidget);
+    expect(find.textContaining('300 talhões'), findsNothing); // sem contagem sob o título
     expect(tester.takeException(), isNull);
   });
 
@@ -338,6 +340,31 @@ void main() {
     expect(find.text('Voltar para talhões'), findsOneWidget);
   });
 
+  testWidgets('visita que só espera envio (sem erro) não ganha seção e some do "Envio parado"', (tester) async {
+    final stack = VisitStack();
+    addTearDown(() async {
+      stack.pending.closeAccount();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      stack.pending.dispose();
+      await stack.local.close();
+    });
+    await tester.runAsync(() async {
+      await stack.local.seed('fields', {'id': 3, 'farmId': 1, 'identification': 'Talhão 1'});
+      await stack.repository().create(
+        fieldId: 3,
+        title: 'Visita offline',
+        date: DateTime(2026, 11, 4),
+        clientRequestId: 'k',
+      );
+      await stack.pending.start();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    });
+    await _pump(tester, const FieldPage(fieldId: 3), _snap(), pending: stack.pending);
+    expect(find.text('Aguardando envio'), findsNothing);
+    expect(find.text('Envio parado'), findsNothing);
+    expect(find.text('Tentar enviar de novo'), findsNothing);
+  });
+
   testWidgets(
     'visita com erro de envio: motivo escrito, tentar de novo e descartar com confirmação',
     (tester) async {
@@ -363,9 +390,9 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       });
       await _pump(tester, const FieldPage(fieldId: 3), _snap(), pending: stack.pending);
-      expect(find.text('Aguardando envio'), findsOneWidget);
+      expect(find.text('Aguardando envio'), findsNothing);
       expect(find.text('Nenhuma visita neste talhão'), findsNothing, reason: 'a lista não está vazia');
-      expect(find.text('Envio parado'), findsOneWidget);
+      expect(find.text('Envio parado'), findsNWidgets(2), reason: 'o título da seção e o selo da visita');
       expect(find.text('Foto grande demais.'), findsOneWidget);
       await tester.ensureVisible(find.text('Descartar visita'));
       await tester.pump();

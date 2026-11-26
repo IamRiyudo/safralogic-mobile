@@ -198,11 +198,12 @@ class _SoilReviewPageState extends State<SoilReviewPage> {
         children: [
           Semantics(
             header: true,
-            child: PageHeader(
-              title: analysis.fileName,
-              subtitle: analysis.labName,
-            ),
+            child: PageHeader(title: analysis.fileName),
           ),
+          if ((analysis.labName ?? '').isNotEmpty) ...[
+            const SizedBox(height: 8),
+            DetailLine(label: 'Laboratório', value: analysis.labName),
+          ],
           const SizedBox(height: 12),
           StatusBadge(
             reviewed == null ? 'Lido pela IA, ainda não revisado' : 'Revisado em ${formatDate(reviewed)}',

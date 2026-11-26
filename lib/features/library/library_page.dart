@@ -122,14 +122,13 @@ class _LibraryPageState extends State<LibraryPage> {
       body: ListenableBuilder(
         listenable: _list,
         builder: (context, _) {
-          final subtitle = _subtitle();
           return RefreshIndicator(
             onRefresh: _list.refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                PageHeader(title: 'Biblioteca agrícola', subtitle: subtitle),
+                const PageHeader(title: 'Biblioteca agrícola'),
                 const SizedBox(height: 16),
                 if (_error != null) ...[
                   AppAlert(message: _error!),
@@ -146,12 +145,12 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  String? _subtitle() {
-    if (_list.isFirstLoad) return null;
-    if (_list.error != null && _list.items.isEmpty) return null;
-    final filtered = _type != null || _query.isNotEmpty;
-    if (_list.total == 0) return filtered ? 'Nenhum item com esse filtro' : 'Nenhum item cadastrado ainda';
-    return _list.total == 1 ? '1 item no catálogo' : '${_list.total} itens no catálogo';
+  /// A contagem só aparece junto da busca ou do filtro, onde ajuda a decidir.
+  String? _foundCount() {
+    if (_list.isFirstLoad || (_list.error != null && _list.items.isEmpty)) return null;
+    if (_type == null && _query.isEmpty) return null;
+    if (_list.total == 0) return 'Nenhum item com esse filtro';
+    return _list.total == 1 ? '1 item encontrado' : '${_list.total} itens encontrados';
   }
 
   Widget _tools() {
@@ -178,6 +177,13 @@ class _LibraryPageState extends State<LibraryPage> {
                 TypeChoice(label: t.label, selected: _type == t, onTap: () => _setType(t)),
             ],
           ),
+          if (_foundCount() != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _foundCount()!,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textoSecundario),
+            ),
+          ],
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _edit,

@@ -86,15 +86,18 @@ class AppAlert extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: look.fg),
                   ),
                   if (action != null && onAction != null)
-                    TextButton(
-                      onPressed: onAction,
-                      style: TextButton.styleFrom(
-                        foregroundColor: look.fg,
-                        padding: EdgeInsets.zero,
-                        alignment: Alignment.centerLeft,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: OutlinedButton(
+                        onPressed: onAction,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          foregroundColor: look.fg,
+                          backgroundColor: AppColors.cartao,
+                          side: BorderSide(color: look.base),
+                        ),
+                        child: Text(action),
                       ),
-                      child: Text(action),
                     ),
                 ],
               ),

@@ -171,7 +171,8 @@ class MonthCalendar extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-              child: TextButton.icon(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                 onPressed: () => onSelect(dateOnly(today)),
                 icon: const Icon(LucideIcons.calendarCheck, size: 16),
                 label: const Text('Ir para hoje'),

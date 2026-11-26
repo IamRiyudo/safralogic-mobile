@@ -12,6 +12,8 @@ import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
 import '../common/error_text.dart';
 import 'cycle_models.dart';
+import 'cycle_result_page.dart';
+import 'cycle_results_repository.dart';
 import 'cycles_repository.dart';
 
 /// Aba Safras da ficha do talhão (`PainelCiclo` do web): iniciar, encerrar e
@@ -22,11 +24,19 @@ class CyclesTab extends StatefulWidget {
     super.key,
     required this.fieldId,
     required this.culture,
+    this.fieldArea,
     this.repository,
+    this.results,
     this.onChanged,
   });
 
   final int fieldId;
+
+  /// Área do talhão em hectares: limita a área colhida no lançamento da colheita.
+  final double? fieldArea;
+
+  /// Troca nos testes; por padrão lê o resultado e o comparativo da API do app.
+  final CycleResultsRepository? results;
 
   /// Cultura atual do talhão: sem ela o servidor recusa iniciar a safra (422).
   final String? culture;
@@ -44,6 +54,8 @@ class CyclesTab extends StatefulWidget {
 class _CyclesTabState extends State<CyclesTab> {
   CyclesRepository? _repo;
   List<Cycle>? _cycles;
+  List<CycleResult>? _comparison;
+  Object? _comparisonError;
   Object? _loadError;
   String? _actionError;
   bool _busy = false;
@@ -56,16 +68,62 @@ class _CyclesTabState extends State<CyclesTab> {
     if (_cycles == null && _loadError == null) _load();
   }
 
+  /// A API para o resultado: nos testes sem escopo, o comparativo não aparece.
+  CycleResultsRepository? get _results {
+    final given = widget.results;
+    if (given != null) return given;
+    final scope = context.getInheritedWidgetOfExactType<AppScope>();
+    return scope == null ? null : CycleResultsRepository(scope.api.dio);
+  }
+
   Future<void> _load() async {
     setState(() => _loadError = null);
     try {
       final list = await _repository.ofField(widget.fieldId);
       if (!mounted) return;
       setState(() => _cycles = list);
+      if (list.length >= 2) _loadComparison();
     } on Exception catch (e) {
       if (!mounted) return;
       setState(() => _loadError = e);
     }
+  }
+
+  /// O comparativo vem do servidor (que faz a conta); sem sinal, só ele some e avisa.
+  Future<void> _loadComparison() async {
+    final repo = _results;
+    if (repo == null) return;
+    setState(() {
+      _comparison = null;
+      _comparisonError = null;
+    });
+    try {
+      final list = await repo.ofField(widget.fieldId);
+      if (!mounted) return;
+      setState(() => _comparison = list);
+    } on Exception catch (e) {
+      if (!mounted) return;
+      setState(() => _comparisonError = e);
+    }
+  }
+
+  Future<void> _openResult(Cycle cycle) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CycleResultPage(
+          cycle: cycle,
+          fieldId: widget.fieldId,
+          fieldArea: widget.fieldArea,
+          cycles: _repo,
+          results: widget.results,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    final list = await _repository.ofField(widget.fieldId);
+    if (!mounted) return;
+    setState(() => _cycles = list);
+    if (list.length >= 2) _loadComparison();
   }
 
   Cycle? get _active => _cycles?.where((c) => c.active).firstOrNull;
@@ -196,6 +254,7 @@ class _CyclesTabState extends State<CyclesTab> {
               for (final c in [...cycles]..sort(_activeFirst))
                 ListRow(
                   title: c.name,
+                  onTap: () => _openResult(c),
                   subtitle: c.active
                       ? 'Desde ${formatDate(c.startDate)}'
                       : '${formatDate(c.startDate)} a ${c.endDate == null ? 'sem data' : formatDate(c.endDate!)}',
@@ -214,8 +273,66 @@ class _CyclesTabState extends State<CyclesTab> {
                 ),
             ],
           ),
+        if (cycles.length >= 2 && _results != null) ..._comparisonSection(),
       ],
     );
+  }
+
+  List<Widget> _comparisonSection() {
+    final texts = Theme.of(context).textTheme;
+    final list = _comparison;
+    final Widget content;
+    if (_comparisonError != null) {
+      content = Padding(
+        padding: const EdgeInsets.all(16),
+        child: AppAlert(
+          message: errorText(_comparisonError!, 'Não deu para carregar o comparativo das safras.'),
+          actionLabel: 'Tentar de novo',
+          onAction: _loadComparison,
+        ),
+      );
+    } else if (list == null) {
+      content = const Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(children: [Skeleton(height: 48), SizedBox(height: 12), Skeleton(height: 48)]),
+      );
+    } else if (list.length < 2) {
+      return const [];
+    } else {
+      content = Column(
+        children: [
+          for (final r in list)
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.divisoria))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(r.name, style: texts.titleMedium),
+                  if ((r.culture ?? '').isNotEmpty)
+                    Text(r.culture!, style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario)),
+                  const SizedBox(height: 4),
+                  DetailLine(
+                    label: 'Produtividade',
+                    value: r.productivityBagsPerHectare == null ? '—' : '${formatFixed(r.productivityBagsPerHectare!, 2)} sc/ha',
+                  ),
+                  DetailLine(
+                    label: 'Custo por hectare',
+                    value: r.costPerHectare == null ? '—' : formatMoney(r.costPerHectare!),
+                  ),
+                  DetailLine(label: 'Custo por saca', value: r.costPerBag == null ? '—' : formatMoney(r.costPerBag!)),
+                  DetailLine(label: 'Receita', value: r.grossRevenue == null ? '—' : formatMoney(r.grossRevenue!)),
+                  DetailLine(
+                    label: 'Lucro',
+                    value: r.operationalProfit == null ? '—' : formatMoney(r.operationalProfit!),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+    return [const SurfaceTitle('Comparar safras'), content];
   }
 
   static int _activeFirst(Cycle a, Cycle b) {

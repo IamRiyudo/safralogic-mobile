@@ -111,7 +111,7 @@ void main() {
         await _settle(tester);
 
         expect(find.text('Documentação e relatórios'), findsOneWidget);
-        expect(find.text('2 relatórios gerados'), findsOneWidget);
+        expect(find.text('2 relatórios gerados'), findsNothing); // sem contagem sob o título
         expect(find.text('Relatório de Visita Técnica'), findsOneWidget);
         expect(find.text('Relatório de Safra Completa'), findsOneWidget);
         expect(find.textContaining('Talhão 1, Fazenda Boa Vista'), findsOneWidget);
@@ -136,7 +136,7 @@ void main() {
       await pumpWithLocal(tester, ReportsPage(repository: env.repo), env.local, agenda: env.agenda);
       await _settle(tester);
 
-      expect(find.text('Nenhum relatório gerado ainda'), findsNWidgets(2)); // subtítulo e vazio
+      expect(find.text('Nenhum relatório gerado ainda'), findsOneWidget); // só o estado vazio
       expect(find.text('Gerar o primeiro'), findsOneWidget);
     });
 

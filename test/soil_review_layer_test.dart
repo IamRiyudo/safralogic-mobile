@@ -58,7 +58,8 @@ void main() {
   testWidgets('mostra título, origem no PDF, seções numeradas e os valores como o laudo imprime', (tester) async {
     await _pump(tester);
     expect(find.text('Camada 0–20 cm'), findsOneWidget);
-    expect(find.text('No PDF: Página 1, linha "0-20 cm"'), findsOneWidget);
+    expect(find.text('No PDF'), findsOneWidget);
+    expect(find.text('Página 1, linha "0-20 cm"'), findsOneWidget);
     expect(find.text('Complexo de troca'), findsOneWidget);
     expect(find.text('Demais teores'), findsOneWidget);
     // Cálcio como impresso (25 mmolc/dm³), com o equivalente gravado logo abaixo.

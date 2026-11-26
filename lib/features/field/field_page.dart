@@ -111,10 +111,11 @@ class _FieldPageState extends State<FieldPage> {
   ) {
     final agenda = scope.agenda;
     final operations = agenda.operationsOf(field.id);
-    // A visita nova que espera envio aparece só em "Aguardando envio", como antes.
+    // O envio é automático: a visita que só espera aparece normal na lista. A que
+    // parou (recusa ou conflito) precisa da pessoa e fica em "Envio parado".
     final pending = [
       for (final i in scope.pending.items)
-        if (i.isVisitUpload && i.data['fieldId'] == field.id && (i.kind == OutboxKinds.create || i.stopped)) i,
+        if (i.isVisitUpload && i.data['fieldId'] == field.id && i.stopped) i,
     ];
     final hidden = {for (final i in pending) if (i.kind == OutboxKinds.create) ...i.ids};
     final visits = agenda.visitsOf(field.id).where((v) => !hidden.contains(v.id)).toList();
@@ -122,10 +123,7 @@ class _FieldPageState extends State<FieldPage> {
     final crop = field.currentCrop ?? 'Sem cultura';
 
     return [
-      PageHeader(
-        title: field.identification,
-        subtitle: farm == null ? crop : '$crop, na ${farm.name}',
-      ),
+      PageHeader(title: field.identification),
       if (agenda.sync == SyncState.offline ||
           agenda.sync == SyncState.error) ...[
         const SizedBox(height: 16),
@@ -140,7 +138,7 @@ class _FieldPageState extends State<FieldPage> {
         ),
       ],
       const SizedBox(height: 24),
-      _Summary(field: field, situation: situation),
+      _Summary(field: field, situation: situation, crop: crop, farmName: farm?.name),
       const SizedBox(height: 24),
       Surface(
         child: Column(
@@ -158,6 +156,7 @@ class _FieldPageState extends State<FieldPage> {
               _Tab.cycles => CyclesTab(
                 fieldId: field.id,
                 culture: field.currentCrop,
+                fieldArea: field.area,
               ),
               _Tab.soil => SoilTab(
                 fieldId: field.id,
@@ -182,9 +181,13 @@ class _FieldPageState extends State<FieldPage> {
 /// operações já foram feitas. No celular a próxima operação vem primeiro (é a
 /// que pede ação) e área e progresso dividem a linha de baixo.
 class _Summary extends StatelessWidget {
-  const _Summary({required this.field, required this.situation});
+  const _Summary({required this.field, required this.situation, required this.crop, this.farmName});
 
   final Field field;
+
+  /// Cultura e fazenda moram dentro da caixa, em rótulo e valor, e não sob o título.
+  final String crop;
+  final String? farmName;
   final FieldSituation situation;
 
   @override
@@ -314,6 +317,17 @@ class _Summary extends StatelessWidget {
       ),
     );
 
+    final identityCell = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DetailLine(label: 'Cultura', value: crop),
+          DetailLine(label: 'Fazenda', value: farmName),
+        ],
+      ),
+    );
+
     return Semantics(
       container: true,
       label: 'Resumo do talhão',
@@ -329,6 +343,8 @@ class _Summary extends StatelessWidget {
                   areaCell,
                   const Divider(),
                   doneCell,
+                  const Divider(),
+                  identityCell,
                 ],
               );
             }
@@ -347,6 +363,8 @@ class _Summary extends StatelessWidget {
                     ],
                   ),
                 ),
+                const Divider(),
+                identityCell,
               ],
             );
           },
@@ -532,7 +550,7 @@ class _VisitsTab extends StatelessWidget {
         ),
         if (pending.isNotEmpty) ...[
           const Divider(),
-          const GroupHeader('Aguardando envio'),
+          const GroupHeader('Envio parado'),
           const Divider(),
           RowList(children: [for (final p in pending) _PendingRow(visit: p)]),
         ],

@@ -89,8 +89,10 @@ class _HomePageState extends State<HomePage> {
           final overdue = agenda.overdue;
           final forToday = [...overdue, ...agenda.today];
           final upcoming = agenda.upcoming;
-          final waiting = scope.pending.items;
-          // A visita nova que espera envio aparece só em "Aguardando envio", como antes.
+          // O envio é automático: o pedido que só espera não ganha seção. Só o que
+          // parou (recusa ou conflito) precisa da pessoa e aparece em "Envio parado".
+          final waiting = [for (final p in scope.pending.items) if (p.stopped) p];
+          // A visita nova que parou aparece só em "Envio parado"; a que espera, na lista.
           final hidden = {for (final p in waiting) if (p.isVisitUpload && p.kind == OutboxKinds.create) ...p.ids};
           final visits = agenda.openVisits.where((v) => !hidden.contains(v.id)).toList();
           final loading =
@@ -111,10 +113,7 @@ class _HomePageState extends State<HomePage> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                PageHeader(
-                  title: 'Agendamento',
-                  subtitle: fullDateLabel(DateTime.now()),
-                ),
+                const PageHeader(title: 'Agendamento'),
                 const SizedBox(height: 24),
                 Surface(
                   padding: const EdgeInsets.all(16),
@@ -189,7 +188,7 @@ class _HomePageState extends State<HomePage> {
                   ],
                   if (waiting.isNotEmpty) ...[
                     SectionBlock(
-                      title: 'Aguardando envio',
+                      title: 'Envio parado',
                       count: waiting.length,
                       child: Surface(
                         child: RowList(

@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_alert.dart';
+import '../../../core/widgets/list_rows.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/form_parts.dart';
 import '../../../core/widgets/page_header.dart';
@@ -274,7 +275,11 @@ class _SoilLayerPageState extends State<SoilLayerPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PageHeader(title: layerTitle(_layer), subtitle: origin == null ? null : 'No PDF: $origin'),
+          PageHeader(title: layerTitle(_layer)),
+          if (origin != null) ...[
+            const SizedBox(height: 8),
+            DetailLine(label: 'No PDF', value: origin),
+          ],
           const SizedBox(height: 12),
           StatusBadge(
             situation.label,

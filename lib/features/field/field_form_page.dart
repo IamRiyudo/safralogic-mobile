@@ -318,9 +318,9 @@ Future<bool> deleteFieldWithConfirm(
         title: const Text('Não foi possível excluir'),
         content: AppAlert(message: errorText(e, 'Não foi possível excluir o talhão.')),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44)),
             child: const Text('Entendi'),
           ),
         ],

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../app_scope.dart';
 import '../../core/api/api_client.dart';
 import '../../core/widgets/app_alert.dart';
+import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/form_parts.dart';
@@ -33,15 +34,23 @@ class ProfilePage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            PageHeader(
-              title: 'Meu perfil',
-              subtitle: role == null ? name : '$name, $role',
-            ),
+            const PageHeader(title: 'Meu perfil'),
             const SizedBox(height: 24),
             Surface(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SurfaceTitle('Conta'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DetailLine(label: 'Nome', value: name),
+                        DetailLine(label: 'Papel', value: role),
+                      ],
+                    ),
+                  ),
                   const SurfaceTitle('E-mail'),
                   _EmailForm(userId: user?.id ?? '', email: user?.email ?? ''),
                   const SurfaceTitle('Senha'),

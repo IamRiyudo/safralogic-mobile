@@ -468,6 +468,9 @@ class AuthLink extends StatelessWidget {
       onPressed: onPressed,
       style: TextButton.styleFrom(
         foregroundColor: color,
+        // Link de texto da tela de acesso, como o do web: fora do botão com forma.
+        backgroundColor: Colors.transparent,
+        side: BorderSide.none,
         minimumSize: const Size(0, 44),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,

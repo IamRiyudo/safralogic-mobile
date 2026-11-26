@@ -94,10 +94,14 @@ class Operation {
     this.grainMoisture,
     this.destination,
     this.cycleId,
+    this.cost,
   });
 
   final int id;
   final int fieldId;
+
+  /// Custo total em R$; nulo quando não foi informado (não é zero).
+  final double? cost;
 
   /// Ciclo da operação. A edição (PUT) precisa devolvê-lo: sem ele o backend
   /// desliga a operação do ciclo.
@@ -133,12 +137,14 @@ class Operation {
         grainMoisture: _num(j['grainMoisture']),
         destination: j['destination'] as String?,
         cycleId: int.tryParse('${j['cycleId']}'),
+        cost: _num(j['cost']),
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'fieldId': fieldId,
         'cycleId': cycleId,
+        'cost': cost,
         'type': type.code,
         'status': pending ? 'PENDING' : 'COMPLETED',
         'date': date.toIso8601String().substring(0, 10),

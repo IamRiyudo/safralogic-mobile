@@ -26,7 +26,12 @@ void main() {
     final backend = FakeBackend((r) => FakeReply(500));
     await _open(tester, local, backend, offline: true);
 
-    expect(find.text('Maria Souza, agrônomo'), findsOneWidget);
+    // Nome e papel moram dentro da caixa, em rótulo e valor, e não sob o título.
+    expect(find.text('Maria Souza, agrônomo'), findsNothing);
+    expect(find.text('Nome'), findsOneWidget);
+    expect(find.text('Maria Souza'), findsOneWidget);
+    expect(find.text('Papel'), findsOneWidget);
+    expect(find.text('agrônomo'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'maria@exemplo.com'), findsOneWidget);
     expect(backend.requests, isEmpty);
   });
