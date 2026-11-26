@@ -78,6 +78,7 @@ Future<(FakeBackend, _FakeAgenda)> _pump(
 Operation _operation({
   bool pending = true,
   OperationType type = OperationType.harvesting,
+  double? cost,
 }) => Operation(
   id: 5,
   fieldId: 1,
@@ -92,6 +93,7 @@ Operation _operation({
   estimatedYield: 62.5,
   grainMoisture: 13,
   destination: 'Cooperativa',
+  cost: cost,
 );
 
 void main() {
@@ -294,6 +296,31 @@ void main() {
     await tester.tap(find.text('Tentar de novo'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(backend.requests.length, greaterThan(before));
+  });
+
+  testWidgets('operação com custo mostra o valor e oferece corrigir, também depois de concluída', (tester) async {
+    await _pump(
+      tester,
+      OperationDetailPage(operation: _operation(pending: false, cost: 1533.95)),
+    );
+    tester.view.physicalSize = const Size(390, 2400);
+    await tester.pump();
+    expect(find.text('Custo'), findsOneWidget);
+    expect(find.text('R\$ 1.533,95'), findsOneWidget);
+    expect(find.text('Alterar custo'), findsOneWidget);
+    expect(find.text('Informar custo'), findsNothing);
+  });
+
+  testWidgets('operação sem custo não inventa valor e oferece informar o custo', (tester) async {
+    await _pump(tester, OperationDetailPage(operation: _operation()));
+    tester.view.physicalSize = const Size(390, 2400);
+    await tester.pump();
+    expect(find.text('Custo'), findsNothing);
+    expect(find.text('Informar custo'), findsOneWidget);
+    await tester.tap(find.text('Informar custo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Custo da operação'), findsWidgets);
+    expect(find.text('Salvar custo'), findsOneWidget);
   });
 }
 

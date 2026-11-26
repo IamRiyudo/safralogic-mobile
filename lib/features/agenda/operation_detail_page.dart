@@ -13,6 +13,7 @@ import '../../core/widgets/status_badge.dart';
 import '../../core/widgets/surface.dart';
 import '../common/error_text.dart';
 import '../field/field_page.dart';
+import '../cycles/operation_cost_pages.dart';
 import '../operations/operation_form_page.dart';
 import '../operations/operations_service.dart';
 import '../operations/reschedule_sheet.dart';
@@ -85,6 +86,20 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => OperationFormPage(operation: widget.operation),
+      ),
+    );
+    if (saved == true && mounted) Navigator.of(context).pop();
+  }
+
+  /// O custo vale também para operação concluída: troca só o custo, sem reabrir.
+  Future<void> _custo() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => OperationCostFormPage(
+          operationId: widget.operation.id,
+          title: widget.operation.type.label,
+          currentCost: widget.operation.cost,
+        ),
       ),
     );
     if (saved == true && mounted) Navigator.of(context).pop();
@@ -172,6 +187,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
       ('Área', o.area == null ? null : '${formatNumber(o.area)} ha'),
       ('Equipamento', o.equipment),
       ('Operador', o.operator),
+      ('Custo', o.cost == null ? null : formatMoney(o.cost!)),
     ]);
 
     return Scaffold(
@@ -237,6 +253,7 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ...detailLines([
                       ('Fazenda', farm?.name),
@@ -306,6 +323,12 @@ class _OperationDetailPageState extends State<OperationDetailPage> {
                 ),
                 const Divider(),
               ],
+              ListRow(
+                title: o.cost == null ? 'Informar custo' : 'Alterar custo',
+                leading: const Icon(LucideIcons.wallet, size: 16, color: AppColors.textoSecundario),
+                onTap: _salvando ? null : _custo,
+              ),
+              const Divider(),
               ListRow(
                 title: 'Excluir operação',
                 leading: const Icon(LucideIcons.trash2, size: 16, color: AppColors.erroForte),

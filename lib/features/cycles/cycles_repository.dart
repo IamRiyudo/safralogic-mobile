@@ -63,6 +63,47 @@ class CyclesRepository {
     );
     return Cycle.fromJson(data);
   }
+
+  /// Lança ou corrige a colheita (PUT `/cycles/{id}/harvest`). Sem área, o servidor
+  /// usa a do talhão; sem preço, a safra segue sem receita.
+  Future<Cycle> recordHarvest(int cycleId, {required double bags, double? areaHectares, double? salePricePerBag}) async {
+    final body = {
+      'harvestedBags': bags,
+      'harvestedAreaHectares': ?areaHectares,
+      'salePricePerBag': ?salePricePerBag,
+    };
+    final data = {
+      ...?await _local.byId('cycles', cycleId),
+      'harvestedBags': bags,
+      'harvestedAreaHectares': areaHectares,
+      'salePricePerBag': salePricePerBag,
+    };
+    await _local.update(
+      'cycles',
+      cycleId,
+      data: data,
+      kind: 'harvest',
+      request: SyncRequest(method: 'PUT', path: '/cycles/${await _local.refOf('cycles', cycleId)}/harvest', body: body),
+    );
+    return Cycle.fromJson(data);
+  }
+
+  /// Informa, corrige ou apaga (`null`) o preço esperado da saca.
+  Future<Cycle> changeExpectedPrice(int cycleId, double? price) async {
+    final data = {...?await _local.byId('cycles', cycleId), 'expectedSalePricePerBag': price};
+    await _local.update(
+      'cycles',
+      cycleId,
+      data: data,
+      kind: 'expectedPrice',
+      request: SyncRequest(
+        method: 'PATCH',
+        path: '/cycles/${await _local.refOf('cycles', cycleId)}/expected-price',
+        body: {'expectedSalePricePerBag': price},
+      ),
+    );
+    return Cycle.fromJson(data);
+  }
 }
 
 /// O nome que o servidor gera (`GenerateCycleName`): a safra vira em julho.

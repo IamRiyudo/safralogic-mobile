@@ -80,6 +80,9 @@ class PendingLabel {
       OutboxKinds.photo => 'Enviar fotos da',
       'finalize' => 'Finalizar',
       'reopen' => 'Reabrir',
+      'harvest' => 'Lançar colheita da',
+      'expectedPrice' => 'Informar preço esperado da',
+      'cost' => 'Informar custo da',
       final other => other.isEmpty ? 'Alterar' : '${other[0].toUpperCase()}${other.substring(1)}',
     };
     return PendingLabel('$verb $noun', _subtitleOf(item));
