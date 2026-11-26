@@ -368,27 +368,24 @@ class _Assumptions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: AppColors.apoio60, borderRadius: BorderRadius.circular(10)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(LucideIcons.info, size: 14, color: AppColors.textoSecundario),
-              const SizedBox(width: 6),
-              Expanded(child: Text('O que foi assumido', style: texts.labelLarge)),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 24),
+        Row(
+          children: [
+            const Icon(LucideIcons.info, size: 14, color: AppColors.textoSecundario),
+            const SizedBox(width: 6),
+            Expanded(child: Text('O que foi assumido', style: texts.labelLarge)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        for (final a in items)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(a, style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario)),
           ),
-          const SizedBox(height: 4),
-          for (final a in items)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(a, style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario)),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }
