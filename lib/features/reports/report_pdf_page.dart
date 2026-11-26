@@ -129,13 +129,10 @@ class _ReportPdfPageState extends State<ReportPdfPage> {
     }
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Surface(
-        padding: const EdgeInsets.all(16),
-        child: AppAlert(
-          message: _message(_error!),
-          actionLabel: 'Tentar de novo',
-          onAction: _load,
-        ),
+      child: AppAlert(
+        message: _message(_error!),
+        actionLabel: 'Tentar de novo',
+        onAction: _load,
       ),
     );
   }
