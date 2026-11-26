@@ -214,13 +214,10 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     }
     if (_list.items.isEmpty && _list.error != null) {
-      return Surface(
-        padding: const EdgeInsets.all(16),
-        child: AppAlert(
-          message: errorText(_list.error!, 'Não deu para carregar a biblioteca agrícola.'),
-          actionLabel: 'Tentar de novo',
-          onAction: _list.refresh,
-        ),
+      return AppAlert(
+        message: errorText(_list.error!, 'Não deu para carregar a biblioteca agrícola.'),
+        actionLabel: 'Tentar de novo',
+        onAction: _list.refresh,
       );
     }
     if (_list.items.isEmpty) {
