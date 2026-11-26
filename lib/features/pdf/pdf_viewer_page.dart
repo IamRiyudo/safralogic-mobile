@@ -82,13 +82,10 @@ class _PdfViewerPageState extends State<PdfViewerPage> {
           : _error != null
               ? Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Surface(
-                    padding: const EdgeInsets.all(16),
-                    child: AppAlert(
-                      message: errorText(_error!, 'Não deu para abrir o PDF.'),
-                      actionLabel: 'Tentar de novo',
-                      onAction: _load,
-                    ),
+                  child: AppAlert(
+                    message: errorText(_error!, 'Não deu para abrir o PDF.'),
+                    actionLabel: 'Tentar de novo',
+                    onAction: _load,
                   ),
                 )
               : const Padding(
