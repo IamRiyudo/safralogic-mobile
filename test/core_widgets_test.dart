@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:safralogic_mobile/core/theme/app_radii.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 import 'package:safralogic_mobile/core/widgets/app_alert.dart';
 import 'package:safralogic_mobile/core/widgets/confirm_dialog.dart';
@@ -25,6 +26,12 @@ void main() {
     expect(t.headlineMedium!.fontSize, 28);
     expect(t.headlineMedium!.height! * 28, closeTo(34, 0.001));
     expect(t.bodyLarge!.height! * 15, closeTo(24, 0.001));
+  });
+
+  test('raio do campo é o do web (--radius-controle, 8 px), igual ao do botão', () {
+    expect(AppRadii.field, 8);
+    final border = AppTheme.light().inputDecorationTheme.border as OutlineInputBorder;
+    expect(border.borderRadius, BorderRadius.circular(8));
   });
 
   testWidgets('botão principal 48, secundário 44', (tester) async {
