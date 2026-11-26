@@ -245,13 +245,10 @@ class _ReportsPageState extends State<ReportsPage> {
       );
     }
     if (_list.items.isEmpty && _list.error != null) {
-      return Surface(
-        padding: const EdgeInsets.all(16),
-        child: AppAlert(
-          message: errorText(_list.error!, 'Não deu para carregar os relatórios.'),
-          actionLabel: 'Tentar de novo',
-          onAction: _list.refresh,
-        ),
+      return AppAlert(
+        message: errorText(_list.error!, 'Não deu para carregar os relatórios.'),
+        actionLabel: 'Tentar de novo',
+        onAction: _list.refresh,
       );
     }
     if (_list.items.isEmpty) {
