@@ -8,7 +8,10 @@ import '../../core/widgets/app_alert.dart';
 import '../../core/widgets/list_rows.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/surface.dart';
+import '../agenda/models.dart';
 import '../common/error_text.dart';
+import '../field/field_form_page.dart';
+import '../field/field_repository.dart';
 import 'cycle_models.dart';
 import 'cycle_pendencies.dart';
 import 'cycle_results_repository.dart';
@@ -35,6 +38,7 @@ class CycleResultPage extends StatefulWidget {
     this.cycles,
     this.results,
     this.costs,
+    this.fields,
   });
 
   final Cycle cycle;
@@ -43,6 +47,7 @@ class CycleResultPage extends StatefulWidget {
   final CyclesRepository? cycles;
   final CycleResultsRepository? results;
   final OperationCostRepository? costs;
+  final FieldRepository? fields;
 
   @override
   State<CycleResultPage> createState() => _CycleResultPageState();
@@ -95,8 +100,25 @@ class _CycleResultPageState extends State<CycleResultPage> {
         PendencyKind.cost => _open(OperationCostListPage(cycle: _cycle, repository: widget.costs)),
         PendencyKind.harvest || PendencyKind.price => _openHarvest(),
         PendencyKind.expectedPrice => _open(ExpectedPricePage(cycle: _cycle, repository: widget.cycles)),
-        PendencyKind.area => null,
+        PendencyKind.area => _editField(),
       };
+
+  /// A área do talhão se corrige no formulário do talhão, como no web. Salvou,
+  /// a conta é refeita.
+  Future<void> _editField() async {
+    final repo = widget.fields ?? FieldRepository(AppScope.of(context).local);
+    final field = await repo.find(widget.fieldId);
+    if (field == null || !mounted) return;
+    final saved = await Navigator.of(context).push<Field>(
+      MaterialPageRoute<Field>(builder: (_) => FieldFormPage(field: field, repository: widget.fields)),
+    );
+    if (saved == null || !mounted) return;
+    setState(() {
+      _wroteHere = true;
+      _result = null;
+    });
+    _load();
+  }
 
   void _openHarvest() =>
       _open(HarvestFormPage(cycle: _cycle, fieldArea: widget.fieldArea, repository: widget.cycles));
@@ -106,6 +128,7 @@ class _CycleResultPageState extends State<CycleResultPage> {
     PendencyKind.harvest: 'Lançar colheita',
     PendencyKind.price: 'Informar preço',
     PendencyKind.expectedPrice: 'Informar preço esperado',
+    PendencyKind.area: 'Editar talhão',
   };
 
   @override

@@ -173,6 +173,7 @@ void main() {
         cycles: repos.cycles,
         results: CycleResultsRepository(dioOn(backend)),
         costs: OperationCostRepository(local.data),
+        fields: repos.fields,
       )));
       return backend;
     }
@@ -227,6 +228,23 @@ void main() {
       expect(find.text('Informar preço esperado'), findsOneWidget);
       expect(find.text('—'), findsWidgets);
       expect(find.text('Corrigir colheita'), findsNothing);
+    });
+
+    testWidgets('pendência de área leva ao formulário do talhão e refaz a conta ao salvar', (tester) async {
+      var calls = 0;
+      await open(tester, handler: (_) {
+        calls++;
+        return FakeReply(200, resultJson(extra: calls == 1 ? {'areaHectares': null, 'costPerHectare': null} : {}));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Informe a área do talhão'), findsOneWidget);
+      await tester.tap(find.text('Editar talhão'));
+      await tester.pumpAndSettle();
+      expect(find.text('Salvar talhão'), findsOneWidget);
+      await tester.tap(find.text('Salvar talhão'));
+      await tester.pumpAndSettle();
+      expect(calls, 2);
+      expect(find.text('Informe a área do talhão'), findsNothing);
     });
 
     testWidgets('safra encerrada não oferece ação, só diz o que faltou', (tester) async {
