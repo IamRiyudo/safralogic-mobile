@@ -9,6 +9,12 @@ class FieldRepository {
 
   final LocalData _local;
 
+  /// O talhão como está no aparelho, ou nulo se não existe mais.
+  Future<Field?> find(int id) async {
+    final data = await _local.byId('fields', id);
+    return data == null ? null : Field.fromJson(data);
+  }
+
   /// Na edição a fazenda não muda (`UpdateFieldRequest` não tem `farmId`).
   Future<Field> save({
     int? id,

@@ -339,11 +339,13 @@ class _SoilLayerPageState extends State<SoilLayerPage> {
               Row(
                 children: [
                   if (changed > 0) ...[
-                    OutlinedButton(
-                      key: const Key('review-discard'),
-                      onPressed: _saving ? null : _discard,
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-                      child: const Text('Descartar'),
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const Key('review-discard'),
+                        onPressed: _saving ? null : _discard,
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+                        child: const Text('Descartar'),
+                      ),
                     ),
                     const SizedBox(width: 8),
                   ],

@@ -115,9 +115,12 @@ class _ConflictPageState extends State<ConflictPage> {
             ),
             const SizedBox(height: 16),
           ],
-          FilledButton(
-            onPressed: _busy ? null : _confirm,
-            child: Text(_actionLabel),
+          Surface(
+            padding: const EdgeInsets.all(16),
+            child: FilledButton(
+              onPressed: _busy ? null : _confirm,
+              child: Text(_actionLabel),
+            ),
           ),
         ],
       ),

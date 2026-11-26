@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -31,11 +32,27 @@ void main() {
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
 
+  /// Espera a condição ficar verdadeira (até 5 s), em vez de um tempo fixo:
+  /// com a máquina carregada, 20 ms não bastam para o pedido chegar.
+  Future<void> until(FutureOr<bool> Function() condition) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (!await condition()) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail('condição não ficou verdadeira em 5 s');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
+  /// O pedido de número [count] chegou ao backend falso.
+  Future<void> untilRequests(int count) =>
+      until(() => backend.requests.length >= count);
+
   test(
     'manda corpo no contrato do backend, pede stream e junta a resposta',
     () async {
       final done = chat.send('Calcule a calagem');
-      await settle();
+      await untilRequests(1);
 
       final req = backend.requests.single.options;
       expect(req.path, '/ai/stream');
@@ -73,7 +90,7 @@ void main() {
     expect(backend.requests, isEmpty);
 
     final first = chat.send('um');
-    await settle();
+    await untilRequests(1);
     await chat.send('dois');
     expect(backend.requests.length, 1);
     await backend.finish();
@@ -86,7 +103,7 @@ void main() {
       Uint8List.fromList([1, 2, 3]),
     );
     final done = chat.send('', attachment: attachment);
-    await settle();
+    await untilRequests(1);
     expect(backend.requests.single.body['fileBase64'], 'AQID');
     expect(backend.requests.single.body['mimeType'], 'application/pdf');
     expect(chat.messages.first.attachmentName, 'solo.pdf');
@@ -102,7 +119,7 @@ void main() {
 
     backend.failWith = null;
     final retry = chat.retry();
-    await settle();
+    await untilRequests(2);
     expect(backend.requests.length, 2);
     backend.sendEvent({'delta': 'voltei'});
     await backend.finish();
@@ -138,7 +155,7 @@ void main() {
     'parar no meio mantém o que já chegou e marca como interrompida',
     () async {
       final done = chat.send('longa');
-      await settle();
+      await untilRequests(1);
       backend.sendEvent({'delta': 'parte 1'});
       await settle();
       chat.cancel();
@@ -155,7 +172,7 @@ void main() {
     'silêncio do servidor (timeout de leitura) avisa que demorou demais',
     () async {
       final done = chat.send('x');
-      await settle();
+      await untilRequests(1);
       backend.sendEvent({'delta': 'começo'});
       backend.failStream(
         DioException(
@@ -187,16 +204,20 @@ void main() {
     addTearDown(a.dispose);
     for (var i = 0; i < 31; i++) {
       final done = a.send('pergunta $i');
-      await settle();
+      await untilRequests(i + 1);
       backend.sendEvent({'delta': 'resposta $i'});
       await backend.finish();
       await done;
     }
-    await settle();
 
     final again = make('ana');
     addTearDown(again.dispose);
-    await again.load();
+    // A gravação em disco é assíncrona: espera o histórico cortado aparecer.
+    await until(() async {
+      await again.load();
+      return again.messages.length == assistantHistoryLimit &&
+          again.messages.last.text == 'resposta 30';
+    });
     expect(again.messages.length, assistantHistoryLimit);
     expect(again.messages.last.text, 'resposta 30');
 
@@ -218,7 +239,7 @@ void main() {
       userId: 'u-2',
     );
     final done = own.send('x');
-    await settle();
+    await untilRequests(1);
     own.dispose();
     await done.timeout(const Duration(seconds: 2));
     expect(backend.requests.length, 1);
