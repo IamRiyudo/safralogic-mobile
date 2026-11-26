@@ -187,7 +187,7 @@ class _FarmPageState extends State<FarmPage> {
   List<Widget> _content(FarmDetails f) {
     final owner = _owner.value;
     return [
-      PageHeader(title: f.name, subtitle: f.place),
+      PageHeader(title: f.name),
       const SizedBox(height: 16),
       if (_actionError != null) ...[
         AppAlert(message: _actionError!),

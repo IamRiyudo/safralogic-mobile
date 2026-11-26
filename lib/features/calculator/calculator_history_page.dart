@@ -162,13 +162,13 @@ class _CalculatorHistoryPageState extends State<CalculatorHistoryPage> {
           SurfaceTitle(
             'Cálculos salvos',
             trailing: Builder(
-              builder: (buttonContext) => TextButton.icon(
+              builder: (buttonContext) => OutlinedButton.icon(
                 onPressed: _exporting ? null : () => _exportCsv(buttonContext),
                 icon: _exporting
                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(LucideIcons.fileSpreadsheet, size: 16),
                 label: const Text('Exportar CSV'),
-                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44)),
               ),
             ),
           ),

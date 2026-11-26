@@ -136,8 +136,13 @@ class _LockScreenState extends State<LockScreen> {
                             ),
                             if (lock.lastAttemptFailed) ...[
                               const SizedBox(height: 8),
-                              TextButton(
+                              OutlinedButton(
                                 onPressed: widget.auth.leaveLockedSession,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  backgroundColor: Colors.transparent,
+                                  side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                                ),
                                 child: const Text('Entrar com a senha da conta'),
                               ),
                             ],

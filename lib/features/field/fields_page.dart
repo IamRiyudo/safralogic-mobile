@@ -61,10 +61,7 @@ class _FieldsPageState extends State<FieldsPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                PageHeader(
-                  title: 'Talhões',
-                  subtitle: snap == null ? null : _count(snap.fields),
-                ),
+                const PageHeader(title: 'Talhões'),
                 const SizedBox(height: 24),
                 if (snap == null)
                   _withoutData(agenda)
@@ -82,13 +79,6 @@ class _FieldsPageState extends State<FieldsPage> {
         },
       ),
     );
-  }
-
-  /// "12 talhões, 340 ha no total": dado da lista, não frase de apresentação.
-  String _count(List<Field> fields) {
-    if (fields.isEmpty) return 'Nenhum talhão cadastrado';
-    final area = fields.fold<double>(0, (sum, f) => sum + (f.area ?? 0));
-    return '${plural(fields.length, 'talhão', 'talhões')}, ${formatNumber(area)} ha no total';
   }
 
   /// Ainda sem nenhum dado salvo: esqueleto enquanto baixa, erro com nova tentativa depois.
@@ -205,6 +195,14 @@ class _FieldsPageState extends State<FieldsPage> {
                   hint: 'Talhão, fazenda ou cultura',
                   textInputAction: TextInputAction.search,
                 ),
+                // A contagem só aparece quando ajuda a decidir: junto da busca.
+                if (query.isNotEmpty && groups.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${groups.fold<int>(0, (n, g) => n + g.entries.length)} de ${snap.fields.length} talhões',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: () => openFieldForm(context),

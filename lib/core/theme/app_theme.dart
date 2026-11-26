@@ -144,12 +144,16 @@ class AppTheme {
           shape: _shape(AppRadii.button),
         ),
       ),
-      // Botão `ghost` do web: texto cinza, sem borda.
+      // Botão só de texto, sem borda nem fundo, não parece clicável (antipadrão 26):
+      // o `TextButton` ganha a forma do secundário do web, com borda e fundo.
+      // Link dentro de frase ou botão só de ícone não passam por aqui.
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(0, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          foregroundColor: AppColors.textoSecundario,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          foregroundColor: AppColors.texto,
+          backgroundColor: AppColors.cartao,
+          side: const BorderSide(color: AppColors.bordaDeCampo),
           textStyle: _style(14, 20, FontWeight.w500),
           shape: _shape(AppRadii.button),
         ),

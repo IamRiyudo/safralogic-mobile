@@ -61,7 +61,7 @@ void main() {
       testWidgets('mostra os itens com o tipo escrito em $w px', (tester) async {
         await _open(tester, width: w);
 
-        expect(find.text('3 itens no catálogo'), findsOneWidget);
+        expect(find.text('3 itens no catálogo'), findsNothing); // sem contagem sob o título
         expect(find.text('Ferrugem asiática'), findsOneWidget);
         expect(find.descendant(of: find.byType(StatusBadge), matching: find.text('Doença')), findsOneWidget);
         expect(find.descendant(of: find.byType(StatusBadge), matching: find.text('Praga')), findsOneWidget);
@@ -90,7 +90,7 @@ void main() {
       await tester.tap(find.widgetWithText(TypeChoice, 'Doença'));
       await _settle(tester);
 
-      expect(find.text('1 item no catálogo'), findsOneWidget);
+      expect(find.text('1 item encontrado'), findsOneWidget); // contagem junto do filtro
       expect(find.text('Ferrugem asiática'), findsOneWidget);
       expect(find.text('Lagarta-do-cartucho'), findsNothing);
     });
@@ -116,7 +116,7 @@ void main() {
       await _settle(tester);
 
       expect(find.text('Nenhum item encontrado'), findsOneWidget);
-      expect(find.text('Nenhum item com esse filtro'), findsOneWidget);
+      expect(find.text('Nenhum item com esse filtro'), findsOneWidget); // junto da busca
     });
 
     testWidgets('histórico longo pagina de 20 em 20', (tester) async {
@@ -157,7 +157,7 @@ void main() {
 
       expect(find.text('Item salvo'), findsOneWidget);
       expect(_inList('Mosca-branca'), findsOneWidget);
-      expect(find.text('4 itens no catálogo'), findsOneWidget);
+      expect(find.text('4 itens no catálogo'), findsNothing);
       final request = (await _requests(tester, local)).single;
       expect(request['path'], '/agricultural-libraries');
       final body = request['body'] as Map<String, dynamic>;

@@ -16,7 +16,6 @@ import '../farms/farm_models.dart';
 import '../farms/farm_page.dart';
 import '../farms/farm_row.dart';
 import '../farms/farms_repository.dart';
-import '../field/field_situation.dart';
 import '../registers/load_state.dart';
 import '../registers/paged_surface.dart';
 import 'producer_form_page.dart';
@@ -160,7 +159,7 @@ class _ProducerPageState extends State<ProducerPage> {
 
   List<Widget> _content(Producer p) {
     return [
-      PageHeader(title: p.name, subtitle: plural(p.farmCount, 'fazenda', 'fazendas')),
+      PageHeader(title: p.name),
       const SizedBox(height: 16),
       if (_actionError != null) ...[
         AppAlert(message: _actionError!),

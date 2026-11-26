@@ -164,10 +164,10 @@ class ReviewFieldRow extends StatelessWidget {
                     ),
                     style: grey,
                   ),
-                  TextButton.icon(
+                  OutlinedButton.icon(
                     key: Key('review-restore-${view.field.code}'),
                     onPressed: onRestore,
-                    style: TextButton.styleFrom(minimumSize: const Size(48, 44), foregroundColor: AppColors.marca),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(48, 44), foregroundColor: AppColors.marca),
                     icon: const Icon(LucideIcons.rotateCcw, size: 14),
                     label: const Text('Voltar ao lido'),
                   ),

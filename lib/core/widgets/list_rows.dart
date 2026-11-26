@@ -127,10 +127,13 @@ class GroupHeader extends StatelessWidget {
 /// rótulo sobe para cima do valor. Valor nulo ou vazio não desenha nada,
 /// como o web, que omite o campo sem dado.
 class DetailLine extends StatelessWidget {
-  const DetailLine({super.key, required this.label, required this.value});
+  const DetailLine({super.key, required this.label, required this.value, this.note});
 
   final String label;
   final String? value;
+
+  /// Texto de apoio embaixo do valor (de onde veio o número).
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +141,16 @@ class DetailLine extends StatelessWidget {
     if (text == null || text.isEmpty) return const SizedBox.shrink();
     final texts = Theme.of(context).textTheme;
     final labelWidget = Text(label, style: texts.labelMedium?.copyWith(color: AppColors.textoSecundario, fontWeight: FontWeight.w400));
-    final valueWidget = Text(text, style: texts.bodyMedium?.copyWith(fontWeight: FontWeight.w500));
+    final noteText = note;
+    final valueWidget = noteText == null
+        ? Text(text, style: texts.bodyMedium?.copyWith(fontWeight: FontWeight.w500))
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: texts.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+              Text(noteText, style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario)),
+            ],
+          );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: LayoutBuilder(
