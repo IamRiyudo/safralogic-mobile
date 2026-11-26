@@ -173,6 +173,11 @@ void main() {
     expect(tester.widget<TextField>(_input('ALUMINUM')).controller!.text, '4');
     expect(find.text('Alterado. Ao salvar, o sistema converte e confere de novo.'), findsOneWidget);
 
+    expect(
+      tester.getSize(find.byKey(const Key('review-discard'))).width,
+      tester.getSize(find.byKey(const Key('review-save'))).width,
+      reason: 'Descartar e Salvar com a mesma largura (antipadrão 27)',
+    );
     await tester.tap(find.byKey(const Key('review-discard')));
     await tester.pump();
     expect(tester.widget<TextField>(_input('ALUMINUM')).controller!.text, '0,4');
