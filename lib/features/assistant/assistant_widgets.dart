@@ -7,6 +7,8 @@ import 'assistant_models.dart';
 import 'markdown_text.dart';
 import 'sse_parser.dart';
 import 'tool_info.dart';
+import 'widgets/choice_buttons.dart';
+import 'widgets/pending_action_card.dart';
 
 /// Indicador de andamento: gira, ou fica parado quando a pessoa pede menos movimento.
 class _Busy extends StatelessWidget {
@@ -123,10 +125,26 @@ class MessageBubble extends StatelessWidget {
     super.key,
     required this.message,
     this.showError = true,
+    this.choicesState = ChoicesState.closed,
+    this.onDecide,
+    this.onExpire,
+    this.onChoose,
   });
 
   final ChatMessage message;
   final bool showError;
+
+  /// Em que pé estão os botões de escolha desta resposta.
+  final ChoicesState choicesState;
+
+  /// Confirmar, Descartar ou Desfazer no cartão desta resposta.
+  final void Function(ActionDecision decision)? onDecide;
+
+  /// O prazo do cartão passou.
+  final VoidCallback? onExpire;
+
+  /// O toque numa escolha: leva o pedido inteiro como a próxima pergunta.
+  final void Function(String value)? onChoose;
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +155,8 @@ class MessageBubble extends StatelessWidget {
     if (!isUser &&
         message.text.isEmpty &&
         tools.isEmpty &&
+        message.action == null &&
+        message.choices.isEmpty &&
         !message.interrupted &&
         error == null) {
       return const SizedBox.shrink();
@@ -209,7 +229,27 @@ class MessageBubble extends StatelessWidget {
                       ],
                     ),
                   ),
-                if (message.text.isNotEmpty) MarkdownText(message.text),
+                // Com opções, o texto vira a pergunta no cabeçalho da caixa.
+                if (message.text.isNotEmpty && message.choices.isEmpty)
+                  MarkdownText(message.text),
+                if (message.action != null)
+                  Padding(
+                    padding: EdgeInsets.only(top: message.text.isEmpty ? 0 : 8),
+                    child: PendingActionCard(
+                      card: message.action!,
+                      onDecide: onDecide ?? (_) {},
+                      onExpire: onExpire ?? () {},
+                    ),
+                  ),
+                if (message.choices.isNotEmpty)
+                  ChoiceButtons(
+                    choices: message.choices,
+                    state: choicesState,
+                    onChoose: onChoose ?? (_) {},
+                    question: message.text.isEmpty
+                        ? null
+                        : MarkdownText(message.text),
+                  ),
               ],
               if (message.interrupted)
                 Padding(

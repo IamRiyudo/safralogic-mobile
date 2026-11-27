@@ -65,6 +65,7 @@ class _AssistantPageState extends State<AssistantPage> {
   String? _attachmentError;
   bool _picking = false;
   int _shownMessages = 0;
+  bool _following = true;
 
   @override
   void didChangeDependencies() {
@@ -76,7 +77,9 @@ class _AssistantPageState extends State<AssistantPage> {
         AssistantController(
             service: AssistantService(scope.api.dio),
             userId: userId ?? 'anon',
-            store: userId == null ? null : (widget.store ?? scope.accountStore ?? JsonStore()),
+            store: userId == null
+                ? null
+                : (widget.store ?? scope.accountStore ?? JsonStore()),
           )
           ..addListener(_onChanged)
           ..load();
@@ -97,15 +100,26 @@ class _AssistantPageState extends State<AssistantPage> {
     _stickToEnd();
   }
 
-  /// Segue a resposta que cresce, mas deixa quieto quem subiu para reler.
+  /// A pessoa subiu para reler? Só o gesto dela ou o fim de uma rolagem mudam
+  /// isto: no meio da animação que acompanha a resposta, a posição ainda não
+  /// chegou ao fim e não conta como "saiu".
+  bool _onScroll(ScrollNotification n) {
+    if (n is UserScrollNotification || n is ScrollEndNotification) {
+      _following = n.metrics.extentAfter < 80;
+    }
+    return false;
+  }
+
+  /// Segue a resposta que cresce (e o cartão que ganha uma mensagem, com os
+  /// botões à vista), mas deixa quieto quem subiu para reler.
   void _stickToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       final position = _scroll.position;
       final newMessage = (_chat?.messages.length ?? 0) != _shownMessages;
       _shownMessages = _chat?.messages.length ?? 0;
-      final nearEnd = position.maxScrollExtent - position.pixels < 80;
-      if (!newMessage && !nearEnd) return;
+      if (newMessage) _following = true;
+      if (!_following) return;
       if (MediaQuery.disableAnimationsOf(context)) {
         _scroll.jumpTo(position.maxScrollExtent);
       } else {
@@ -174,7 +188,9 @@ class _AssistantPageState extends State<AssistantPage> {
         last != null &&
         last.role == ChatRole.assistant &&
         last.text.isEmpty &&
-        last.tools.isEmpty;
+        last.tools.isEmpty &&
+        last.action == null &&
+        last.choices.isEmpty;
     final failure = chat.failure;
     final failureMessage = failure == null ? null : last?.error;
 
@@ -210,26 +226,33 @@ class _AssistantPageState extends State<AssistantPage> {
                           )
                         : Semantics(
                             label: 'Conversa com o assistente',
-                            child: ListView.separated(
-                              controller: _scroll,
-                              keyboardDismissBehavior:
-                                  ScrollViewKeyboardDismissBehavior.onDrag,
-                              padding: const EdgeInsets.all(16),
-                              itemCount: messages.length + (thinking ? 1 : 0),
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 12),
-                              itemBuilder: (context, i) {
-                                if (i == messages.length) {
-                                  return const ThinkingIndicator();
-                                }
-                                final m = messages[i];
-                                return MessageBubble(
-                                  message: m,
-                                  showError:
-                                      !(failureMessage != null &&
-                                          identical(m, last)),
-                                );
-                              },
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: _onScroll,
+                              child: ListView.separated(
+                                controller: _scroll,
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                padding: const EdgeInsets.all(16),
+                                itemCount: messages.length + (thinking ? 1 : 0),
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, i) {
+                                  if (i == messages.length) {
+                                    return const ThinkingIndicator();
+                                  }
+                                  final m = messages[i];
+                                  return MessageBubble(
+                                    message: m,
+                                    choicesState: chat.choicesStateAt(i),
+                                    onDecide: (d) => chat.decide(m.id, d),
+                                    onExpire: () => chat.expireAction(m.id),
+                                    onChoose: (value) => chat.send(value),
+                                    showError:
+                                        !(failureMessage != null &&
+                                            identical(m, last)),
+                                  );
+                                },
+                              ),
                             ),
                           ),
                   ),
