@@ -63,7 +63,7 @@ void main() {
   testWidgets('lista do estoque em 390 px bate com as medidas do web', (
     tester,
   ) async {
-    await _pump(tester, (repo) => StockPage(repository: repo, farms: _farms));
+    await _pump(tester, (repo) => StockPage(repository: repo, farms: () => _farms));
     expect(
       tester.getRect(find.byType(AppTextField)).height,
       44,
@@ -122,7 +122,7 @@ void main() {
     (tester) async {
       await _pump(
         tester,
-        (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+        (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
       );
       expect(
         tester

@@ -113,6 +113,10 @@ class ApiClient {
   }
 }
 
+/// O servidor respondeu 404: o registro não existe (mais).
+bool isNotFoundError(Object error) =>
+    error is DioException && error.response?.statusCode == 404;
+
 /// Erro de rede (sem sinal, servidor fora do ar), não erro do servidor.
 bool isNetworkError(Object error) {
   if (error is! DioException) return false;

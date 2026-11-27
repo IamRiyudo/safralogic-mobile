@@ -72,6 +72,19 @@ void main() {
     expect(ctx.backend.requests, isEmpty);
   });
 
+  test('404 do servidor é "não existe"; rede fora e outros erros não são', () {
+    final req = RequestOptions(path: '/x');
+    DioException ex(int? status, DioExceptionType type) => DioException(
+      requestOptions: req,
+      type: type,
+      response: status == null ? null : Response<void>(requestOptions: req, statusCode: status),
+    );
+    expect(isNotFoundError(ex(404, DioExceptionType.badResponse)), isTrue);
+    expect(isNotFoundError(ex(500, DioExceptionType.badResponse)), isFalse);
+    expect(isNotFoundError(ex(null, DioExceptionType.connectionError)), isFalse);
+    expect(isNotFoundError(StateError('x')), isFalse);
+  });
+
   final wipeReply = FakeReply(401, {'code': 'REMOTE_WIPE_REQUESTED'});
 
   test('limpeza remota na renovação por 401: chama a limpeza, não a sessão expirada', () async {

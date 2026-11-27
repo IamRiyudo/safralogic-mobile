@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../app_scope.dart';
 import '../../core/api/api_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
@@ -24,10 +23,13 @@ import 'stock_support.dart';
 /// operação com insumo é finalizada. O backend não sincroniza o estoque: a
 /// leitura é online e, sem sinal, a tela escreve "Sem conexão".
 class StockPage extends StatefulWidget {
-  const StockPage({super.key, this.repository, this.farms});
+  const StockPage({super.key, required this.repository, required this.farms});
 
-  final StockRepository? repository;
-  final List<Farm>? farms;
+  /// A aba Mais monta o repositório com o cliente do app; os testes passam o deles.
+  final StockRepository repository;
+
+  /// As fazendas do app, lidas na hora de usar (o aparelho pode terminar de carregar depois).
+  final List<Farm> Function() farms;
 
   @override
   State<StockPage> createState() => _StockPageState();
@@ -37,16 +39,13 @@ class _StockPageState extends State<StockPage> {
   StockListController? _controller;
   final _search = TextEditingController();
 
-  List<Farm> get _farms =>
-      widget.farms ?? AppScope.of(context).agenda.snapshot?.farms ?? const [];
+  List<Farm> get _farms => widget.farms();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null) return;
-    final repo =
-        widget.repository ?? StockRepository(AppScope.of(context).api.dio);
-    _controller = StockListController(repo)..refresh();
+    _controller = StockListController(widget.repository)..refresh();
   }
 
   @override

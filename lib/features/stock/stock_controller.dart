@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../core/api/api_client.dart';
 import '../../core/data/paged_list.dart';
 import 'stock_models.dart';
 import 'stock_repository.dart';
@@ -99,9 +99,7 @@ class StockItemController extends ChangeNotifier {
   Object? get error => _error;
   bool get loading => _loading;
 
-  bool get notFound =>
-      _error is DioException &&
-      (_error! as DioException).response?.statusCode == 404;
+  bool get notFound => _error != null && isNotFoundError(_error!);
 
   Future<void> load() async {
     _loading = true;
@@ -117,7 +115,7 @@ class StockItemController extends ChangeNotifier {
     if (_item != null) await movements.refresh();
   }
 
-  /// Lança [DioException] se o servidor recusar ou não houver sinal.
+  /// Lança [DioException] (do Dio, via o repositório) se o servidor recusar ou não houver sinal.
   Future<void> registerEntry({
     required num quantity,
     required num unitCost,

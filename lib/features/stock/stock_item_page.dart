@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../app_scope.dart';
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
@@ -28,13 +27,13 @@ class StockItemPage extends StatefulWidget {
   const StockItemPage({
     super.key,
     required this.itemId,
-    this.repository,
-    this.farms,
+    required this.repository,
+    required this.farms,
   });
 
   final int itemId;
-  final StockRepository? repository;
-  final List<Farm>? farms;
+  final StockRepository repository;
+  final List<Farm> Function() farms;
 
   @override
   State<StockItemPage> createState() => _StockItemPageState();
@@ -47,9 +46,8 @@ class _StockItemPageState extends State<StockItemPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller != null) return;
-    final repo =
-        widget.repository ?? StockRepository(AppScope.of(context).api.dio);
-    _controller = StockItemController(repo, itemId: widget.itemId)..load();
+    _controller = StockItemController(widget.repository, itemId: widget.itemId)
+      ..load();
   }
 
   @override
@@ -129,11 +127,7 @@ class _StockItemPageState extends State<StockItemPage> {
         ),
       ];
     }
-    final farms =
-        widget.farms ??
-        AppScope.of(context).agenda.snapshot?.farms ??
-        const <Farm>[];
-    final farm = farms.where((f) => f.id == item.farmId).firstOrNull;
+    final farm = widget.farms().where((f) => f.id == item.farmId).firstOrNull;
     final unit = item.unit.label;
     return [
       PageHeader(title: item.name),
