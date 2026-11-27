@@ -65,6 +65,24 @@ class FieldRepository {
     return Field.fromJson(saved);
   }
 
+  /// Marca o ponto do talhão. Sobe como pedido próprio (`location`), nunca fundido ao
+  /// cadastro: o servidor tem um endereço só para isso (`PATCH /fields/{id}/location`).
+  Future<Field> saveLocation(int id, {required double latitude, required double longitude}) async {
+    final data = {...?await _local.byId('fields', id), 'latitude': latitude, 'longitude': longitude};
+    await _local.update(
+      'fields',
+      id,
+      data: data,
+      kind: 'location',
+      request: SyncRequest(
+        method: 'PATCH',
+        path: '/fields/${await _local.refOf('fields', id)}/location',
+        body: {'latitude': latitude, 'longitude': longitude},
+      ),
+    );
+    return Field.fromJson(data);
+  }
+
   /// Some com o que está dentro dele, como o servidor faz.
   Future<void> delete(int id) async {
     await _local.deleteTree(
