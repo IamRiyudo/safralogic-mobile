@@ -293,6 +293,8 @@ void main() {
 
     expect(find.text('Tentar de novo'), findsOneWidget);
     final before = backend.requests.length;
+    await tester.ensureVisible(find.text('Tentar de novo'));
+    await tester.pump();
     await tester.tap(find.text('Tentar de novo'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(backend.requests.length, greaterThan(before));

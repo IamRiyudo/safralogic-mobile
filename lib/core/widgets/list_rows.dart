@@ -52,11 +52,18 @@ class ListRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  WordFitText(title, style: texts.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  WordFitText(
+                    title,
+                    style: texts.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   if (sub != null)
                     WordFitText(
                       sub,
-                      style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                      style: texts.bodySmall?.copyWith(
+                        color: AppColors.textoSecundario,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -67,7 +74,11 @@ class ListRow extends StatelessWidget {
             if (end != null) ...[const SizedBox(width: 12), end],
             if (onTap != null) ...[
               const SizedBox(width: 12),
-              const Icon(LucideIcons.chevronRight, size: 16, color: AppColors.textoSecundario),
+              const Icon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: AppColors.textoSecundario,
+              ),
             ],
           ],
         ),
@@ -115,22 +126,38 @@ class GroupHeader extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: Text(
           text,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(color: AppColors.textoSecundario),
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: AppColors.textoSecundario),
         ),
       ),
     );
   }
 }
 
-/// Um dado por linha, com nome (`dl` do web): rótulo `text-xs` cinza numa
-/// coluna fixa de 130 px e valor `text-sm` medium ao lado; abaixo de 360 px o
-/// rótulo sobe para cima do valor. Valor nulo ou vazio não desenha nada,
-/// como o web, que omite o campo sem dado.
+/// Um dado por linha, com nome (`Dado` do web, medido em 390 px): rótulo 13/24
+/// cinza numa coluna fixa de 136 px (8,5 rem), 12 px de vão e o valor 15/24
+/// medium ao lado; abaixo de 360 px o rótulo sobe para cima do valor, com 2 px
+/// de vão. 8 px de respiro em cima e embaixo (16 entre duas linhas). Valor nulo
+/// ou vazio não desenha nada, como o web, que omite o campo sem dado.
 class DetailLine extends StatelessWidget {
-  const DetailLine({super.key, required this.label, required this.value, this.note});
+  const DetailLine({
+    super.key,
+    required this.label,
+    required this.value,
+    this.note,
+  }) : child = null;
+
+  /// Valor que não é só texto (uma escolha, um selo): ocupa o lugar do valor.
+  const DetailLine.child({
+    super.key,
+    required this.label,
+    required Widget this.child,
+  }) : value = null,
+       note = null;
 
   final String label;
   final String? value;
+  final Widget? child;
 
   /// Texto de apoio embaixo do valor (de onde veio o número).
   final String? note;
@@ -138,38 +165,55 @@ class DetailLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = value;
-    if (text == null || text.isEmpty) return const SizedBox.shrink();
+    if (child == null && (text == null || text.isEmpty)) {
+      return const SizedBox.shrink();
+    }
     final texts = Theme.of(context).textTheme;
-    final labelWidget = Text(label, style: texts.labelMedium?.copyWith(color: AppColors.textoSecundario, fontWeight: FontWeight.w400));
+    final labelWidget = Text(
+      label,
+      style: texts.bodySmall?.copyWith(
+        color: AppColors.textoSecundario,
+        height: 24 / 13,
+      ),
+    );
     final noteText = note;
-    final valueWidget = noteText == null
-        ? Text(text, style: texts.bodyMedium?.copyWith(fontWeight: FontWeight.w500))
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(text, style: texts.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-              Text(noteText, style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario)),
-            ],
-          );
+    final valueWidget =
+        child ??
+        (noteText == null
+            ? Text(text!, style: texts.titleMedium)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(text!, style: texts.titleMedium),
+                  Text(
+                    noteText,
+                    style: texts.bodySmall?.copyWith(
+                      color: AppColors.textoSecundario,
+                    ),
+                  ),
+                ],
+              ));
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 360) {
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Builder(
+        builder: (context) {
+          // O web empilha pela largura da tela (min-[360px]), não pela da caixa.
+          if (MediaQuery.sizeOf(context).width < 360) {
             // Largura cheia: sem ela, a coluna encolhe e uma Column pai
             // centralizada leva o rótulo e o valor para o meio da ficha.
             return SizedBox(
               width: double.infinity,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [labelWidget, valueWidget],
+                children: [labelWidget, const SizedBox(height: 2), valueWidget],
               ),
             );
           }
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 130, child: Padding(padding: const EdgeInsets.only(top: 2), child: labelWidget)),
+              SizedBox(width: 136, child: labelWidget),
+              const SizedBox(width: 12),
               Expanded(child: valueWidget),
             ],
           );
@@ -183,7 +227,13 @@ class DetailLine extends StatelessWidget {
 /// em `text-titulo` (28/34) ou, com [large], `text-numero` (40/40). [danger]
 /// pinta o valor de vermelho forte para o que pede atenção.
 class Metric extends StatelessWidget {
-  const Metric({super.key, required this.label, required this.value, this.large = false, this.danger = false});
+  const Metric({
+    super.key,
+    required this.label,
+    required this.value,
+    this.large = false,
+    this.danger = false,
+  });
 
   final String label;
   final String value;
@@ -196,7 +246,10 @@ class Metric extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario)),
+        Text(
+          label,
+          style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
+        ),
         Text(
           value,
           style: (large ? texts.displaySmall : texts.headlineMedium)?.copyWith(
