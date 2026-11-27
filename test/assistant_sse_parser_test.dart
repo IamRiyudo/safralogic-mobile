@@ -84,4 +84,98 @@ void main() {
       expect(events.single, isA<TextDelta>());
     });
   });
+
+  group('eventos de cartão e de escolha', () {
+    String pending({
+      String id = 'a1',
+      String type = 'UPDATE',
+      Object? summary = const ['Nome: Ana → Bia'],
+      Object? expiresAt = '2026-11-26T12:10:00Z',
+      String link = '/fazendas/12',
+    }) =>
+        'data:${jsonEncode({'event': 'pending_action', 'id': id, 'type': type, 'summary': summary, 'link': link, 'expiresAt': expiresAt})}';
+
+    test('pending_action vira o cartão com tipo, linhas e prazo', () {
+      final e = parseSseLine(pending()) as PendingActionEvent;
+      expect(e.action.id, 'a1');
+      expect(e.action.type, PendingActionType.update);
+      expect(e.action.summary, ['Nome: Ana → Bia']);
+      expect(e.action.expiresAt, DateTime.utc(2026, 11, 26, 12, 10));
+    });
+
+    test('os quatro tipos do servidor são conhecidos', () {
+      PendingActionType of(String t) =>
+          (parseSseLine(pending(type: t)) as PendingActionEvent).action.type;
+      expect(of('CREATE'), PendingActionType.create);
+      expect(of('UPDATE'), PendingActionType.update);
+      expect(of('SCHEDULE'), PendingActionType.schedule);
+      expect(of('RESCHEDULE'), PendingActionType.reschedule);
+    });
+
+    test(
+      'pending_action malformado some: nunca um Confirmar sem id ou sem tipo',
+      () {
+        expect(parseSseLine(pending(id: '')), isNull);
+        expect(parseSseLine(pending(type: 'DELETE')), isNull);
+        expect(parseSseLine(pending(summary: 'texto')), isNull);
+        expect(parseSseLine(pending(summary: [1, 2])), isNull);
+        expect(parseSseLine(pending(expiresAt: 'ontem')), isNull);
+        expect(parseSseLine(pending(expiresAt: null)), isNull);
+      },
+    );
+
+    test('choices traz rótulo, valor e o detalhe só quando há', () {
+      final e = parseSseLine(
+        'data:${jsonEncode({
+          'event': 'choices',
+          'items': [
+            {'label': 'Talhão 01', 'value': 'Conclua a pulverização do Talhão 01', 'detail': 'Soja, 12 ha'},
+            {'label': 'Talhão 02', 'value': 'Conclua a pulverização do Talhão 02'},
+            {'label': 'Talhão 03', 'value': 'x', 'detail': ''},
+          ],
+        })}',
+      ) as ChoicesEvent;
+      expect(e.items.map((c) => c.label), [
+        'Talhão 01',
+        'Talhão 02',
+        'Talhão 03',
+      ]);
+      expect(e.items[0].value, 'Conclua a pulverização do Talhão 01');
+      expect(e.items[0].detail, 'Soja, 12 ha');
+      expect(e.items[1].detail, isNull);
+      expect(e.items[2].detail, isNull);
+    });
+
+    test('choices descarta item incompleto e some quando não sobra nenhum', () {
+      final partial = parseSseLine(
+        'data:${jsonEncode({
+          'event': 'choices',
+          'items': [
+            {'label': 'A'},
+            {'label': 'B', 'value': 'b'},
+            7,
+            {'label': '', 'value': 'c'},
+          ],
+        })}',
+      ) as ChoicesEvent;
+      expect(partial.items.single.label, 'B');
+      expect(
+        parseSseLine('data:{"event":"choices","items":[{"label":"A"}]}'),
+        isNull,
+      );
+      expect(parseSseLine('data:{"event":"choices","items":"x"}'), isNull);
+      expect(parseSseLine('data:{"event":"choices"}'), isNull);
+    });
+
+    test('os eventos novos atravessam o stream na ordem em que chegam', () async {
+      final events = await parse([
+        b(
+          '${pending()}\n\ndata:{"delta":"ok"}\n\ndata:{"event":"choices","items":[{"label":"A","value":"a"}]}\n',
+        ),
+      ]);
+      expect(events[0], isA<PendingActionEvent>());
+      expect(events[1], isA<TextDelta>());
+      expect(events[2], isA<ChoicesEvent>());
+    });
+  });
 }

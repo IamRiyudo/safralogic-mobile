@@ -17,6 +17,26 @@ class AssistantException implements Exception {
   String toString() => message;
 }
 
+/// Como terminou o clique em Confirmar, Descartar ou Desfazer.
+enum ActionStatus { saved, cancelled, undone, failed, expired }
+
+class ActionOutcome {
+  const ActionOutcome(this.status, this.message, {this.undoId});
+
+  final ActionStatus status;
+
+  /// Frase em português para a pessoa.
+  final String message;
+
+  /// Id da ação que desfaz o que foi gravado; ausente quando não há volta.
+  final String? undoId;
+}
+
+const actionExpiredMessage =
+    'Este pedido venceu ou já foi usado. Peça de novo ao assistente.';
+const actionNoSignalMessage =
+    'Não foi possível falar com o sistema. Verifique sua conexão e tente de novo.';
+
 /// Tempo sem receber nenhum byte antes de desistir (o relógio de 60 s do web).
 /// No Dio, `receiveTimeout` vale para cada pedaço recebido, não para o total.
 const assistantIdleTimeout = Duration(seconds: 60);
@@ -63,6 +83,41 @@ class AssistantService {
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) rethrow;
       throw _translate(e);
+    }
+  }
+
+  /// `POST /ai/actions/{id}/{confirm|cancel|undo}`. Só o id vai no caminho: o que
+  /// será gravado já está no servidor. O 404 junta vencida, já usada e de outra
+  /// pessoa, de propósito; a tela diz o mesmo nos três casos.
+  Future<ActionOutcome> decide(String id, ActionDecision decision) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/ai/actions/${Uri.encodeComponent(id)}/${decision.path}',
+      );
+      final body = response.data ?? const <String, dynamic>{};
+      final status = switch (body['status']) {
+        'SAVED' => ActionStatus.saved,
+        'CANCELLED' => ActionStatus.cancelled,
+        'UNDONE' => ActionStatus.undone,
+        _ => ActionStatus.failed,
+      };
+      final message = body['message'];
+      final undo = body['undoActionId'];
+      return ActionOutcome(
+        status,
+        message is String && message.isNotEmpty
+            ? message
+            : 'Não foi possível concluir.',
+        undoId: undo is String && undo.isNotEmpty ? undo : null,
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return const ActionOutcome(ActionStatus.expired, actionExpiredMessage);
+      }
+      throw const AssistantException(
+        AssistantFailure.server,
+        actionNoSignalMessage,
+      );
     }
   }
 

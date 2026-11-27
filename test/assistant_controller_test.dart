@@ -245,6 +245,378 @@ void main() {
     expect(backend.requests.length, 1);
   });
 
+  group('cartão de Confirmar', () {
+    Map<String, Object?> pending({
+      String id = 'p1',
+      String type = 'UPDATE',
+      DateTime? expiresAt,
+    }) => {
+      'event': 'pending_action',
+      'id': id,
+      'type': type,
+      'summary': ['Nome: Ana → Bia'],
+      'link': '/fazendas/12',
+      'expiresAt':
+          (expiresAt ?? DateTime.now().add(const Duration(minutes: 10)))
+              .toUtc()
+              .toIso8601String(),
+    };
+
+    Map<String, Object?> outcome(
+      String status, {
+      String message = 'Feito.',
+      String? undo,
+    }) => {
+      'status': status,
+      'message': message,
+      'link': '/fazendas/12',
+      'undoActionId': undo,
+    };
+
+    /// Faz uma pergunta e deixa a proposta chegar; devolve o id da resposta.
+    Future<String> propose({Map<String, Object?>? event}) async {
+      final done = chat.send('Mude o nome da fazenda');
+      await untilRequests(backend.requests.length + 1);
+      backend.sendEvent({'delta': 'Confira antes de salvar.'});
+      backend.sendEvent(event ?? pending());
+      await backend.finish();
+      await done;
+      return chat.messages.last.id;
+    }
+
+    ActionCard cardOf(String id) =>
+        chat.messages.firstWhere((m) => m.id == id).action!;
+
+    test(
+      'a proposta fica presa à resposta em que chegou, esperando o clique',
+      () async {
+        final id = await propose();
+        final card = cardOf(id);
+        expect(card.state, PendingActionState.waiting);
+        expect(card.action.id, 'p1');
+        expect(card.action.summary, ['Nome: Ana → Bia']);
+        expect(chat.messages.last.text, 'Confira antes de salvar.');
+        expect(
+          backend.actionRequests,
+          isEmpty,
+          reason: 'nada vai ao servidor sem o clique',
+        );
+      },
+    );
+
+    test('confirmar manda só o id, trava enquanto envia e termina salvo com a volta', () async {
+      final id = await propose();
+      backend.actionGate = Completer<void>();
+      backend.actionReplies.add((
+        200,
+        outcome('SAVED', message: 'Fazenda atualizada.', undo: 'u9'),
+      ));
+
+      final first = chat.decide(id, ActionDecision.confirm);
+      await until(() => backend.actionRequests.isNotEmpty);
+      expect(cardOf(id).state, PendingActionState.sending);
+      expect(cardOf(id).deciding, ActionDecision.confirm);
+
+      // Um segundo toque durante o envio não confirma duas vezes.
+      await chat.decide(id, ActionDecision.confirm);
+      await chat.decide(id, ActionDecision.cancel);
+      backend.actionGate!.complete();
+      await first;
+
+      expect(backend.actionRequests.length, 1);
+      final request = backend.actionRequests.single;
+      expect(request.path, '/ai/actions/p1/confirm');
+      expect(request.method, 'POST');
+      expect(
+        request.data,
+        isNull,
+        reason: 'o servidor já guarda o que será gravado',
+      );
+      final card = cardOf(id);
+      expect(card.state, PendingActionState.saved);
+      expect(card.message, 'Fazenda atualizada.');
+      expect(card.undoId, 'u9');
+    });
+
+    test('descartar chama /cancel e nada fica salvo', () async {
+      final id = await propose();
+      backend.actionReplies.add((
+        200,
+        outcome('CANCELLED', message: 'Nada foi gravado.'),
+      ));
+      await chat.decide(id, ActionDecision.cancel);
+      expect(backend.actionRequests.single.path, '/ai/actions/p1/cancel');
+      expect(cardOf(id).state, PendingActionState.cancelled);
+      expect(cardOf(id).undoId, isNull);
+    });
+
+    test('desfazer usa o id da volta e o cartão passa a "desfeito"', () async {
+      final id = await propose();
+      backend.actionReplies
+        ..add((200, outcome('SAVED', undo: 'u9')))
+        ..add((200, outcome('UNDONE', message: 'Voltou ao que era.')));
+      await chat.decide(id, ActionDecision.confirm);
+      await chat.decide(id, ActionDecision.undo);
+
+      expect(backend.actionRequests.last.path, '/ai/actions/u9/undo');
+      expect(cardOf(id).state, PendingActionState.undone);
+      expect(cardOf(id).undoId, isNull);
+    });
+
+    test('desfazer só vale depois de salvar', () async {
+      final id = await propose();
+      await chat.decide(id, ActionDecision.undo);
+      expect(backend.actionRequests, isEmpty);
+      expect(cardOf(id).state, PendingActionState.waiting);
+    });
+
+    test(
+      'o sistema recusou (FAILED): "não salvou" com o motivo em português',
+      () async {
+        final id = await propose();
+        backend.actionReplies.add((
+          200,
+          outcome('FAILED', message: 'A fazenda já existe.'),
+        ));
+        await chat.decide(id, ActionDecision.confirm);
+        expect(cardOf(id).state, PendingActionState.failed);
+        expect(cardOf(id).message, 'A fazenda já existe.');
+      },
+    );
+
+    test(
+      '404 (venceu, já usada, de outra pessoa) vira "venceu" sem texto cru',
+      () async {
+        final id = await propose();
+        backend.actionReplies.add((
+          404,
+          {'message': 'PendingActionNotFoundException: p1'},
+        ));
+        await chat.decide(id, ActionDecision.confirm);
+        expect(cardOf(id).state, PendingActionState.expired);
+        expect(
+          cardOf(id).message,
+          'Este pedido venceu ou já foi usado. Peça de novo ao assistente.',
+        );
+      },
+    );
+
+    test(
+      'sem sinal: volta a esperar com a mensagem, e tentar de novo funciona',
+      () async {
+        final id = await propose();
+        await chat.decide(
+          id,
+          ActionDecision.confirm,
+        ); // fila vazia = sem conexão
+        var card = cardOf(id);
+        expect(card.state, PendingActionState.waiting);
+        expect(
+          card.message,
+          'Não foi possível falar com o sistema. Verifique sua conexão e tente de novo.',
+        );
+
+        backend.actionReplies.add((200, outcome('SAVED')));
+        await chat.decide(id, ActionDecision.confirm);
+        card = cardOf(id);
+        expect(card.state, PendingActionState.saved);
+        expect(backend.actionRequests.length, 2);
+      },
+    );
+
+    test(
+      'desfazer sem sinal: continua salvo e o Desfazer segue disponível',
+      () async {
+        final id = await propose();
+        backend.actionReplies.add((200, outcome('SAVED', undo: 'u9')));
+        await chat.decide(id, ActionDecision.confirm);
+        await chat.decide(id, ActionDecision.undo); // sem resposta na fila
+        final card = cardOf(id);
+        expect(card.state, PendingActionState.saved);
+        expect(card.undoId, 'u9');
+        expect(card.message, isNotNull);
+      },
+    );
+
+    test('desfazer recusado ou vencido: segue salvo, com o motivo, sem novo Desfazer', () async {
+      final id = await propose();
+      backend.actionReplies
+        ..add((200, outcome('SAVED', undo: 'u9')))
+        ..add((404, {}));
+      await chat.decide(id, ActionDecision.confirm);
+      await chat.decide(id, ActionDecision.undo);
+      final card = cardOf(id);
+      expect(
+        card.state,
+        PendingActionState.saved,
+        reason: 'o registro já está gravado',
+      );
+      expect(card.undoId, isNull);
+      expect(card.message, contains('venceu'));
+    });
+
+    test(
+      'uma proposta nova substitui a anterior e tira o Desfazer antigo',
+      () async {
+        final first = await propose();
+        backend.actionReplies.add((200, outcome('SAVED', undo: 'u9')));
+        await chat.decide(first, ActionDecision.confirm);
+        final second = await propose(event: pending(id: 'p2'));
+        expect(
+          cardOf(first).undoId,
+          isNull,
+          reason: 'o servidor guarda uma ação por pessoa',
+        );
+
+        final third = await propose(event: pending(id: 'p3'));
+        expect(cardOf(second).state, PendingActionState.superseded);
+        expect(cardOf(third).state, PendingActionState.waiting);
+      },
+    );
+
+    test(
+      'confirmar depois do prazo não vai ao servidor: o cartão vence',
+      () async {
+        final late = AssistantController(
+          service: AssistantService((await buildFakeApi(backend)).dio),
+          userId: 'u-late',
+          clock: () => DateTime.now().add(const Duration(minutes: 11)),
+        );
+        addTearDown(late.dispose);
+        final done = late.send('x');
+        await untilRequests(backend.requests.length + 1);
+        backend.sendEvent(pending());
+        await backend.finish();
+        await done;
+        await late.decide(late.messages.last.id, ActionDecision.confirm);
+        expect(backend.actionRequests, isEmpty);
+        expect(late.messages.last.action!.state, PendingActionState.expired);
+      },
+    );
+
+    test('expireAction vence o cartão que ainda espera, e só ele', () async {
+      final id = await propose();
+      chat.expireAction(id);
+      expect(cardOf(id).state, PendingActionState.expired);
+
+      final other = await propose(event: pending(id: 'p2'));
+      backend.actionReplies.add((200, outcome('SAVED', undo: 'u')));
+      await chat.decide(other, ActionDecision.confirm);
+      chat.expireAction(other);
+      expect(cardOf(other).state, PendingActionState.saved);
+    });
+
+    test('o histórico guarda o cartão; o que esperava e já passou do prazo volta vencido', () async {
+      final dir = await Directory.systemTemp.createTemp('assistant_card');
+      addTearDown(() => dir.delete(recursive: true));
+      final store = JsonStore(() async => dir);
+      final api = await buildFakeApi(backend);
+      final a = AssistantController(
+        service: AssistantService(api.dio),
+        userId: 'ana',
+        store: store,
+      );
+      addTearDown(a.dispose);
+      final done = a.send('x');
+      await untilRequests(backend.requests.length + 1);
+      backend.sendEvent(
+        pending(expiresAt: DateTime.now().add(const Duration(minutes: 5))),
+      );
+      backend.sendEvent({
+        'event': 'choices',
+        'items': [
+          {'label': 'A', 'value': 'a', 'detail': 'd'},
+        ],
+      });
+      await backend.finish();
+      await done;
+
+      AssistantController again(DateTime at) => AssistantController(
+        service: AssistantService(api.dio),
+        userId: 'ana',
+        store: store,
+        clock: () => at,
+      );
+      final soon = again(DateTime.now());
+      addTearDown(soon.dispose);
+      await until(() async {
+        await soon.load();
+        return soon.messages.isNotEmpty && soon.messages.last.action != null;
+      });
+      expect(soon.messages.last.action!.state, PendingActionState.waiting);
+      expect(soon.messages.last.choices.single.detail, 'd');
+
+      final later = again(DateTime.now().add(const Duration(hours: 1)));
+      addTearDown(later.dispose);
+      await later.load();
+      expect(later.messages.last.action!.state, PendingActionState.expired);
+    });
+  });
+
+  group('botões de escolha', () {
+    Future<void> offer(List<Map<String, String>> items) async {
+      final done = chat.send('Conclua a pulverização do Talhão');
+      await untilRequests(backend.requests.length + 1);
+      backend.sendEvent({'delta': 'Qual deles?'});
+      backend.sendEvent({'event': 'choices', 'items': items});
+      await backend.finish();
+      await done;
+    }
+
+    test(
+      'as opções ficam presas à resposta, com o texto como pergunta',
+      () async {
+        await offer([
+          {
+            'label': 'Talhão 01',
+            'value': 'Conclua a pulverização do Talhão 01',
+            'detail': 'Soja',
+          },
+          {
+            'label': 'Talhão 02',
+            'value': 'Conclua a pulverização do Talhão 02',
+          },
+        ]);
+        final answer = chat.messages.last;
+        expect(answer.text, 'Qual deles?');
+        expect(answer.choices.map((c) => c.label), ['Talhão 01', 'Talhão 02']);
+        expect(chat.choicesStateAt(1), ChoicesState.open);
+      },
+    );
+
+    test(
+      'tocar numa opção envia o valor inteiro como a próxima pergunta',
+      () async {
+        await offer([
+          {
+            'label': 'Talhão 01',
+            'value': 'Conclua a pulverização do Talhão 01',
+          },
+        ]);
+        final next = chat.send(chat.messages.last.choices.single.value);
+        await untilRequests(2);
+        expect(
+          backend.requests.last.body['message'],
+          'Conclua a pulverização do Talhão 01',
+        );
+        expect(chat.choicesStateAt(1), ChoicesState.sending);
+        backend.sendEvent({'delta': 'Concluída.'});
+        await backend.finish();
+        await next;
+        expect(chat.choicesStateAt(1), ChoicesState.closed);
+      },
+    );
+
+    test('se o envio da escolha falha antes de trazer conteúdo, dá para escolher de novo', () async {
+      await offer([
+        {'label': 'A', 'value': 'a'},
+      ]);
+      backend.failWith = DioExceptionType.connectionError;
+      await chat.send('a');
+      expect(chat.choicesStateAt(1), ChoicesState.failed);
+    });
+  });
+
   group('anexo', () {
     test('aceita só os tipos do backend e o limite de 10 MB', () {
       expect(buildAttachment('F.PNG', Uint8List(4)).mimeType, 'image/png');

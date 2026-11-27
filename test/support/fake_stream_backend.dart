@@ -34,6 +34,16 @@ class FakeStreamBackend implements HttpClientAdapter {
 
   /// Se não nulo, a chamada falha como falha de conexão (modo avião).
   DioExceptionType? failWith;
+
+  /// Pedidos `POST /ai/actions/{id}/{confirm|cancel|undo}` que chegaram.
+  final List<RequestOptions> actionRequests = [];
+
+  /// Respostas dos próximos pedidos de ação, na ordem; cada uma é o status e o
+  /// corpo JSON. Sem nenhuma na fila, a ação falha como falha de conexão.
+  final List<(int, Map<String, Object?>)> actionReplies = [];
+
+  /// Se não nulo, o pedido de ação fica parado até o teste completar.
+  Completer<void>? actionGate;
   StreamController<Uint8List>? _body;
 
   bool get hasOpenStream => _body != null && !_body!.isClosed;
@@ -57,6 +67,9 @@ class FakeStreamBackend implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.path.startsWith('/ai/actions/')) {
+      return _answerAction(options);
+    }
     requests.add(StreamRequest(options));
     final failure = failWith;
     if (failure != null) {
@@ -86,6 +99,26 @@ class FakeStreamBackend implements HttpClientAdapter {
       status,
       headers: {
         Headers.contentTypeHeader: ['text/event-stream'],
+      },
+    );
+  }
+
+  Future<ResponseBody> _answerAction(RequestOptions options) async {
+    actionRequests.add(options);
+    await actionGate?.future;
+    if (actionReplies.isEmpty) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        error: 'sem sinal',
+      );
+    }
+    final (status, json) = actionReplies.removeAt(0);
+    return ResponseBody.fromString(
+      jsonEncode(json),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
       },
     );
   }
