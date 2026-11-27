@@ -18,6 +18,8 @@ import '../agenda/operation_detail_page.dart';
 import '../agenda/operation_style.dart';
 import '../calculator/calculator_page.dart';
 import '../cycles/cycles_tab.dart';
+import '../farms/farm_page.dart';
+import '../zarc/planting_window_card.dart';
 import '../soil/soil_tab.dart';
 import '../visit/visit_detail_page.dart';
 import '../visit/visit_form_page.dart';
@@ -140,6 +142,15 @@ class _FieldPageState extends State<FieldPage> {
       const SizedBox(height: 24),
       _Summary(field: field, situation: situation, crop: crop, farmName: farm?.name),
       const SizedBox(height: 24),
+      PlantingWindowCard(
+        fieldId: field.id,
+        plantingDate: _nextPlanting(operations),
+        onDefineCrop: () => openFieldForm(context, field: field),
+        onCheckFarm: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => FarmPage(farmId: field.farmId)),
+        ),
+      ),
+      const SizedBox(height: 24),
       Surface(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,6 +180,16 @@ class _FieldPageState extends State<FieldPage> {
         ),
       ),
     ];
+  }
+
+  /// A data do próximo plantio agendado e ainda não feito, se houver.
+  DateTime? _nextPlanting(List<Operation> operations) {
+    final today = dateOnly(DateTime.now());
+    final dates = [
+      for (final o in operations)
+        if (o.type == OperationType.planting && o.pending && !dateOnly(o.date).isBefore(today)) dateOnly(o.date),
+    ]..sort();
+    return dates.firstOrNull;
   }
 
   String _since(AgendaController agenda) {

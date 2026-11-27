@@ -87,6 +87,10 @@ void main() {
     ]));
     expect(find.text('Produto'), findsNothing);
     expect(find.text('Área'), findsOneWidget);
+    // O web empilha pela largura da tela (min-[360px]), então a tela é que estreita.
+    tester.view.physicalSize = const Size(300, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light(),
       home: const Scaffold(body: SizedBox(width: 300, child: DetailLine(label: 'Área', value: '12 ha'))),
@@ -95,6 +99,9 @@ void main() {
   });
 
   testWidgets('DetailLine estreito fica alinhado à esquerda mesmo dentro de Column centralizada', (tester) async {
+    tester.view.physicalSize = const Size(300, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.light(),
       home: const Scaffold(

@@ -19,7 +19,7 @@ void main() {
     testWidgets('ficha em $w px tem as quatro abas, sem estourar, e troca entre elas', (tester) async {
       final local = TestLocal();
       addTearDown(local.close);
-      await pumpScoped(tester, const FieldPage(fieldId: 3), _snap, width: w, local: local.data);
+      await pumpScoped(tester, const FieldPage(fieldId: 3), _snap, width: w, height: 3000, local: local.data);
       for (final label in ['Visitas', 'Operações', 'Safras', 'Laudos']) {
         expect(find.textContaining(label), findsWidgets, reason: label);
       }

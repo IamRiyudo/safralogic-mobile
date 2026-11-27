@@ -89,7 +89,7 @@ Future<void> _pump(
   bool fail = false,
   PendingSends? pending,
 }) async {
-  tester.view.physicalSize = Size(width, 844);
+  tester.view.physicalSize = Size(width, 3000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 
@@ -97,6 +97,8 @@ Future<void> _pump(
   final service = buildAuthService(backend);
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
+  // A janela de plantio da ficha pede ao servidor: responde a rede falsa, sem relógio de conexão pendente.
+  api.dio.httpClientAdapter = backend;
   final agenda = AgendaController(_FakeRepo(snap, fail: fail));
   await agenda.start();
 
@@ -111,6 +113,7 @@ Future<void> _pump(
     ),
   );
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 1));
 }
 
 void testPage(String name, Future<void> Function(WidgetTester tester) body) => testWidgets(name, body);

@@ -115,14 +115,18 @@ Future<({AgendaController agenda, int Function() syncs})> pumpScoped(
   Widget home,
   AgendaSnapshot snapshot, {
   double width = 390,
+  double height = 844,
   LocalData? local,
 }) async {
-  tester.view.physicalSize = Size(width, 844);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final service = buildAuthService(FakeBackend((_) => FakeReply(200, {})));
+  final backend = FakeBackend((_) => FakeReply(200, {}));
+  final service = buildAuthService(backend);
   final auth = AuthController(service);
   final api = ApiClient(auth: service, onSessionExpired: auth.sessionExpired);
+  // A janela de plantio da ficha pede ao servidor: responde a rede falsa, sem relógio de conexão pendente.
+  api.dio.httpClientAdapter = backend;
   final repo = _Repo(snapshot);
   final agenda = AgendaController(repo);
   await agenda.start();
