@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import 'alerts_page.dart';
+import 'alerts_repository.dart';
 
 /// O sino da barra do topo (`BotaoAlertas` do web, no cabeçalho do celular):
 /// alvo de 44 px, ícone de 20 px e o número de não lidos num círculo de no
@@ -14,16 +15,23 @@ class AlertsBell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = AppScope.maybeOf(context)?.alerts;
-    if (controller == null) {
+    final scope = AppScope.maybeOf(context);
+    final controller = scope?.alerts;
+    if (scope == null || controller == null) {
       return const _BellButton(unread: 0, onPressed: null);
     }
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => _BellButton(
         unread: controller.unread,
-        onPressed: () => Navigator.of(context)
-            .push<void>(MaterialPageRoute(builder: (_) => const AlertsPage())),
+        onPressed: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => AlertsPage(
+              repository: AlertsRepository(scope.api.dio),
+              controller: controller,
+            ),
+          ),
+        ),
       ),
     );
   }
