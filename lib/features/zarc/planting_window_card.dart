@@ -255,14 +255,17 @@ class _Loading extends StatelessWidget {
   );
 }
 
-/// Uma escolha dentro de uma linha de dado: caixa com borda de 44 px que abre a folha de opções.
-class _SelectRow<T> extends StatelessWidget {
-  const _SelectRow({
+/// Campo de escolha (não é dado): rótulo em cima e a caixa de 48 px com a largura inteira,
+/// texto numa linha só, que abre a folha de opções.
+class _ChoiceField<T> extends StatelessWidget {
+  const _ChoiceField({
     required this.label,
     required this.title,
     required this.options,
     required this.selected,
     required this.onChanged,
+    this.placeholder = 'Escolha',
+    this.note,
   });
 
   final String label;
@@ -270,50 +273,84 @@ class _SelectRow<T> extends StatelessWidget {
   final List<SheetOption<T>> options;
   final T? selected;
   final ValueChanged<T> onChanged;
+  final String placeholder;
+
+  /// Texto de apoio embaixo do campo; só quando é verdadeiro para o estado atual.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
+    final texts = Theme.of(context).textTheme;
     final current = options.where((o) => o.value == selected).firstOrNull;
-    return Semantics(
-      button: true,
-      label: '$label: ${current?.title ?? 'escolha'}',
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadii.field),
-        onTap: () async {
-          final picked = await showOptionSheet<T>(
-            context,
-            title: title,
-            options: options,
-            selected: selected,
-          );
-          if (picked != null) onChanged(picked);
-        },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: AppColors.cartao,
-            border: Border.all(color: AppColors.bordaDeCampo),
-            borderRadius: BorderRadius.circular(AppRadii.field),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  current?.title ?? 'Escolha o grupo de solo',
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w500),
+          const SizedBox(height: 8),
+          Semantics(
+            button: true,
+            label: '$label: ${current?.title ?? 'escolha'}',
+            excludeSemantics: true,
+            child: InkWell(
+              key: ValueKey('field-$label'),
+              borderRadius: BorderRadius.circular(AppRadii.field),
+              onTap: () async {
+                final picked = await showOptionSheet<T>(
+                  context,
+                  title: title,
+                  options: options,
+                  selected: selected,
+                );
+                if (picked != null) onChanged(picked);
+              },
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.cartao,
+                  border: Border.all(color: AppColors.bordaDeCampo),
+                  borderRadius: BorderRadius.circular(AppRadii.field),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        current?.title ?? placeholder,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: texts.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: current == null
+                              ? AppColors.textoSecundario
+                              : null,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      LucideIcons.chevronDown,
+                      size: 16,
+                      color: AppColors.textoSecundario,
+                    ),
+                  ],
                 ),
               ),
-              const Icon(
-                LucideIcons.chevronDown,
-                size: 16,
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              note!,
+              style: texts.bodySmall?.copyWith(
                 color: AppColors.textoSecundario,
               ),
-            ],
-          ),
-        ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -345,12 +382,22 @@ class _SoilSelect extends StatelessWidget {
       for (final g in window.soilOptions)
         SheetOption(value: g.code, title: g.label),
     ];
-    final selected = chosen ?? (hasReport ? fromReport : null);
-    return _SelectRow<int>(
+    final selected = chosen ?? (hasReport ? fromReport : window.savedSoilCode);
+    // O texto de apoio diz só o que é verdade: o que o servidor usou, ou que a escolha vale só nesta consulta.
+    final note = selected == null
+        ? null
+        : chosen != null
+        ? 'Escolhido por você, só para esta consulta; não muda o talhão.'
+        : window.soilSource == null
+        ? null
+        : window.soilOriginText;
+    return _ChoiceField<int>(
       label: 'Grupo de solo',
       title: 'Grupo de solo',
+      placeholder: 'Escolha o grupo de solo',
       options: options,
       selected: selected,
+      note: note,
       onChanged: (v) => onChosen(v == fromReport ? null : v),
     );
   }
@@ -381,7 +428,6 @@ class _Available extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final texts = Theme.of(context).textTheme;
     final culture =
         window.crops.where((c) => c.crop == crop).firstOrNull ??
         window.crops.first;
@@ -397,51 +443,30 @@ class _Available extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (window.crops.length > 1)
-          DetailLine.child(
+          _ChoiceField<String>(
             label: 'Cultura',
-            child: _SelectRow<String>(
-              label: 'Cultura do ZARC',
-              title: 'Cultura do ZARC',
-              options: [
-                for (final c in window.crops)
-                  SheetOption(value: c.crop, title: c.crop),
-              ],
-              selected: culture.crop,
-              onChanged: onCrop,
-            ),
+            title: 'Cultura do ZARC',
+            options: [
+              for (final c in window.crops)
+                SheetOption(value: c.crop, title: c.crop),
+            ],
+            selected: culture.crop,
+            onChanged: onCrop,
           )
         else
           DetailLine(label: 'Cultura', value: culture.crop),
         DetailLine(label: 'Município', value: window.municipalityText),
-        DetailLine.child(
-          label: 'Grupo de solo',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _SoilSelect(window: window, chosen: soilCode, onChosen: onSoil),
-              const SizedBox(height: 4),
-              Text(
-                window.soilOriginText,
-                style: texts.bodySmall?.copyWith(
-                  color: AppColors.textoSecundario,
-                ),
-              ),
-            ],
-          ),
-        ),
+        _SoilSelect(window: window, chosen: soilCode, onChosen: onSoil),
         if (culture.cycles.length > 1)
-          DetailLine.child(
+          _ChoiceField<int>(
             label: 'Grupo da cultivar',
-            child: _SelectRow<int>(
-              label: 'Grupo da cultivar',
-              title: 'Grupo da cultivar',
-              options: [
-                for (final c in culture.cycles)
-                  SheetOption(value: c.code, title: c.label),
-              ],
-              selected: current.code,
-              onChanged: onCycle,
-            ),
+            title: 'Grupo da cultivar',
+            options: [
+              for (final c in culture.cycles)
+                SheetOption(value: c.code, title: c.label),
+            ],
+            selected: current.code,
+            onChanged: onCycle,
           )
         else
           DetailLine(label: 'Grupo da cultivar', value: current.label),

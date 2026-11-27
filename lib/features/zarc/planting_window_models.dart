@@ -197,6 +197,7 @@ class PlantingWindow {
     required this.soilOptions,
     required this.management,
     required this.soilDataGap,
+    this.savedSoilCode,
   });
 
   factory PlantingWindow.fromJson(Map<String, dynamic> json) {
@@ -217,6 +218,7 @@ class PlantingWindow {
       ],
       management: (json['profile'] as Map?)?['management'] as String?,
       soilDataGap: json['soilDataGap'] as String?,
+      savedSoilCode: ((json['profile'] as Map?)?['soilCode'] as num?)?.toInt(),
     );
   }
 
@@ -229,6 +231,9 @@ class PlantingWindow {
   final List<SoilGroup> soilOptions;
   final String? management;
   final String? soilDataGap;
+
+  /// Grupo de solo já salvo no talhão (`profile.soilCode`), se houver.
+  final int? savedSoilCode;
 
   /// "Uberlândia (MG)".
   String get municipalityText => municipalityName == null
