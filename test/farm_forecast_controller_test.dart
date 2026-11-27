@@ -132,4 +132,18 @@ void main() {
       expect(backend.requests, hasLength(2));
     },
   );
+
+  test('provedor indisponível não apaga a cópia guardada', () async {
+    await setUpWith((r) => FakeReply(200, _body()));
+    await controller.load();
+
+    backend.handler = (r) => FakeReply(200, _body(availability: 'UNAVAILABLE', days: [], reason: 'fora'));
+    await controller.load();
+    expect(controller.state, FarmForecastState.unavailable);
+
+    backend.handler = (r) => throw StateError('offline');
+    await controller.load();
+    expect(controller.state, FarmForecastState.ready);
+    expect(controller.forecast!.fromDevice, isTrue);
+  });
 }

@@ -220,7 +220,7 @@ class OperationsService {
     final stored = await _local.forecastOf(farmId);
     if (stored != null && _clock().difference(stored.fetchedAt) < _forecastFreshness) return;
     try {
-      await _forecasts.download(farmId).timeout(_forecastTimeout);
+      await _forecasts.forecast(farmId).timeout(_forecastTimeout);
     } catch (_) {
       // Sem sinal ou servidor fora: segue com o que está guardado.
     }

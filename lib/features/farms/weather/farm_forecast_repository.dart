@@ -21,7 +21,7 @@ class FarmForecastRepository {
   /// Sem sinal e sem cópia, repassa o erro.
   Future<FarmForecast> forecast(int farmId) async {
     try {
-      return await download(farmId);
+      return await _download(farmId);
     } on DioException catch (e) {
       if (!isNetworkError(e)) rethrow;
       final stored = await _local.forecastOf(farmId);
@@ -38,7 +38,7 @@ class FarmForecastRepository {
 
   /// Baixa do servidor e guarda quando o provedor entregou dias; `UNAVAILABLE` não
   /// apaga a cópia que já existe. A hora guardada é a do download.
-  Future<FarmForecast> download(int farmId) async {
+  Future<FarmForecast> _download(int farmId) async {
     final response = await _dio.get<Map<String, dynamic>>('/weather/farms/$farmId/forecast');
     final body = response.data ?? const <String, dynamic>{};
     final forecast = FarmForecast.fromJson(body);
