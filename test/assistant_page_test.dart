@@ -93,9 +93,12 @@ void main() {
       await deliver(tester, {
         'event': 'tool_start',
         'tool': 'calcular_gessagem',
+        'label': 'Cálculo de gessagem',
+        'loading': 'Calculando a gessagem…',
+        'icon': 'calculator',
       });
-      expect(find.text('Gessagem'), findsOneWidget);
-      expect(find.text('Calculando gessagem…'), findsOneWidget);
+      expect(find.text('Cálculo de gessagem'), findsOneWidget);
+      expect(find.text('Calculando a gessagem…'), findsOneWidget);
       expect(find.text('Pensando…'), findsNothing);
 
       await deliver(tester, {

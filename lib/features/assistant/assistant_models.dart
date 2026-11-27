@@ -3,14 +3,30 @@ import 'sse_parser.dart';
 /// Quem escreveu a mensagem.
 enum ChatRole { user, assistant }
 
-/// Ferramenta usada numa resposta.
+/// Ferramenta usada numa resposta. [label], [loading] e [icon] vêm do servidor;
+/// sem eles, o cartão mostra o texto genérico, nunca o nome técnico.
 class ToolUse {
-  const ToolUse(this.name, this.state);
+  const ToolUse(
+    this.name,
+    this.state, {
+    this.label,
+    this.loading,
+    this.icon,
+  });
 
   final String name;
   final ToolState state;
+  final String? label;
+  final String? loading;
+  final String? icon;
 
-  Map<String, Object?> toJson() => {'name': name, 'state': state.name};
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'state': state.name,
+    'label': ?label,
+    'loading': ?loading,
+    'icon': ?icon,
+  };
 
   static ToolUse? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -19,7 +35,13 @@ class ToolUse {
         .where((s) => s.name == json['state'])
         .firstOrNull;
     if (name is! String || state == null) return null;
-    return ToolUse(name, state);
+    return ToolUse(
+      name,
+      state,
+      label: json['label'] is String ? json['label'] as String : null,
+      loading: json['loading'] is String ? json['loading'] as String : null,
+      icon: json['icon'] is String ? json['icon'] as String : null,
+    );
   }
 }
 

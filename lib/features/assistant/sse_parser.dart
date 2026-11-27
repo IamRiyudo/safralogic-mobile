@@ -15,12 +15,22 @@ class TextDelta extends AssistantEvent {
   final String text;
 }
 
-/// Uma ferramenta começou, terminou ou falhou.
+/// Uma ferramenta começou, terminou ou falhou. O servidor é a fonte do nome em
+/// português: [label], [loading] e [icon] chegam no evento e são opcionais.
 class ToolEvent extends AssistantEvent {
-  const ToolEvent(this.name, this.state);
+  const ToolEvent(
+    this.name,
+    this.state, {
+    this.label,
+    this.loading,
+    this.icon,
+  });
 
   final String name;
   final ToolState state;
+  final String? label;
+  final String? loading;
+  final String? icon;
 }
 
 /// O que a ação proposta faz; a lista é fechada (`MAPA_TIPO_ACAO` do web): tipo
@@ -165,10 +175,22 @@ AssistantEvent? parseSseLine(String line) {
   final tool = json['tool'];
   if (event is String && tool is String) {
     final state = _toolEvents[event];
-    if (state != null) return ToolEvent(tool, state);
+    if (state != null) {
+      return ToolEvent(
+        tool,
+        state,
+        label: _text(json['label']),
+        loading: _text(json['loading']),
+        icon: _text(json['icon']),
+      );
+    }
   }
   return null;
 }
+
+/// Campo de texto opcional do evento: vazio ou de outro tipo conta como ausente.
+String? _text(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value : null;
 
 /// Evento de ação malformado some em vez de virar um cartão com Confirmar
 /// apontando para id vazio.

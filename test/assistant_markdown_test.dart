@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:safralogic_mobile/features/assistant/assistant_widgets.dart';
 import 'package:safralogic_mobile/features/assistant/markdown_blocks.dart';
 import 'package:safralogic_mobile/features/assistant/markdown_text.dart';
@@ -146,20 +147,99 @@ void main() {
       expect(tools.single.state, ToolState.done);
     });
 
-    test('ferramenta desconhecida usa o nome técnico e ícone genérico', () {
-      expect(toolInfo('novaFerramenta').label, 'novaFerramenta');
-      expect(toolInfo('listFields').label, 'Lista de talhões');
+    test('o fechamento herda o rótulo da entrada que estava rodando', () {
+      var tools = applyToolEvent(
+        const [],
+        const ToolEvent(
+          'updateFarm',
+          ToolState.running,
+          label: 'Edição de fazenda',
+          loading: 'Preparando a edição da fazenda…',
+          icon: 'pencil',
+        ),
+      );
+      tools = applyToolEvent(
+        tools,
+        const ToolEvent('updateFarm', ToolState.done),
+      );
+      expect(tools.single.state, ToolState.done);
+      expect(tools.single.label, 'Edição de fazenda');
+      expect(tools.single.icon, 'pencil');
+    });
+
+    test('ToolUse guarda label, loading e icon ao salvar e ler', () {
+      const use = ToolUse(
+        'updateFarm',
+        ToolState.done,
+        label: 'Edição de fazenda',
+        loading: 'Preparando a edição da fazenda…',
+        icon: 'pencil',
+      );
+      final back = ToolUse.fromJson(use.toJson())!;
+      expect(back.label, 'Edição de fazenda');
+      expect(back.loading, 'Preparando a edição da fazenda…');
+      expect(back.icon, 'pencil');
+    });
+
+    test('só as chaves do catálogo têm ícone; o resto vira settings', () {
+      expect(toolIcon('pencil'), LucideIcons.pencil);
+      expect(toolIcon('chart-column'), LucideIcons.chartColumn);
+      expect(toolIcon('chave-que-nao-existe'), LucideIcons.settings);
+      expect(toolIcon(null), LucideIcons.settings);
+      // As 26 chaves da lista do catálogo mais o padrão `settings`.
+      expect(toolIconKeys, hasLength(27));
+      expect(toolIconKeys, contains('settings'));
+    });
+
+    testWidgets('cartão mostra o label e o loading do evento', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ToolCard(
+              tool: ToolUse(
+                'updateFarm',
+                ToolState.running,
+                label: 'Edição de fazenda',
+                loading: 'Preparando a edição da fazenda…',
+                icon: 'pencil',
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Edição de fazenda'), findsOneWidget);
+      expect(find.text('Preparando a edição da fazenda…'), findsOneWidget);
+      expect(find.text('updateFarm'), findsNothing);
+    });
+
+    testWidgets('cartão sem label nunca mostra o nome técnico', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ToolCard(tool: ToolUse('updateFarm', ToolState.running)),
+          ),
+        ),
+      );
+      expect(find.text('Consulta ao sistema'), findsOneWidget);
+      expect(find.text('Consultando…'), findsOneWidget);
+      expect(find.textContaining('updateFarm'), findsNothing);
     });
 
     testWidgets('cartão diz o estado em texto, não só em cor', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
-            body: ToolCard(tool: ToolUse('listFields', ToolState.failed)),
+            body: ToolCard(
+              tool: ToolUse(
+                'listFields',
+                ToolState.failed,
+                label: 'Consulta de talhões',
+              ),
+            ),
           ),
         ),
       );
-      expect(find.text('Lista de talhões'), findsOneWidget);
+      expect(find.text('Consulta de talhões'), findsOneWidget);
       expect(find.text('Falhou'), findsOneWidget);
     });
   });

@@ -39,16 +39,16 @@ class ToolCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final info = toolInfo(tool.name);
+    final label = tool.label ?? defaultToolLabel;
     final texts = Theme.of(context).textTheme;
     final status = switch (tool.state) {
-      ToolState.running => info.loadingText,
+      ToolState.running => tool.loading ?? defaultToolLoading,
       ToolState.done => 'Concluído',
       ToolState.failed => 'Falhou',
     };
     return Semantics(
       container: true,
-      label: '${info.label}: $status',
+      label: '$label: $status',
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.all(10),
@@ -71,7 +71,7 @@ class ToolCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadii.button),
               ),
               child: Icon(
-                info.icon,
+                toolIcon(tool.icon),
                 size: 16,
                 color: AppColors.textoSecundario,
               ),
@@ -82,7 +82,7 @@ class ToolCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    info.label,
+                    label,
                     style: texts.labelLarge,
                     overflow: TextOverflow.ellipsis,
                   ),
