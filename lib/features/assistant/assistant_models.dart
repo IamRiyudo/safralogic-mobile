@@ -23,6 +23,132 @@ class ToolUse {
   }
 }
 
+/// O clique da pessoa no cartão: os três caminhos do servidor
+/// (`/ai/actions/{id}/confirm`, `/cancel` e `/undo`).
+enum ActionDecision {
+  confirm('confirm'),
+  cancel('cancel'),
+  undo('undo');
+
+  const ActionDecision(this.path);
+
+  final String path;
+}
+
+/// Ciclo do cartão, num enum só: as transições ficam no controle, sem uma classe
+/// por estado. `superseded` é quando o assistente propõe outra coisa antes do
+/// clique: o servidor guarda uma proposta por pessoa, então a anterior deixa de valer.
+enum PendingActionState {
+  waiting,
+  sending,
+  saved,
+  cancelled,
+  undone,
+  expired,
+  failed,
+  superseded,
+}
+
+/// O cartão de Confirmar de uma resposta: a proposta e em que pé ela está.
+class ActionCard {
+  const ActionCard({
+    required this.action,
+    this.state = PendingActionState.waiting,
+    this.deciding,
+    this.message,
+    this.undoId,
+  });
+
+  final PendingAction action;
+  final PendingActionState state;
+
+  /// O que está indo ao servidor agora; só tem valor em `sending`.
+  final ActionDecision? deciding;
+
+  /// Texto do servidor sobre o desfecho, ou o motivo da falha de sinal.
+  final String? message;
+
+  /// Id da ação que desfaz o que foi gravado; ausente quando não há volta.
+  final String? undoId;
+
+  /// O Confirmar e o Descartar aparecem: esperando o clique, ou enviando um deles.
+  bool get isOpen =>
+      state == PendingActionState.waiting ||
+      (state == PendingActionState.sending && deciding != ActionDecision.undo);
+
+  /// Já gravou: mostra o Desfazer, ou o envio dele.
+  bool get isSaved =>
+      state == PendingActionState.saved ||
+      (state == PendingActionState.sending && deciding == ActionDecision.undo);
+
+  ActionCard copyWith({
+    PendingActionState? state,
+    Object? deciding = _keep,
+    Object? message = _keep,
+    Object? undoId = _keep,
+  }) {
+    return ActionCard(
+      action: action,
+      state: state ?? this.state,
+      deciding: identical(deciding, _keep)
+          ? this.deciding
+          : deciding as ActionDecision?,
+      message: identical(message, _keep) ? this.message : message as String?,
+      undoId: identical(undoId, _keep) ? this.undoId : undoId as String?,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'action': action.toJson(),
+    'state': state.name,
+    'message': message,
+    'undoId': undoId,
+  };
+
+  static ActionCard? fromJson(Object? json, DateTime now) {
+    if (json is! Map) return null;
+    final raw = json['action'];
+    if (raw is! Map) return null;
+    final action = PendingAction.fromJson(raw);
+    if (action == null) return null;
+    final saved = PendingActionState.values
+        .where((s) => s.name == json['state'])
+        .firstOrNull;
+    if (saved == null) return null;
+    final message = json['message'];
+    final undoId = json['undoId'];
+    // Ao reabrir, cartão que ficou esperando não mostra Confirmar de novo: a
+    // proposta vence em minutos. `sending` também fecha: não dá para saber se a
+    // gravação chegou, e pedir de novo é seguro nos dois casos.
+    final stale =
+        saved == PendingActionState.sending ||
+        (saved == PendingActionState.waiting && !action.expiresAt.isAfter(now));
+    return ActionCard(
+      action: action,
+      state: stale ? PendingActionState.expired : saved,
+      message: message is String ? message : null,
+      undoId: undoId is String ? undoId : null,
+    );
+  }
+}
+
+const Object _keep = Object();
+
+/// Em que pé está a pergunta de escolha de uma resposta (`SituacaoEscolhas` do web).
+enum ChoicesState {
+  /// É a última mensagem, esperando o toque.
+  open,
+
+  /// A pessoa escolheu e a resposta ainda está chegando.
+  sending,
+
+  /// A resposta seguinte deu erro antes de trazer conteúdo: dá para tocar de novo.
+  failed,
+
+  /// A conversa seguiu.
+  closed,
+}
+
 /// Uma mensagem da conversa (`MensagemChat` do web).
 class ChatMessage {
   const ChatMessage({
@@ -33,6 +159,8 @@ class ChatMessage {
     this.attachmentName,
     this.interrupted = false,
     this.error,
+    this.action,
+    this.choices = const [],
   });
 
   final String id;
@@ -43,11 +171,19 @@ class ChatMessage {
   final bool interrupted;
   final String? error;
 
+  /// O cartão de Confirmar desta resposta, quando o assistente propôs uma ação.
+  final ActionCard? action;
+
+  /// Os botões de escolha desta resposta, quando o nome não bateu com um registro só.
+  final List<Choice> choices;
+
   ChatMessage copyWith({
     String? text,
     List<ToolUse>? tools,
     bool? interrupted,
     String? error,
+    ActionCard? action,
+    List<Choice>? choices,
   }) {
     return ChatMessage(
       id: id,
@@ -57,6 +193,8 @@ class ChatMessage {
       attachmentName: attachmentName,
       interrupted: interrupted ?? this.interrupted,
       error: error ?? this.error,
+      action: action ?? this.action,
+      choices: choices ?? this.choices,
     );
   }
 
@@ -68,9 +206,11 @@ class ChatMessage {
     'attachmentName': attachmentName,
     'interrupted': interrupted,
     'error': error,
+    if (action != null) 'action': action!.toJson(),
+    if (choices.isNotEmpty) 'choices': [for (final c in choices) c.toJson()],
   };
 
-  static ChatMessage? fromJson(Object? json) {
+  static ChatMessage? fromJson(Object? json, {DateTime? now}) {
     if (json is! Map) return null;
     final id = json['id'];
     final role = ChatRole.values
@@ -92,6 +232,10 @@ class ChatMessage {
       attachmentName: attachment is String ? attachment : null,
       interrupted: json['interrupted'] == true,
       error: error is String ? error : null,
+      action: ActionCard.fromJson(json['action'], now ?? DateTime.now()),
+      choices: json['choices'] is List
+          ? Choice.listFromJson(json['choices'] as List)
+          : const [],
     );
   }
 }
