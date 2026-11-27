@@ -6,6 +6,7 @@ import '../../data/paged_list.dart';
 import '../../db/app_database.dart';
 import 'record_store.dart';
 import 'sync_entities.dart';
+import 'weather_local_store.dart';
 
 /// Ordem de uma lista do aparelho.
 enum LocalOrder { name, newestFirst, oldestFirst }
@@ -15,7 +16,7 @@ enum LocalOrder { name, newestFirst, oldestFirst }
 ///
 /// Os registros guardam o JSON do servidor, então os modelos seguem lendo pelos
 /// mesmos `fromJson`. O que ainda não subiu tem id negativo.
-class LocalData {
+class LocalData implements WeatherLocalStore {
   LocalData({
     required this._database,
     required this._onWrite,
@@ -41,7 +42,7 @@ class LocalData {
     return row != null;
   }
 
-  /// Guarda a previsão da fazenda, no lugar da anterior.
+  @override
   Future<void> saveForecast(int farmId, DateTime fetchedAt, String daysJson) async {
     final db = await _database();
     await db.into(db.weatherForecasts).insertOnConflictUpdate(
@@ -49,7 +50,7 @@ class LocalData {
     );
   }
 
-  /// A última previsão guardada da fazenda, ou nada se nunca foi baixada.
+  @override
   Future<({DateTime fetchedAt, String daysJson})?> forecastOf(int farmId) async {
     final db = await _database();
     final row = await (db.select(db.weatherForecasts)..where((f) => f.farmId.equals(farmId))).getSingleOrNull();
