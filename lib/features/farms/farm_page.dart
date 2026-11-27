@@ -52,6 +52,7 @@ class FarmPage extends StatefulWidget {
 class _FarmPageState extends State<FarmPage> {
   late FarmsRepository _repo;
   late ProducersRepository _producers;
+  late FarmForecastRepository _forecast;
   late PagedList<Field> _fields;
   Loaded<FarmDetails> _state = const Loaded.loading();
   Loaded<Producer> _owner = const Loaded.loading();
@@ -66,8 +67,14 @@ class _FarmPageState extends State<FarmPage> {
     _ready = true;
     _repo = widget.farms ?? FarmsRepository(AppScope.of(context).local);
     _producers = widget.producers ?? ProducersRepository(AppScope.of(context).local);
+    _forecast = widget.forecast ?? _defaultForecast(context);
     _fields = PagedList<Field>(_repo.fieldsLoader(widget.farmId));
     _load();
+  }
+
+  FarmForecastRepository _defaultForecast(BuildContext context) {
+    final scope = AppScope.of(context);
+    return FarmForecastRepository(scope.api.dio, scope.local);
   }
 
   @override
@@ -279,7 +286,7 @@ class _FarmPageState extends State<FarmPage> {
         ),
       ),
       const SizedBox(height: 32),
-      FarmForecastCard(farmId: f.id, repository: widget.forecast),
+      FarmForecastCard(farmId: f.id, repository: _forecast),
     ];
   }
 

@@ -4,6 +4,17 @@ import 'package:safralogic_mobile/core/format.dart';
 import 'package:safralogic_mobile/features/common/error_text.dart';
 
 void main() {
+  group('formatTime e formatShortDay', () {
+    test('hora com dois dígitos', () {
+      expect(formatTime(DateTime(2026, 11, 27, 9, 5)), '09:05');
+    });
+
+    test('dia da semana abreviado, dia e mês', () {
+      expect(formatShortDay(DateTime(2026, 11, 27)), 'sex., 27/11');
+      expect(formatShortDay(DateTime(2026, 11, 29)), 'dom., 29/11');
+    });
+  });
+
   group('localizeDates', () {
     test('troca data ISO por dd/MM/aaaa no meio do texto', () {
       expect(localizeDates('Sem previsão disponível para 2026-11-02'), 'Sem previsão disponível para 02/11/2026');

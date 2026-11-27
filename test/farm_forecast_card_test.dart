@@ -70,7 +70,7 @@ Future<(FakeBackend, List<String>)> _pump(
           child: FarmForecastCard(
             key: UniqueKey(),
             farmId: 3,
-            repository: FarmForecastRepository(dio, store.data),
+            repository: FarmForecastRepository(dio, store.data, clock: () => DateTime(2026, 11, 27, 9, 30)),
             onOpenLink: (url) async => opened.add(url),
           ),
         ),

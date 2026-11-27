@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../app_scope.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_alert.dart';
 import '../../../core/widgets/surface.dart';
@@ -22,17 +21,11 @@ Future<void> _launch(String url) async {
 /// crédito ao Open-Meteo (licença CC BY 4.0) fica sempre no pé da caixa. Sem sinal,
 /// mostra a última previsão guardada no aparelho, dizendo que é ela.
 class FarmForecastCard extends StatefulWidget {
-  const FarmForecastCard({
-    super.key,
-    required this.farmId,
-    this.repository,
-    this.onOpenLink,
-  });
+  const FarmForecastCard({super.key, required this.farmId, required this.repository, this.onOpenLink});
 
   final int farmId;
 
-  /// Troca nos testes; em produção sai do `AppScope`.
-  final FarmForecastRepository? repository;
+  final FarmForecastRepository repository;
 
   /// Abre um endereço; só os testes passam.
   final Future<void> Function(String url)? onOpenLink;
@@ -42,20 +35,7 @@ class FarmForecastCard extends StatefulWidget {
 }
 
 class _FarmForecastCardState extends State<FarmForecastCard> {
-  late final FarmForecastController _controller;
-  bool _ready = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_ready) return;
-    _ready = true;
-    final scope = widget.repository == null ? AppScope.of(context) : null;
-    final repo =
-        widget.repository ??
-        FarmForecastRepository(scope!.api.dio, scope.local);
-    _controller = FarmForecastController(repo, farmId: widget.farmId)..load();
-  }
+  late final FarmForecastController _controller = FarmForecastController(widget.repository, farmId: widget.farmId)..load();
 
   @override
   void dispose() {

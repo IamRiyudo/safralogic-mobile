@@ -40,7 +40,7 @@ void main() {
     local = TestLocal();
     addTearDown(local.close);
     controller = FarmForecastController(
-      FarmForecastRepository(dio, local.data),
+      FarmForecastRepository(dio, local.data, clock: () => DateTime(2026, 11, 27, 9, 30)),
       farmId: 3,
     );
     addTearDown(controller.dispose);

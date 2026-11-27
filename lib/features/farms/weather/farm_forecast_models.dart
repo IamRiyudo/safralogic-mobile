@@ -3,10 +3,6 @@ import '../../../core/format.dart';
 /// A partir do 8º dia a previsão perde precisão (o provedor cobre 16 dias).
 const firstLessReliableDay = 7;
 
-const _weekdays = ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'];
-
-String _two(int n) => n.toString().padLeft(2, '0');
-
 /// Medida com no máximo uma casa e vírgula decimal (`formatarMedida` do web);
 /// sem dado vira traço, nunca zero.
 String _measure(num? value, [String unit = '']) {
@@ -50,8 +46,7 @@ class FarmForecastDay {
   }
 
   /// "sex., 27/11"
-  String get dayLabel =>
-      '${_weekdays[date.weekday - 1]}, ${_two(date.day)}/${_two(date.month)}';
+  String get dayLabel => formatShortDay(date);
 
   /// "12,5 mm, 80%"
   String get rainText =>
@@ -105,7 +100,7 @@ class FarmForecast {
   String? get fetchedText {
     final at = fetchedAt;
     if (!available || at == null) return null;
-    return 'Atualizado às ${_two(at.hour)}:${_two(at.minute)}';
+    return 'Atualizado às ${formatTime(at)}';
   }
 
   List<FarmForecastDay> get reliableDays =>
