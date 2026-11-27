@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_scope.dart';
+import '../alerts/alerts_bell.dart';
 import '../../core/widgets/page_header.dart';
 import '../../core/widgets/sent_toast_listener.dart';
 import '../assistant/assistant_page.dart';
@@ -50,7 +51,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    AppScope.of(context).coordinator?.sync();
+    final scope = AppScope.of(context);
+    scope.coordinator?.sync();
+    scope.alerts?.refreshCount();
   }
 
   @override
@@ -85,7 +88,7 @@ class _TabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const BrandTitle()),
+      appBar: AppBar(title: const BrandTitle(), actions: const [AlertsBell()]),
       body: child,
     );
   }
