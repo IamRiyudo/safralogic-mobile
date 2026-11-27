@@ -1,45 +1,33 @@
-import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-
 import '../../core/format.dart';
 
-/// Tipo do alerta, com o texto e o ícone do web (`tipoDeAlerta.ts`). O tipo é
-/// sempre dito em palavras; ícone e cor só ajudam.
+/// Tipo do alerta, com o texto do web (`tipoDeAlerta.ts`). O tipo é sempre dito
+/// em palavras; o ícone e a cor ficam em `alert_style.dart`.
 enum AlertType {
   overdueOperation(
     'OVERDUE_OPERATION',
     'Operação atrasada',
     'operações atrasadas',
-    LucideIcons.calendarClock,
   ),
-  weatherRisk(
-    'WEATHER_RISK',
-    'Risco climático',
-    'riscos climáticos',
-    LucideIcons.cloudRain,
-  ),
+  weatherRisk('WEATHER_RISK', 'Risco climático', 'riscos climáticos'),
   soilReportExpired(
     'SOIL_REPORT_EXPIRED',
     'Laudo de solo vencido',
     'laudos de solo vencidos',
-    LucideIcons.flaskConical,
   ),
   zarcPlantingOutOfWindow(
     'ZARC_PLANTING_OUT_OF_WINDOW',
     'Plantio fora da janela do ZARC',
     'plantios fora da janela do ZARC',
-    LucideIcons.sprout,
   ),
 
   /// Tipo que o servidor passou a mandar e o app ainda não conhece.
-  unknown('', 'Alerta', 'alertas', LucideIcons.bell);
+  unknown('', 'Alerta', 'alertas');
 
-  const AlertType(this.wire, this.label, this.plural, this.icon);
+  const AlertType(this.wire, this.label, this.plural);
 
   final String wire;
   final String label;
   final String plural;
-  final IconData icon;
 
   static AlertType of(String? wire) =>
       values.firstWhere((t) => t.wire == wire, orElse: () => unknown);

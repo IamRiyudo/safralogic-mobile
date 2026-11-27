@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/theme/app_colors.dart';
 import 'package:safralogic_mobile/core/widgets/status_badge.dart';
 import 'package:safralogic_mobile/features/alerts/alert_models.dart';
+import 'package:safralogic_mobile/features/alerts/alert_tile.dart';
 import 'package:safralogic_mobile/features/alerts/alerts_bell.dart';
-import 'package:safralogic_mobile/features/alerts/alerts_page.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
 
 import 'alerts_models_test.dart' show json;
