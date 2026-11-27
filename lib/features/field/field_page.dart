@@ -20,6 +20,7 @@ import '../calculator/calculator_page.dart';
 import '../cycles/cycles_tab.dart';
 import '../farms/farm_page.dart';
 import '../zarc/planting_window_card.dart';
+import '../zarc/planting_window_repository.dart';
 import '../soil/soil_tab.dart';
 import '../visit/visit_detail_page.dart';
 import '../visit/visit_form_page.dart';
@@ -144,6 +145,7 @@ class _FieldPageState extends State<FieldPage> {
       const SizedBox(height: 24),
       PlantingWindowCard(
         fieldId: field.id,
+        repository: PlantingWindowRepository(scope.api.dio),
         plantingDate: _nextPlanting(operations),
         onDefineCrop: () => openFieldForm(context, field: field),
         onCheckFarm: () => Navigator.of(context).push<void>(
