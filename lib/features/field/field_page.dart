@@ -17,6 +17,7 @@ import '../agenda/models.dart';
 import '../agenda/operation_detail_page.dart';
 import '../agenda/operation_style.dart';
 import '../calculator/calculator_page.dart';
+import '../cycles/cycles_repository.dart';
 import '../cycles/cycles_tab.dart';
 import '../farms/farm_page.dart';
 import '../zarc/planting_window_card.dart';
@@ -25,6 +26,8 @@ import '../visit/visit_detail_page.dart';
 import '../visit/visit_form_page.dart';
 import 'field_form_page.dart';
 import 'field_situation.dart';
+import 'vigor/vigor_repository.dart';
+import 'vigor/vigor_tab.dart';
 
 /// Ficha do talhão: resumo, operações e visitas, a partir do que está
 /// guardado no aparelho (abre sem sinal).
@@ -37,7 +40,7 @@ class FieldPage extends StatefulWidget {
   State<FieldPage> createState() => _FieldPageState();
 }
 
-enum _Tab { visits, operations, cycles, soil }
+enum _Tab { visits, operations, cycles, soil, vigor }
 
 class _FieldPageState extends State<FieldPage> {
   _Tab _tab = _Tab.visits;
@@ -174,6 +177,12 @@ class _FieldPageState extends State<FieldPage> {
                 onOpenCalculator: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(builder: (_) => CalculatorPage(fieldId: field.id)),
                 ),
+              ),
+              _Tab.vigor => VigorTab(
+                field: field,
+                farm: farm,
+                repository: VigorRepository(scope.api.dio),
+                loadCycles: () => CyclesRepository(scope.local).ofField(field.id),
               ),
             },
           ],
@@ -397,7 +406,7 @@ class _Summary extends StatelessWidget {
 
 /// Abas da ficha (`Tabs` do web): faixa `muted/60`, aba ativa em cartão com
 /// filete verde embaixo, contagem em cinza quando já se sabe. Alvo de 48 px.
-/// Com quatro abas, abaixo de 100 px por aba a faixa rola na horizontal.
+/// Com cinco abas, abaixo de 100 px por aba a faixa rola na horizontal.
 class _TabBar extends StatelessWidget {
   const _TabBar({
     required this.tab,
@@ -420,6 +429,7 @@ class _TabBar extends StatelessWidget {
       (_Tab.operations, 'Operações', operations),
       (_Tab.cycles, 'Safras', null),
       (_Tab.soil, 'Laudos', null),
+      (_Tab.vigor, 'Vigor', null),
     ];
     return DecoratedBox(
       decoration: const BoxDecoration(
