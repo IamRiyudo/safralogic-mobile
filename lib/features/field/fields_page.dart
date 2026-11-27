@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../alerts/alerts_bell.dart';
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_alert.dart';
@@ -48,7 +49,7 @@ class _FieldsPageState extends State<FieldsPage> {
     final agenda = scope.agenda;
 
     return Scaffold(
-      appBar: AppBar(title: const BrandTitle()),
+      appBar: AppBar(title: const BrandTitle(), actions: const [AlertsBell()]),
       body: ListenableBuilder(
         listenable: Listenable.merge([agenda, scope.pending, _search]),
         builder: (context, _) {

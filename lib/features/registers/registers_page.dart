@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/page_header.dart';
+import '../alerts/alerts_bell.dart';
 import '../farms/farms_repository.dart';
 import '../farms/farms_tab.dart';
 import '../producers/producers_repository.dart';
@@ -30,7 +31,7 @@ class _RegistersPageState extends State<RegistersPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const BrandTitle()),
+      appBar: AppBar(title: const BrandTitle(), actions: const [AlertsBell()]),
       body: Column(
         children: [
           Padding(

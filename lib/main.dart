@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'app_scope.dart';
+import 'features/alerts/alerts_controller.dart';
+import 'features/alerts/alerts_repository.dart';
 import 'core/api/api_client.dart';
 import 'core/auth/auth_controller.dart';
 import 'core/auth/auth_service.dart';
@@ -73,13 +75,15 @@ Future<void> main() async {
     AgendaRepository(local: local, coordinator: coordinator),
   );
 
+  final alerts = AlertsController(AlertsRepository(api.dio));
+
   final pending = PendingSends(database: () => database.current, coordinator: coordinator);
 
   AccountSession(
     changes: auth,
     accountId: () => auth.accountId,
     folder: folder,
-    bound: [coordinator, agenda, pending, database],
+    bound: [coordinator, agenda, pending, database, alerts],
   );
 
   wiper = AccountWiper(
@@ -104,6 +108,7 @@ Future<void> main() async {
     folder: folder,
     wiper: wiper,
     appLock: appLock,
+    alerts: alerts,
     settings: settings,
     child: const SafraLogicApp(),
   ));

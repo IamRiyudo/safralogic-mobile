@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
+import '../alerts/alerts_bell.dart';
 import '../../core/db/app_database.dart' show OutboxKinds;
 import '../../core/format.dart';
 import '../../core/theme/app_colors.dart';
@@ -47,6 +48,7 @@ class _HomePageState extends State<HomePage> {
       scope.agenda.start();
       scope.pending.start();
       scope.coordinator?.start();
+      scope.alerts?.start();
     }
   }
 
@@ -81,7 +83,7 @@ class _HomePageState extends State<HomePage> {
     final agenda = scope.agenda;
 
     return Scaffold(
-      appBar: AppBar(title: const BrandTitle()),
+      appBar: AppBar(title: const BrandTitle(), actions: const [AlertsBell()]),
       body: ListenableBuilder(
         listenable: Listenable.merge([agenda, scope.pending]),
         builder: (context, _) {

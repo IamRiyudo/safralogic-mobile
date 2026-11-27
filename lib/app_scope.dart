@@ -10,6 +10,7 @@ import 'core/sync/engine/local_data.dart';
 import 'core/sync/engine/sync_coordinator.dart';
 import 'core/sync/pending_sends.dart';
 import 'features/agenda/agenda_controller.dart';
+import 'features/alerts/alerts_controller.dart';
 import 'features/settings/app_settings.dart';
 
 /// Dá às telas acesso ao login e à API sem passar por parâmetro.
@@ -29,6 +30,7 @@ class AppScope extends InheritedWidget {
     this.folder,
     this._wiper,
     this.appLock,
+    this.alerts,
     required super.child,
   }) : pending = pending ?? PendingSends.none();
 
@@ -49,6 +51,9 @@ class AppScope extends InheritedWidget {
 
   /// Trava do app (biometria ou senha do aparelho); teste que não a exercita omite.
   final AppLock? appLock;
+
+  /// O número do sino de alertas; teste que não o exercita omite.
+  final AlertsController? alerts;
 
   final LocalData? _local;
   final AccountWiper? _wiper;
@@ -75,6 +80,9 @@ class AppScope extends InheritedWidget {
     assert(scope != null, 'AppScope não encontrado acima deste widget.');
     return scope!;
   }
+
+  /// Sem escopo (teste de uma peça solta) não é erro: devolve nada.
+  static AppScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>();
 
   @override
   bool updateShouldNotify(AppScope oldWidget) =>
