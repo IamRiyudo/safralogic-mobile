@@ -22,7 +22,12 @@ import 'alerts_repository.dart';
 /// ocupam a tela toda): abertos, 20 por página, agrupados por tipo a partir de
 /// 3, com "Marcar todos como lidos" e a opção de ver os já resolvidos.
 class AlertsPage extends StatefulWidget {
-  const AlertsPage({super.key, this.repository, this.controller, this.openField});
+  const AlertsPage({
+    super.key,
+    this.repository,
+    this.controller,
+    this.openField,
+  });
 
   /// Troca nos testes; em produção saem do `AppScope`.
   final AlertsRepository? repository;
@@ -58,7 +63,8 @@ class _AlertsPageState extends State<AlertsPage> {
     _list = _newList()..refresh();
   }
 
-  PagedList<Alert> _newList() => PagedList((page) => _repo.listPage(page, includeResolved: _withHistory));
+  PagedList<Alert> _newList() =>
+      PagedList((page) => _repo.listPage(page, includeResolved: _withHistory));
 
   @override
   void dispose() {
@@ -76,7 +82,11 @@ class _AlertsPageState extends State<AlertsPage> {
       await _controller.markRead(alert.id);
     } on Object {
       if (mounted) setState(() => _readNow.remove(alert.id));
-      toast.show('Não foi possível marcar como lido', kind: ToastKind.error, description: 'Tente de novo em instantes.');
+      toast.show(
+        'Não foi possível marcar como lido',
+        kind: ToastKind.error,
+        description: 'Tente de novo em instantes.',
+      );
     }
   }
 
@@ -88,7 +98,9 @@ class _AlertsPageState extends State<AlertsPage> {
     if (open != null) {
       open(context, id);
     } else {
-      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => FieldPage(fieldId: id)));
+      Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => FieldPage(fieldId: id)));
     }
   }
 
@@ -101,7 +113,11 @@ class _AlertsPageState extends State<AlertsPage> {
       _markedAll = updated;
       await _list.refresh();
     } on Object {
-      toast.show('Não foi possível marcar como lidos', kind: ToastKind.error, description: 'Tente de novo em instantes.');
+      toast.show(
+        'Não foi possível marcar como lidos',
+        kind: ToastKind.error,
+        description: 'Tente de novo em instantes.',
+      );
     }
     if (mounted) setState(() => _markingAll = false);
   }
@@ -118,7 +134,7 @@ class _AlertsPageState extends State<AlertsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Alertas')),
+      appBar: AppBar(title: const BrandTitle()),
       body: ListenableBuilder(
         listenable: Listenable.merge([_list, _controller]),
         builder: (context, _) => RefreshIndicator(
@@ -149,20 +165,28 @@ class _AlertsPageState extends State<AlertsPage> {
     final error = _list.error;
 
     Widget content;
-    if (_list.isFirstLoad || (_list.loading && items.isEmpty && error == null)) {
+    if (_list.isFirstLoad ||
+        (_list.loading && items.isEmpty && error == null)) {
       content = const _AlertsSkeleton();
     } else if (error != null && items.isEmpty) {
       content = isNetworkError(error)
           ? EmptyState(
               icon: LucideIcons.wifiOff,
               title: 'Sem conexão',
-              message: 'Os alertas vêm do servidor. Conecte-se e tente de novo.',
-              action: OutlinedButton(onPressed: _list.refresh, child: const Text('Tentar de novo')),
+              message:
+                  'Os alertas vêm do servidor. Conecte-se e tente de novo.',
+              action: OutlinedButton(
+                onPressed: _list.refresh,
+                child: const Text('Tentar de novo'),
+              ),
             )
           : Padding(
               padding: const EdgeInsets.all(16),
               child: AppAlert(
-                message: errorText(error, 'Não foi possível carregar os alertas.'),
+                message: errorText(
+                  error,
+                  'Não foi possível carregar os alertas.',
+                ),
                 actionLabel: 'Tentar de novo',
                 onAction: _list.refresh,
               ),
@@ -171,9 +195,7 @@ class _AlertsPageState extends State<AlertsPage> {
       content = EmptyState(
         icon: LucideIcons.bellOff,
         title: 'Nenhum alerta',
-        message: _withHistory
-            ? 'Ainda não houve nenhum alerta na sua conta.'
-            : 'Nada precisa da sua atenção agora. Ative a opção acima para ver os que já foram resolvidos.',
+        message: _withHistory ? 'Ainda não houve nenhum alerta na sua conta.' : 'Nada precisa da sua atenção agora. Ative a opção acima para ver os que já foram resolvidos.',
       );
     } else {
       content = Column(
@@ -189,7 +211,11 @@ class _AlertsPageState extends State<AlertsPage> {
                 onOpen: _open,
               )
             else
-              AlertTile(alert: entry.single!, read: _isRead(entry.single!), onOpen: _open),
+              AlertTile(
+                alert: entry.single!,
+                read: _isRead(entry.single!),
+                onOpen: _open,
+              ),
           ],
           const Divider(),
           PagedFooter<Alert>(list: _list, noun: 'alertas'),
@@ -204,42 +230,68 @@ class _AlertsPageState extends State<AlertsPage> {
           SurfaceTitle(
             _withHistory ? 'Todos os alertas' : 'Alertas abertos',
             trailing: _list.total > 0 || items.isNotEmpty
-                ? Text('${_list.total}', style: texts.titleMedium?.copyWith(color: AppColors.textoSecundario))
+                ? Text(
+                    '${_list.total}',
+                    style: texts.titleMedium?.copyWith(
+                      color: AppColors.textoSecundario,
+                    ),
+                  )
                 : null,
           ),
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              spacing: 12,
               children: [
-                if (_markedAll != null && !hasUnread)
-                  Row(
-                    children: [
-                      const Icon(LucideIcons.check, size: 16, color: AppColors.sucessoForte),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          _markedAll == 1 ? '1 alerta marcado como lido' : '$_markedAll alertas marcados como lidos',
-                          style: texts.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Text(
-                    unread == 0 && _controller.unread == 0
-                        ? 'Tudo lido'
-                        : (_controller.unread == 1 ? '1 não lido' : '${_controller.unread} não lidos'),
-                    style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: _markedAll != null && !hasUnread
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                LucideIcons.check,
+                                size: 16,
+                                color: AppColors.sucessoForte,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _markedAll == 1
+                                    ? '1 alerta marcado como lido'
+                                    : '$_markedAll alertas marcados como lidos',
+                                style: texts.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            unread == 0 && _controller.unread == 0
+                                ? 'Tudo lido'
+                                : (_controller.unread == 1
+                                      ? '1 não lido'
+                                      : '${_controller.unread} não lidos'),
+                            style: texts.bodySmall?.copyWith(
+                              color: AppColors.textoSecundario,
+                            ),
+                          ),
                   ),
-                if (hasUnread) ...[
-                  const SizedBox(height: 12),
+                ),
+                if (hasUnread)
                   OutlinedButton.icon(
                     onPressed: _markingAll ? null : _markAll,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                    ),
                     icon: const Icon(LucideIcons.checkCheck, size: 18),
                     label: const Text('Marcar todos como lidos'),
                   ),
-                ],
               ],
             ),
           ),
@@ -298,7 +350,11 @@ class _TypeIcon extends StatelessWidget {
           color: urgent ? AppColors.erroClaro : AppColors.alertaClaro,
           borderRadius: BorderRadius.circular(AppRadii.button),
         ),
-        child: Icon(type.icon, size: 16, color: urgent ? AppColors.erroForte : AppColors.alertaForte),
+        child: Icon(
+          type.icon,
+          size: 16,
+          color: urgent ? AppColors.erroForte : AppColors.alertaForte,
+        ),
       ),
     );
   }
@@ -307,7 +363,13 @@ class _TypeIcon extends StatelessWidget {
 /// Um alerta em duas linhas (`ItemAlerta` do web): o que e onde, depois o dado
 /// que decide. A linha toda é o botão, com 44 px no mínimo.
 class AlertTile extends StatelessWidget {
-  const AlertTile({super.key, required this.alert, required this.read, required this.onOpen, this.indented = false});
+  const AlertTile({
+    super.key,
+    required this.alert,
+    required this.read,
+    required this.onOpen,
+    this.indented = false,
+  });
 
   final Alert alert;
   final bool read;
@@ -333,18 +395,28 @@ class AlertTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${read ? '' : 'Não lido, '}${alert.type.label}, ${alert.fieldLabel}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: texts.bodyLarge?.copyWith(fontWeight: read ? FontWeight.w400 : FontWeight.w600),
+                  // "Não lido" só para o leitor de tela (`sr-only` no web): a cor e o peso já dizem.
+                  Semantics(
+                    label:
+                        '${read ? '' : 'Não lido, '}${alert.type.label}, ${alert.fieldLabel}',
+                    excludeSemantics: true,
+                    child: Text(
+                      '${alert.type.label}, ${alert.fieldLabel}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: texts.bodyLarge?.copyWith(
+                        fontWeight: read ? FontWeight.w400 : FontWeight.w600,
+                      ),
+                    ),
                   ),
                   if (detail.isNotEmpty)
                     Text(
                       detail,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                      style: texts.bodySmall?.copyWith(
+                        color: AppColors.textoSecundario,
+                      ),
                     ),
                 ],
               ),
@@ -356,10 +428,18 @@ class AlertTile extends StatelessWidget {
                 if (alert.resolved)
                   const StatusBadge('Resolvido', tone: BadgeTone.success)
                 else
-                  StatusBadge(alert.severity.label, tone: urgent ? BadgeTone.danger : BadgeTone.warning),
+                  StatusBadge(
+                    alert.severity.label,
+                    tone: urgent ? BadgeTone.danger : BadgeTone.warning,
+                  ),
                 if (alert.shortDay.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(alert.shortDay, style: texts.labelMedium?.copyWith(color: AppColors.textoSecundario)),
+                  Text(
+                    alert.shortDay,
+                    style: texts.labelMedium?.copyWith(
+                      color: AppColors.textoSecundario,
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -378,7 +458,12 @@ class AlertTile extends StatelessWidget {
 /// Muitos do mesmo tipo numa linha só ("3 operações atrasadas"), que abre para
 /// mostrar cada um. Diz onde (os talhões), quantos faltam ler e a pior gravidade.
 class _GroupTile extends StatefulWidget {
-  const _GroupTile({required this.type, required this.alerts, required this.isRead, required this.onOpen});
+  const _GroupTile({
+    required this.type,
+    required this.alerts,
+    required this.isRead,
+    required this.onOpen,
+  });
 
   final AlertType type;
   final List<Alert> alerts;
@@ -397,7 +482,8 @@ class _GroupTileState extends State<_GroupTile> {
     final texts = Theme.of(context).textTheme;
     final s = summarizeGroup(widget.alerts);
     final unread = widget.alerts.where((a) => !widget.isRead(a)).length;
-    final names = s.names.join(', ') + (s.remaining > 0 ? ' e mais ${s.remaining}' : '');
+    final names =
+        s.names.join(', ') + (s.remaining > 0 ? ' e mais ${s.remaining}' : '');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -409,7 +495,10 @@ class _GroupTileState extends State<_GroupTile> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 44),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -421,9 +510,18 @@ class _GroupTileState extends State<_GroupTile> {
                         children: [
                           Text(
                             '${widget.alerts.length} ${widget.type.plural}',
-                            style: texts.bodyLarge?.copyWith(fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w400),
+                            style: texts.bodyLarge?.copyWith(
+                              fontWeight: unread > 0
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
                           ),
-                          Text(names, style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario)),
+                          Text(
+                            names,
+                            style: texts.bodySmall?.copyWith(
+                              color: AppColors.textoSecundario,
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -435,8 +533,12 @@ class _GroupTileState extends State<_GroupTile> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             StatusBadge(
-                              s.urgent ? AlertSeverity.high.label : AlertSeverity.medium.label,
-                              tone: s.urgent ? BadgeTone.danger : BadgeTone.warning,
+                              s.urgent
+                                  ? AlertSeverity.high.label
+                                  : AlertSeverity.medium.label,
+                              tone: s.urgent
+                                  ? BadgeTone.danger
+                                  : BadgeTone.warning,
                             ),
                             const SizedBox(width: 8),
                             AnimatedRotation(
@@ -445,14 +547,20 @@ class _GroupTileState extends State<_GroupTile> {
                                   ? Duration.zero
                                   : const Duration(milliseconds: 150),
                               curve: const Cubic(0.23, 1, 0.32, 1),
-                              child: const Icon(LucideIcons.chevronDown, size: 16, color: AppColors.textoSecundario),
+                              child: const Icon(
+                                LucideIcons.chevronDown,
+                                size: 16,
+                                color: AppColors.textoSecundario,
+                              ),
                             ),
                           ],
                         ),
                         if (unread > 0)
                           Text(
                             unread == 1 ? '1 não lido' : '$unread não lidos',
-                            style: texts.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                            style: texts.bodySmall?.copyWith(
+                              color: AppColors.textoSecundario,
+                            ),
                           ),
                       ],
                     ),
@@ -465,7 +573,12 @@ class _GroupTileState extends State<_GroupTile> {
         if (_open)
           for (final a in widget.alerts) ...[
             const Divider(),
-            AlertTile(alert: a, read: widget.isRead(a), onOpen: widget.onOpen, indented: true),
+            AlertTile(
+              alert: a,
+              read: widget.isRead(a),
+              onOpen: widget.onOpen,
+              indented: true,
+            ),
           ],
       ],
     );

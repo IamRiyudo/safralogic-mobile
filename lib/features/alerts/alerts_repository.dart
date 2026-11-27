@@ -13,16 +13,25 @@ class AlertsRepository {
   static const pageSize = 20;
 
   /// Uma página: não lidos primeiro, depois os mais recentes.
-  Future<PageResult<Alert>> listPage(int page, {required bool includeResolved}) async {
+  Future<PageResult<Alert>> listPage(
+    int page, {
+    required bool includeResolved,
+  }) async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/alerts',
-      queryParameters: {'page': page, 'size': pageSize, 'includeResolved': includeResolved},
+      queryParameters: {
+        'page': page,
+        'size': pageSize,
+        'includeResolved': includeResolved,
+      },
     );
     return PageResult.fromJson(response.data ?? const {}, Alert.fromJson);
   }
 
   Future<int> unreadCount() async {
-    final response = await _dio.get<Map<String, dynamic>>('/alerts/unread-count');
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/alerts/unread-count',
+    );
     return (response.data?['count'] as num?)?.toInt() ?? 0;
   }
 

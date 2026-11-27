@@ -6,9 +6,24 @@ import '../../core/format.dart';
 /// Tipo do alerta, com o texto e o ícone do web (`tipoDeAlerta.ts`). O tipo é
 /// sempre dito em palavras; ícone e cor só ajudam.
 enum AlertType {
-  overdueOperation('OVERDUE_OPERATION', 'Operação atrasada', 'operações atrasadas', LucideIcons.calendarClock),
-  weatherRisk('WEATHER_RISK', 'Risco climático', 'riscos climáticos', LucideIcons.cloudRain),
-  soilReportExpired('SOIL_REPORT_EXPIRED', 'Laudo de solo vencido', 'laudos de solo vencidos', LucideIcons.flaskConical),
+  overdueOperation(
+    'OVERDUE_OPERATION',
+    'Operação atrasada',
+    'operações atrasadas',
+    LucideIcons.calendarClock,
+  ),
+  weatherRisk(
+    'WEATHER_RISK',
+    'Risco climático',
+    'riscos climáticos',
+    LucideIcons.cloudRain,
+  ),
+  soilReportExpired(
+    'SOIL_REPORT_EXPIRED',
+    'Laudo de solo vencido',
+    'laudos de solo vencidos',
+    LucideIcons.flaskConical,
+  ),
   zarcPlantingOutOfWindow(
     'ZARC_PLANTING_OUT_OF_WINDOW',
     'Plantio fora da janela do ZARC',
@@ -130,14 +145,18 @@ class Alert {
     } else if (ref != null) {
       text = 'Operação em ${formatDate(ref)}';
     }
-    return [text, farmName].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+    return [
+      text,
+      farmName,
+    ].whereType<String>().where((s) => s.isNotEmpty).join(', ');
   }
 }
 
 /// Entrada da lista: um alerta solto ou um grupo do mesmo tipo.
 class AlertEntry {
   const AlertEntry.single(Alert this.single) : group = null, type = null;
-  const AlertEntry.group(AlertType this.type, List<Alert> this.group) : single = null;
+  const AlertEntry.group(AlertType this.type, List<Alert> this.group)
+    : single = null;
 
   final Alert? single;
   final List<Alert>? group;
@@ -149,7 +168,10 @@ const minimumToGroup = 3;
 
 /// O grupo ocupa o lugar do primeiro alerta do tipo, então a ordem do servidor
 /// (não lidos primeiro, depois os mais recentes) continua valendo.
-List<AlertEntry> groupAlerts(List<Alert> alerts, {int minimum = minimumToGroup}) {
+List<AlertEntry> groupAlerts(
+  List<Alert> alerts, {
+  int minimum = minimumToGroup,
+}) {
   final byType = <AlertType, List<Alert>>{};
   for (final a in alerts) {
     byType.putIfAbsent(a.type, () => []).add(a);
@@ -167,7 +189,9 @@ List<AlertEntry> groupAlerts(List<Alert> alerts, {int minimum = minimumToGroup})
   return entries;
 }
 
-({List<String> names, int remaining, int unread, bool urgent}) summarizeGroup(List<Alert> alerts) {
+({List<String> names, int remaining, int unread, bool urgent}) summarizeGroup(
+  List<Alert> alerts,
+) {
   final names = <String>{...alerts.map((a) => a.fieldLabel)}.toList();
   return (
     names: names.take(2).toList(),

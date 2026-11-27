@@ -74,7 +74,7 @@ Future<_Env> _pump(
   return _Env(backend, controller, opened);
 }
 
-FakeReply _page(List<Map<String, dynamic>> items, {int? unread}) => FakeReply(200, {
+FakeReply _page(List<Map<String, dynamic>> items) => FakeReply(200, {
   'content': items,
   'page': {'number': 0, 'totalPages': 1, 'totalElements': items.length},
 });
@@ -96,7 +96,17 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(44));
         expect(size.height, greaterThanOrEqualTo(44));
         expect(find.text('2'), findsOneWidget);
-        expect(find.bySemanticsLabel('Alertas, 2 alertas não lidos'), findsOneWidget);
+        expect(find.bySemanticsLabel('Alertas, 2 não lidos'), findsOneWidget);
+      });
+
+      testWidgets('sino sem alerta não lido: o rótulo é só "Alertas"', (tester) async {
+        await _pump(tester, handler: _server([], unread: 0), width: width, bell: true);
+        expect(find.bySemanticsLabel('Alertas'), findsOneWidget);
+      });
+
+      testWidgets('sino com 1 não lido: singular', (tester) async {
+        await _pump(tester, handler: _server([], unread: 1), width: width, bell: true);
+        expect(find.bySemanticsLabel('Alertas, 1 não lido'), findsOneWidget);
       });
 
       testWidgets('sino: a partir de 10 não lidos mostra 9+', (tester) async {
