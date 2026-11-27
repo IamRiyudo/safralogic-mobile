@@ -27,15 +27,20 @@ import '../registers/paged_surface.dart';
 import 'farm_form_page.dart';
 import 'farm_models.dart';
 import 'farms_repository.dart';
+import 'weather/farm_forecast_card.dart';
+import 'weather/farm_forecast_repository.dart';
 
 /// Ficha da fazenda (`FazendaDetalhePage` do web): dados, localização com
 /// mapa, editar, excluir e os talhões dela com "Novo talhão".
 class FarmPage extends StatefulWidget {
-  const FarmPage({super.key, required this.farmId, this.farms, this.producers, this.tileProvider});
+  const FarmPage({super.key, required this.farmId, this.farms, this.producers, this.tileProvider, this.forecast});
 
   final int farmId;
   final FarmsRepository? farms;
   final ProducersRepository? producers;
+
+  /// Troca a previsão do tempo nos testes.
+  final FarmForecastRepository? forecast;
 
   /// Troca os tiles do mapa nos testes.
   final TileProvider? tileProvider;
@@ -273,6 +278,8 @@ class _FarmPageState extends State<FarmPage> {
           ),
         ),
       ),
+      const SizedBox(height: 32),
+      FarmForecastCard(farmId: f.id, repository: widget.forecast),
     ];
   }
 
