@@ -13,6 +13,7 @@ import '../library/library_page.dart';
 import '../profile/profile_page.dart';
 import '../reports/reports_page.dart';
 import '../settings/settings_page.dart';
+import '../stock/stock_page.dart';
 import '../sync/pending_sends_page.dart';
 
 /// Aba Mais: o que se usa de vez em quando.
@@ -77,6 +78,13 @@ class MorePage extends StatelessWidget {
                     ),
                   );
                 },
+              ),
+              ListRow(
+                title: 'Estoque',
+                leading: const Icon(LucideIcons.packageSearch, size: 20),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const StockPage()),
+                ),
               ),
               ListRow(
                 title: 'Relatórios',
