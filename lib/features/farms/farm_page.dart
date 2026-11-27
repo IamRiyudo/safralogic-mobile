@@ -27,15 +27,20 @@ import '../registers/paged_surface.dart';
 import 'farm_form_page.dart';
 import 'farm_models.dart';
 import 'farms_repository.dart';
+import 'weather/farm_forecast_card.dart';
+import 'weather/farm_forecast_repository.dart';
 
 /// Ficha da fazenda (`FazendaDetalhePage` do web): dados, localização com
 /// mapa, editar, excluir e os talhões dela com "Novo talhão".
 class FarmPage extends StatefulWidget {
-  const FarmPage({super.key, required this.farmId, this.farms, this.producers, this.tileProvider});
+  const FarmPage({super.key, required this.farmId, this.farms, this.producers, this.tileProvider, this.forecast});
 
   final int farmId;
   final FarmsRepository? farms;
   final ProducersRepository? producers;
+
+  /// Troca a previsão do tempo nos testes.
+  final FarmForecastRepository? forecast;
 
   /// Troca os tiles do mapa nos testes.
   final TileProvider? tileProvider;
@@ -47,6 +52,7 @@ class FarmPage extends StatefulWidget {
 class _FarmPageState extends State<FarmPage> {
   late FarmsRepository _repo;
   late ProducersRepository _producers;
+  late FarmForecastRepository _forecast;
   late PagedList<Field> _fields;
   Loaded<FarmDetails> _state = const Loaded.loading();
   Loaded<Producer> _owner = const Loaded.loading();
@@ -61,8 +67,14 @@ class _FarmPageState extends State<FarmPage> {
     _ready = true;
     _repo = widget.farms ?? FarmsRepository(AppScope.of(context).local);
     _producers = widget.producers ?? ProducersRepository(AppScope.of(context).local);
+    _forecast = widget.forecast ?? _defaultForecast(context);
     _fields = PagedList<Field>(_repo.fieldsLoader(widget.farmId));
     _load();
+  }
+
+  FarmForecastRepository _defaultForecast(BuildContext context) {
+    final scope = AppScope.of(context);
+    return FarmForecastRepository(scope.api.dio, scope.local);
   }
 
   @override
@@ -273,6 +285,8 @@ class _FarmPageState extends State<FarmPage> {
           ),
         ),
       ),
+      const SizedBox(height: 32),
+      FarmForecastCard(farmId: f.id, repository: _forecast),
     ];
   }
 

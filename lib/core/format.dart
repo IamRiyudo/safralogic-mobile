@@ -1,5 +1,6 @@
 /// Formatação de datas em português, sem depender de pacote extra.
 const _diasSemana = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+const _diasCurtos = ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'];
 const _meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 String _dois(int n) => n.toString().padLeft(2, '0');
@@ -8,6 +9,12 @@ DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// "05/11/2026"
 String formatDate(DateTime d) => '${_dois(d.day)}/${_dois(d.month)}/${d.year}';
+
+/// "14:32"
+String formatTime(DateTime d) => '${_dois(d.hour)}:${_dois(d.minute)}';
+
+/// "qui., 05/11": o dia da semana abreviado e dia/mês, para linha de previsão.
+String formatShortDay(DateTime d) => '${_diasCurtos[d.weekday - 1]}, ${_dois(d.day)}/${_dois(d.month)}';
 
 /// "05/11 às 14:32"
 String formatDateTime(DateTime d) =>

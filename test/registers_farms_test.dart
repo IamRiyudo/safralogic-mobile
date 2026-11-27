@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,11 +10,13 @@ import 'package:safralogic_mobile/core/brazilian_states.dart';
 import 'package:safralogic_mobile/features/farms/farm_models.dart';
 import 'package:safralogic_mobile/features/farms/farm_page.dart';
 import 'package:safralogic_mobile/features/farms/farms_tab.dart';
+import 'package:safralogic_mobile/features/farms/weather/farm_forecast_repository.dart';
 import 'package:safralogic_mobile/features/map/farm_location_page.dart';
 import 'package:safralogic_mobile/features/map/map_config.dart';
 import 'package:safralogic_mobile/features/map/uf_centroid.dart';
 import 'package:safralogic_mobile/features/registers/registers_page.dart';
 
+import 'support/fake_backend.dart';
 import 'support/local_support.dart';
 import 'support/register_local.dart';
 
@@ -173,6 +176,10 @@ void main() {
           tileProvider: tiles,
           farms: repos.farms,
           producers: repos.producers,
+          forecast: FarmForecastRepository(
+            Dio(BaseOptions(baseUrl: 'http://fake.test'))..httpClientAdapter = FakeBackend.offline(),
+            local.data,
+          ),
         ));
 
     testWidgets('com localização mostra o mapa, a atribuição e as coordenadas', (tester) async {
@@ -190,6 +197,19 @@ void main() {
       expect(find.text('Ana Souza'), findsOneWidget);
       expect(find.text('Talhão 7'), findsOneWidget);
       expect(find.text('120,5 ha'), findsOneWidget);
+    });
+
+    testWidgets('a ficha traz a previsão do tempo e, sem sinal nem cópia, diz Sem conexão', (tester) async {
+      tester.view.physicalSize = const Size(800, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await seedBoaVista(tester, lat: -17.8, lon: -50.9);
+      await tester.pumpWidget(farmPage());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Previsão do tempo'), findsOneWidget);
+      expect(find.text('Sem conexão'), findsOneWidget);
+      expect(find.textContaining('Dados:', findRichText: true), findsOneWidget);
     });
 
     testWidgets('sem sinal para os tiles, o mapa avisa e a ficha continua inteira', (tester) async {

@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/sync/engine/local_data.dart';
 import '../../core/sync/engine/record_store.dart';
 import '../agenda/models.dart';
+import '../farms/weather/farm_forecast_repository.dart';
 import 'operation_draft.dart';
 import 'weather/daily_forecast.dart';
 import 'weather/operation_weather_risk_analyzer.dart';
@@ -52,10 +53,12 @@ class WeatherForecast {
 /// Operações: tudo grava no aparelho e sobe depois. O risco do clima também fica no
 /// aparelho: usa a previsão da fazenda baixada quando havia sinal. Não guarda estado.
 class OperationsService {
-  OperationsService(this._local, this._dio, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  OperationsService(this._local, Dio dio, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now,
+      _forecasts = FarmForecastRepository(dio, _local, clock: clock);
 
   final LocalData _local;
-  final Dio _dio;
+  final FarmForecastRepository _forecasts;
   final DateTime Function() _clock;
 
   /// Previsão guardada há menos que isso não é baixada de novo: o painel recalcula
@@ -217,12 +220,7 @@ class OperationsService {
     final stored = await _local.forecastOf(farmId);
     if (stored != null && _clock().difference(stored.fetchedAt) < _forecastFreshness) return;
     try {
-      final r = await _dio.get<dynamic>('/weather/farms/$farmId/forecast').timeout(_forecastTimeout);
-      final body = r.data;
-      if (body is! Map<String, dynamic> || body['availability'] != 'AVAILABLE') return;
-      final days = body['days'];
-      if (days is! List || days.isEmpty) return;
-      await _local.saveForecast(farmId, _clock(), jsonEncode(days));
+      await _forecasts.forecast(farmId).timeout(_forecastTimeout);
     } catch (_) {
       // Sem sinal ou servidor fora: segue com o que está guardado.
     }
