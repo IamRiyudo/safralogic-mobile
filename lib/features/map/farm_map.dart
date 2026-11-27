@@ -24,6 +24,7 @@ class FarmMap extends StatefulWidget {
   const FarmMap({
     super.key,
     this.point,
+    this.center,
     this.stateCode,
     this.onPick,
     this.height = 220,
@@ -32,6 +33,10 @@ class FarmMap extends StatefulWidget {
   });
 
   final LatLng? point;
+
+  /// Onde a câmera começa enquanto não há [point] (a sede da fazenda, ao marcar o
+  /// ponto de um talhão). Sem ele, vale o centro da UF.
+  final LatLng? center;
 
   /// UF da fazenda, para centralizar a câmera enquanto não há ponto.
   final String? stateCode;
@@ -110,8 +115,8 @@ class _FarmMapState extends State<FarmMap> {
   @override
   Widget build(BuildContext context) {
     final point = widget.point;
-    final center = point ?? centroidOf(widget.stateCode);
-    final zoom = point == null
+    final center = point ?? widget.center ?? centroidOf(widget.stateCode);
+    final zoom = point == null && widget.center == null
         ? zoomFor(widget.stateCode)
         : (_picking ? MapConfig.pickerZoom : MapConfig.previewZoom);
 

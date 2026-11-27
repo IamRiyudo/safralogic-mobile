@@ -5,12 +5,16 @@ double? _num(Object? v) => v is num ? v.toDouble() : double.tryParse('$v');
 DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;
 
 class Farm {
-  const Farm({required this.id, required this.name, this.city, this.state});
+  const Farm({required this.id, required this.name, this.city, this.state, this.latitude, this.longitude});
 
   final int id;
   final String name;
   final String? city;
   final String? state;
+
+  /// Sede da fazenda no mapa; nula enquanto não localizada.
+  final double? latitude;
+  final double? longitude;
 
   String get place => [city, state].whereType<String>().where((s) => s.isNotEmpty).join(' - ');
 
@@ -19,9 +23,12 @@ class Farm {
         name: (j['name'] ?? '') as String,
         city: j['city'] as String?,
         state: j['state'] as String?,
+        latitude: _num(j['latitude']),
+        longitude: _num(j['longitude']),
       );
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'city': city, 'state': state};
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'city': city, 'state': state, 'latitude': latitude, 'longitude': longitude};
 }
 
 class Field {
@@ -32,6 +39,8 @@ class Field {
     this.area,
     this.currentCrop,
     this.soilType,
+    this.latitude,
+    this.longitude,
   });
 
   final int id;
@@ -41,6 +50,12 @@ class Field {
   final String? currentCrop;
   final String? soilType;
 
+  /// Ponto do talhão no mapa: dele o satélite lê o vigor da lavoura.
+  final double? latitude;
+  final double? longitude;
+
+  bool get hasLocation => latitude != null && longitude != null;
+
   factory Field.fromJson(Map<String, dynamic> j) => Field(
         id: j['id'] as int,
         farmId: j['farmId'] as int,
@@ -48,6 +63,8 @@ class Field {
         area: _num(j['area']),
         currentCrop: j['currentCrop'] as String?,
         soilType: j['soilType'] as String?,
+        latitude: _num(j['latitude']),
+        longitude: _num(j['longitude']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -57,6 +74,8 @@ class Field {
         'area': area,
         'currentCrop': currentCrop,
         'soilType': soilType,
+        'latitude': latitude,
+        'longitude': longitude,
       };
 }
 

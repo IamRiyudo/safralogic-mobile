@@ -1,47 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../app_scope.dart';
-import '../../core/widgets/app_alert.dart';
-import '../../core/widgets/app_toast.dart';
-import '../../core/widgets/form_parts.dart';
-import '../common/error_text.dart';
 import '../farms/farm_models.dart';
 import '../farms/farms_repository.dart';
-import '../registers/register_form_layout.dart';
-import 'coordinate_format.dart';
 import 'device_location.dart';
-import 'farm_map.dart';
+import 'location_form_page.dart';
 
 export 'coordinate_format.dart';
+export 'location_form_page.dart'
+    show locationProblemAction, locationProblemMessage;
 
-/// Texto de cada problema: o que houve e o que a pessoa pode fazer. Digitar
-/// a coordenada é sempre uma saída.
-String locationProblemMessage(LocationProblem p) => switch (p) {
-      LocationProblem.permissionDenied =>
-        'O app não tem permissão para ver sua posição. Toque em "Tentar de novo" e permita, ou digite a latitude e a longitude.',
-      LocationProblem.permissionDeniedForever =>
-        'A permissão de localização foi bloqueada. Libere nos ajustes do aparelho, ou digite a latitude e a longitude.',
-      LocationProblem.serviceOff =>
-        'O GPS do aparelho está desligado. Ligue a localização, ou digite a latitude e a longitude.',
-      LocationProblem.timeout =>
-        'Não deu para achar sua posição a tempo. Vá para um lugar aberto e tente de novo, ou digite a latitude e a longitude.',
-      LocationProblem.failed =>
-        'Não foi possível obter sua posição. Tente de novo, ou digite a latitude e a longitude.',
-    };
-
-String locationProblemAction(LocationProblem p) => switch (p) {
-      LocationProblem.permissionDeniedForever => 'Abrir ajustes do app',
-      LocationProblem.serviceOff => 'Ligar a localização',
-      _ => 'Tentar de novo',
-    };
-
-/// Marcar a localização da fazenda (`LocalizacaoDialog` do web): toque no mapa
-/// ou digite a latitude e a longitude, ou "Usar minha localização" (GPS do
-/// aparelho, que funciona sem sinal de internet). Só salva ao tocar em
-/// "Salvar localização". Devolve a [FarmDetails] atualizada.
-class FarmLocationPage extends StatefulWidget {
+/// Marcar a localização da fazenda (`LocalizacaoDialog` do web). Devolve a
+/// [FarmDetails] atualizada.
+class FarmLocationPage extends StatelessWidget {
   const FarmLocationPage({
     super.key,
     required this.farm,
@@ -56,194 +27,25 @@ class FarmLocationPage extends StatefulWidget {
   final DeviceLocation location;
 
   @override
-  State<FarmLocationPage> createState() => _FarmLocationPageState();
-}
-
-class _FarmLocationPageState extends State<FarmLocationPage> {
-  final _form = GlobalKey<FormState>();
-  late final _lat = TextEditingController(
-    text: widget.farm.latitude == null ? '' : formatCoordinate(widget.farm.latitude!),
-  );
-  late final _lon = TextEditingController(
-    text: widget.farm.longitude == null ? '' : formatCoordinate(widget.farm.longitude!),
-  );
-
-  bool _saving = false;
-  bool _saved = false;
-  bool _locating = false;
-  LocationProblem? _locationProblem;
-  String? _error;
-
-  @override
-  void dispose() {
-    _lat.dispose();
-    _lon.dispose();
-    super.dispose();
-  }
-
-  double? get _latValue => parseCoordinate(_lat.text);
-  double? get _lonValue => parseCoordinate(_lon.text);
-
-  bool get _valid {
-    final la = _latValue;
-    final lo = _lonValue;
-    return la != null && lo != null && la.abs() <= 90 && lo.abs() <= 180;
-  }
-
-  LatLng? get _point => _valid ? LatLng(_latValue!, _lonValue!) : null;
-
-  bool get _dirty =>
-      !_saved &&
-      (_latValue != widget.farm.latitude || _lonValue != widget.farm.longitude);
-
-  /// Diz qual das duas coordenadas falta ou está fora do intervalo.
-  List<String> get _missing {
-    final la = _latValue;
-    final lo = _lonValue;
-    return [
-      if (la == null || la.abs() > 90) 'a latitude',
-      if (lo == null || lo.abs() > 180) 'a longitude',
-    ];
-  }
-
-  void _pick(LatLng p) => setState(() {
-        _lat.text = formatCoordinate(p.latitude);
-        _lon.text = formatCoordinate(p.longitude);
-      });
-
-  Future<void> _useMyLocation() async {
-    if (_locating) return;
-    setState(() {
-      _locating = true;
-      _locationProblem = null;
-    });
-    final result = await widget.location.locate();
-    if (!mounted) return;
-    switch (result) {
-      case LocationFound(:final latitude, :final longitude):
-        setState(() {
-          _locating = false;
-          _pick(LatLng(latitude, longitude));
-        });
-      case LocationFailure(:final problem):
-        setState(() {
-          _locating = false;
-          _locationProblem = problem;
-        });
-    }
-  }
-
-  Future<void> _locationAction(LocationProblem problem) async {
-    switch (problem) {
-      case LocationProblem.permissionDeniedForever || LocationProblem.serviceOff:
-        await widget.location.openSettings(problem);
-      case LocationProblem.permissionDenied || LocationProblem.timeout || LocationProblem.failed:
-        await _useMyLocation();
-    }
-  }
-
-  Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    final repo = widget.repository ?? FarmsRepository(AppScope.of(context).local);
-    final toast = AppToast.of(context);
-    try {
-      final saved = await repo.saveLocation(
-        widget.farm.id,
-        latitude: _latValue!,
-        longitude: _lonValue!,
-      );
-      if (!mounted) return;
-      setState(() => _saved = true);
-      toast.show('Localização salva', description: widget.farm.name);
-      Navigator.of(context).pop(saved);
-    } on Exception catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = errorText(e, 'Não foi possível salvar a localização.');
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return RegisterFormLayout(
+    return LocationFormPage<FarmDetails>(
       title: 'Localização da fazenda',
-      formKey: _form,
-      missingItems: _missing,
-      purpose: 'salvar a localização',
+      sectionDescription:
+          'Toque no mapa para marcar a sede, ou digite a coordenada.',
       saveLabel: 'Salvar localização',
-      onSave: _save,
-      saving: _saving,
-      dirty: _dirty,
+      purpose: 'salvar a localização',
       discardWhat: 'a localização',
-      error: _error,
-      sections: [
-        RegisterSection(
-          number: 1,
-          title: 'Ponto no mapa',
-          description: 'Toque no mapa para marcar a sede, ou digite a coordenada.',
-          children: [
-            FarmMap(
-              point: _point,
-              stateCode: widget.farm.state,
-              height: 300,
-              onPick: _pick,
-            ),
-            OutlinedButton.icon(
-              onPressed: _locating ? null : _useMyLocation,
-              icon: _locating
-                  ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(LucideIcons.locateFixed, size: 18),
-              label: Text(_locating ? 'Buscando sua posição...' : 'Usar minha localização'),
-            ),
-            if (_locationProblem case final problem?)
-              AppAlert(
-                kind: AlertKind.warning,
-                icon: LucideIcons.mapPinOff,
-                message: locationProblemMessage(problem),
-                actionLabel: locationProblemAction(problem),
-                onAction: () => _locationAction(problem),
-              ),
-            labeled(
-              'Latitude',
-              AppTextField(
-                controller: _lat,
-                hint: '-13,452134',
-                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                textInputAction: TextInputAction.next,
-                onChanged: (_) => setState(() {}),
-                validator: (v) {
-                  final n = parseCoordinate(v);
-                  if (n == null) return 'Digite a latitude, como -13,452134.';
-                  if (n.abs() > 90) return 'A latitude deve estar entre -90 e 90 graus.';
-                  return null;
-                },
-              ),
-            ),
-            labeled(
-              'Longitude',
-              AppTextField(
-                controller: _lon,
-                hint: '-56,089201',
-                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                textInputAction: TextInputAction.done,
-                onChanged: (_) => setState(() {}),
-                validator: (v) {
-                  final n = parseCoordinate(v);
-                  if (n == null) return 'Digite a longitude, como -56,089201.';
-                  if (n.abs() > 180) return 'A longitude deve estar entre -180 e 180 graus.';
-                  return null;
-                },
-              ),
-            ),
-          ],
-        ),
-      ],
+      savedMessage: 'Localização salva',
+      savedDescription: farm.name,
+      failureMessage: 'Não foi possível salvar a localização.',
+      initialLatitude: farm.latitude,
+      initialLongitude: farm.longitude,
+      stateCode: farm.state,
+      location: location,
+      // O escopo só é lido ao salvar, como antes: a tela abre sem ele nos testes de campos.
+      save: (latitude, longitude) =>
+          (repository ?? FarmsRepository(AppScope.of(context).local))
+              .saveLocation(farm.id, latitude: latitude, longitude: longitude),
     );
   }
 }
