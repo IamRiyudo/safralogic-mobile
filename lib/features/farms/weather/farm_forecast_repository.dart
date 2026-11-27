@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../../../core/api/api_client.dart';
-import '../../../core/sync/engine/local_data.dart';
+import '../../../core/sync/engine/weather_local_store.dart';
 import 'farm_forecast_models.dart';
 
 /// A previsão da fazenda (`GET /weather/farms/{id}/forecast`), a mesma do web. É a
@@ -14,7 +14,7 @@ class FarmForecastRepository {
   FarmForecastRepository(this._dio, this._local, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final Dio _dio;
-  final LocalData _local;
+  final WeatherLocalStore _local;
   final DateTime Function() _clock;
 
   /// Com sinal, baixa e guarda; sem sinal, devolve a última guardada ([FarmForecast.fromDevice]).
