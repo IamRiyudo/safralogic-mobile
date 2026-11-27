@@ -30,6 +30,26 @@ void main() {
       expect(tool('tool_start').name, 'listFields');
     });
 
+    test('tool_start lê label, loading e icon opcionais', () {
+      final e =
+          parseSseLine(
+                'data:{"event":"tool_start","tool":"updateFarm","label":"Edição de fazenda","loading":"Preparando a edição da fazenda…","icon":"pencil"}',
+              )
+              as ToolEvent;
+      expect(e.name, 'updateFarm');
+      expect(e.label, 'Edição de fazenda');
+      expect(e.loading, 'Preparando a edição da fazenda…');
+      expect(e.icon, 'pencil');
+    });
+
+    test('evento sem os campos novos (servidor antigo) deixa tudo nulo', () {
+      final e =
+          parseSseLine('data:{"event":"tool_start","tool":"x"}') as ToolEvent;
+      expect(e.label, isNull);
+      expect(e.loading, isNull);
+      expect(e.icon, isNull);
+    });
+
     test('ignora o que não é resposta: thinking, done, JSON ruim, sem data:, evento novo', () {
       expect(parseSseLine('data:{"event":"thinking"}'), isNull);
       expect(parseSseLine('data:{"event":"done"}'), isNull);
