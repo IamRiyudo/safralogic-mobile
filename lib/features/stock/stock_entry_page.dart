@@ -158,14 +158,19 @@ class _StockEntryPageState extends State<StockEntryPage> {
           title: 'Quando comprou',
           description: 'A data da compra, até hoje.',
           children: [
-            const FieldLabel('Data da compra'),
-            FieldBox(
-              text: formatDate(_date),
-              icon: LucideIcons.calendar,
-              onTap: _pickDate,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const FieldLabel('Data da compra'),
+                FieldBox(
+                  text: formatDate(_date),
+                  icon: LucideIcons.calendar,
+                  onTap: _pickDate,
+                ),
+                if (!_dateOk)
+                  const FieldErrorText('Escolha a data da compra, até hoje.'),
+              ],
             ),
-            if (!_dateOk)
-              const FieldErrorText('Escolha a data da compra, até hoje.'),
           ],
         ),
         RegisterSection(

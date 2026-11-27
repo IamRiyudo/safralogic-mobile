@@ -105,27 +105,33 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
           title: 'Quanto você contou',
           description: 'O saldo contado no depósito; a diferença para o sistema vira um lançamento.',
           children: [
-            labeled(
-              'Saldo contado ($_unit)',
-              AppTextField(
-                key: const ValueKey('adjust-counted'),
-                controller: _counted,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                labeled(
+                  'Saldo contado ($_unit)',
+                  AppTextField(
+                    key: const ValueKey('adjust-counted'),
+                    controller: _counted,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) {
+                      if (_countedValue == null) {
+                        return 'Digite o saldo contado, como 120 ou 12,5.';
+                      }
+                      if (_same) {
+                        return 'O saldo contado é igual ao saldo do estoque; não há o que ajustar.';
+                      }
+                      return null;
+                    },
+                  ),
                 ),
-                onChanged: (_) => setState(() {}),
-                validator: (v) {
-                  if (_countedValue == null) {
-                    return 'Digite o saldo contado, como 120 ou 12,5.';
-                  }
-                  if (_same) {
-                    return 'O saldo contado é igual ao saldo do estoque; não há o que ajustar.';
-                  }
-                  return null;
-                },
-              ),
+                const SizedBox(height: 8),
+                Text(_hint, style: Theme.of(context).textTheme.bodySmall),
+              ],
             ),
-            Text(_hint, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
         RegisterSection(

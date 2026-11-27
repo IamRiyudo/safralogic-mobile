@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:safralogic_mobile/core/theme/app_theme.dart';
+import 'package:safralogic_mobile/core/widgets/form_parts.dart';
 import 'package:safralogic_mobile/features/agenda/models.dart' show Farm;
 import 'package:safralogic_mobile/features/stock/stock_item_page.dart';
 import 'package:safralogic_mobile/features/stock/stock_page.dart';
@@ -277,6 +278,47 @@ void main() {
       expect(find.text('Digite a quantidade comprada.'), findsOneWidget);
       expect(find.text('Digite o preço de cada kg.'), findsOneWidget);
       expect(backend.requests.where((r) => r.method == 'POST'), isEmpty);
+    });
+
+    testWidgets(
+      'na entrada o rótulo de cada campo fica com o mesmo vão até o campo',
+      (tester) async {
+        await _pump(
+          tester,
+          (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+          handler,
+        );
+        await tester.tap(find.text('Registrar entrada'));
+        await tester.pumpAndSettle();
+        double gap(String label, Finder field) =>
+            tester.getRect(field).top - tester.getRect(find.text(label)).bottom;
+        final quantity = gap(
+          'Quantidade (kg)',
+          find.byKey(const ValueKey('entry-quantity')),
+        );
+        final price = gap(
+          'Preço de cada kg (R\$)',
+          find.byKey(const ValueKey('entry-price')),
+        );
+        final date = gap('Data da compra', find.byType(FieldBox));
+        expect(price, closeTo(quantity, 0.5), reason: 'preço e quantidade');
+        expect(
+          date,
+          closeTo(quantity, 0.5),
+          reason: 'a data tem o mesmo vão dos outros campos',
+        );
+      },
+    );
+
+    testWidgets('no ajuste o rótulo e a dica ficam com o vão de 8 do campo', (tester) async {
+      await _pump(tester, (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms), handler);
+      await tester.tap(find.text('Ajustar estoque'));
+      await tester.pumpAndSettle();
+      final field = tester.getRect(find.byKey(const ValueKey('adjust-counted')));
+      final label = tester.getRect(find.text('Saldo contado (kg)'));
+      final hint = tester.getRect(find.text('O que você contou no depósito, não a diferença.'));
+      expect(field.top - label.bottom, closeTo(8, 0.5), reason: 'rótulo a 8 do campo');
+      expect(hint.top - field.bottom, closeTo(8, 0.5), reason: 'dica a 8 do campo');
     });
 
     testWidgets('entrada válida envia, volta à ficha e mostra o novo saldo', (
