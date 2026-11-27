@@ -69,7 +69,7 @@ void main() {
         (tester) async {
           await _pump(
             tester,
-            (repo) => StockPage(repository: repo, farms: _farms),
+            (repo) => StockPage(repository: repo, farms: () => _farms),
             _list,
             width: width,
           );
@@ -90,7 +90,7 @@ void main() {
     testWidgets('sem insumo nenhum diz o que é o estoque', (tester) async {
       await _pump(
         tester,
-        (repo) => StockPage(repository: repo, farms: _farms),
+        (repo) => StockPage(repository: repo, farms: () => _farms),
         (r) => FakeReply(200, page([], elements: 0)),
       );
       expect(find.text('Nenhum insumo cadastrado'), findsOneWidget);
@@ -101,7 +101,7 @@ void main() {
     ) async {
       final backend = await _pump(
         tester,
-        (repo) => StockPage(repository: repo, farms: _farms),
+        (repo) => StockPage(repository: repo, farms: () => _farms),
         (r) {
           return r.query['belowMinimum'] == 'true'
               ? FakeReply(200, page([], elements: 0))
@@ -117,7 +117,7 @@ void main() {
     testWidgets('a fazenda escolhida vai ao servidor', (tester) async {
       final backend = await _pump(
         tester,
-        (repo) => StockPage(repository: repo, farms: _farms),
+        (repo) => StockPage(repository: repo, farms: () => _farms),
         _list,
       );
       await tester.tap(find.text('Todas as fazendas'));
@@ -133,7 +133,7 @@ void main() {
       var online = false;
       final backend = await _pump(
         tester,
-        (repo) => StockPage(repository: repo, farms: _farms),
+        (repo) => StockPage(repository: repo, farms: () => _farms),
         (r) {
           if (!online) {
             throw DioException(
@@ -204,7 +204,7 @@ void main() {
         (tester) async {
           await _pump(
             tester,
-            (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+            (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
             handler,
             width: width,
           );
@@ -255,7 +255,7 @@ void main() {
     ) async {
       await _pump(
         tester,
-        (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+        (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
         (r) => FakeReply(404, {'message': 'x'}),
       );
       expect(find.text('Insumo não encontrado'), findsOneWidget);
@@ -266,7 +266,7 @@ void main() {
     ) async {
       final backend = await _pump(
         tester,
-        (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+        (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
         handler,
       );
       await tester.tap(find.text('Registrar entrada'));
@@ -285,7 +285,7 @@ void main() {
       (tester) async {
         await _pump(
           tester,
-          (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+          (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
           handler,
         );
         await tester.tap(find.text('Registrar entrada'));
@@ -311,7 +311,7 @@ void main() {
     );
 
     testWidgets('no ajuste o rótulo e a dica ficam com o vão de 8 do campo', (tester) async {
-      await _pump(tester, (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms), handler);
+      await _pump(tester, (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms), handler);
       await tester.tap(find.text('Ajustar estoque'));
       await tester.pumpAndSettle();
       final field = tester.getRect(find.byKey(const ValueKey('adjust-counted')));
@@ -326,7 +326,7 @@ void main() {
     ) async {
       final backend = await _pump(
         tester,
-        (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+        (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
         handler,
       );
       await tester.tap(find.text('Registrar entrada'));
@@ -352,7 +352,7 @@ void main() {
       (tester) async {
         await _pump(
           tester,
-          (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+          (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
           handler,
         );
         await tester.tap(find.text('Ajustar estoque'));
@@ -380,7 +380,7 @@ void main() {
     testWidgets('ajuste igual ao saldo não há o que ajustar', (tester) async {
       await _pump(
         tester,
-        (repo) => StockItemPage(itemId: 7, repository: repo, farms: _farms),
+        (repo) => StockItemPage(itemId: 7, repository: repo, farms: () => _farms),
         handler,
       );
       await tester.tap(find.text('Ajustar estoque'));

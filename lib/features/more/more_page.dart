@@ -14,6 +14,7 @@ import '../profile/profile_page.dart';
 import '../reports/reports_page.dart';
 import '../settings/settings_page.dart';
 import '../stock/stock_page.dart';
+import '../stock/stock_repository.dart';
 import '../sync/pending_sends_page.dart';
 
 /// Aba Mais: o que se usa de vez em quando.
@@ -82,9 +83,17 @@ class MorePage extends StatelessWidget {
               ListRow(
                 title: 'Estoque',
                 leading: const Icon(LucideIcons.packageSearch, size: 20),
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const StockPage()),
-                ),
+                onTap: () {
+                  final scope = AppScope.of(context);
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => StockPage(
+                        repository: StockRepository(scope.api.dio),
+                        farms: () => scope.agenda.snapshot?.farms ?? const [],
+                      ),
+                    ),
+                  );
+                },
               ),
               ListRow(
                 title: 'Relatórios',
