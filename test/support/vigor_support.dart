@@ -194,6 +194,7 @@ Future<PumpedVigor> pumpVigor(
               onOpenLink: (url) async => opened.add(url),
               tileProvider: NoTiles(),
               pollInterval: pollInterval,
+              today: DateTime(2026, 11, 27),
             ),
           ),
         ),
