@@ -43,6 +43,7 @@ class VigorTab extends StatefulWidget {
     this.onOpenLink,
     this.tileProvider,
     this.pollInterval = const Duration(seconds: 6),
+    this.today,
   });
 
   final Field field;
@@ -60,6 +61,9 @@ class VigorTab extends StatefulWidget {
   /// Abre um endereço; só os testes passam.
   final Future<void> Function(String url)? onOpenLink;
   final TileProvider? tileProvider;
+
+  /// O dia de hoje para o fim do período; só os testes passam, para não depender do relógio.
+  final DateTime? today;
   final Duration pollInterval;
 
   @override
@@ -106,6 +110,7 @@ class _VigorTabState extends State<VigorTab> {
       fieldId: widget.field.id,
       cycles: cycles,
       pollInterval: widget.pollInterval,
+      today: widget.today,
     );
     setState(() => _controller = controller);
     controller.load();
