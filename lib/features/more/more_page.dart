@@ -12,7 +12,6 @@ import '../agenda/agenda_widgets.dart' show pluralize;
 import '../library/library_page.dart';
 import '../profile/profile_page.dart';
 import '../reports/reports_page.dart';
-import '../settings/settings_page.dart';
 import '../stock/stock_page.dart';
 import '../stock/stock_repository.dart';
 import '../sync/pending_sends_page.dart';
@@ -116,13 +115,8 @@ class MorePage extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const ProfilePage()),
                 ),
               ),
-              ListRow(
-                title: 'Configurações',
-                leading: const Icon(LucideIcons.settings, size: 20),
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const SettingsPage()),
-                ),
-              ),
+              // Configurações (SettingsPage) fica fora do menu por decisão do
+              // Carlos em 08/12/2026: a tela continua no código, sem caminho.
               ListRow(
                 title: 'Sair',
                 leading: const Icon(LucideIcons.logOut, size: 20),

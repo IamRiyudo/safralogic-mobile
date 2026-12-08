@@ -10,7 +10,9 @@ void main() {
     await pumpWidgetInScope(tester, const Scaffold(body: MorePage()));
 
     expect(find.text('Meu perfil'), findsOneWidget);
-    expect(find.text('Configurações'), findsOneWidget);
+    // Configurações fica fora do menu (Carlos, 08/12/2026): a tela continua no
+    // código, só sem caminho até ela.
+    expect(find.text('Configurações'), findsNothing);
 
     await tester.tap(find.text('Sair'));
     await tester.pumpAndSettle();
