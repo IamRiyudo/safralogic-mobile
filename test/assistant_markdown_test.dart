@@ -99,6 +99,34 @@ void main() {
       expect(spans.single, const MdSpan('a _ b _ c'));
     });
 
+    // CommonMark, "Backslash escapes": pontuação ASCII depois da barra sai
+    // sem a barra, fora do código. O backend escapa parênteses no clima e na
+    // calagem, e o app mostrava "\(PRNT 80%\)".
+    test('barra antes de pontuação some e a pontuação fica', () {
+      final spans = parseInline(r'Calcário \(PRNT 80%\): 2,5 t/ha');
+      expect(spans.single, const MdSpan('Calcário (PRNT 80%): 2,5 t/ha'));
+    });
+
+    test('asterisco escapado não abre itálico', () {
+      final spans = parseInline(r'\*não é itálico\*');
+      expect(spans.single, const MdSpan('*não é itálico*'));
+    });
+
+    test('escape dentro do negrito também some', () {
+      final spans = parseInline(r'**dose \(t/ha\)**');
+      expect(spans.single, const MdSpan('dose (t/ha)', bold: true));
+    });
+
+    test('dentro do código a barra fica, como manda a spec', () {
+      final spans = parseInline(r'`a\(b`');
+      expect(spans.single, const MdSpan(r'a\(b', code: true));
+    });
+
+    test('barra antes de letra continua texto', () {
+      final spans = parseInline(r'pasta C:\laudos');
+      expect(spans.single, const MdSpan(r'pasta C:\laudos'));
+    });
+
     test('itálico sem confundir com lista nem negrito', () {
       final spans = parseInline('*nota* e **forte**');
       expect(spans.first, const MdSpan('nota', italic: true));

@@ -82,10 +82,20 @@ class MdTable extends MdBlock {
 // O itálico com sublinhado segue o CommonMark (spec, "Emphasis and strong
 // emphasis"): `_foo bar_` é itálico, mas sublinhado no meio da palavra
 // (`nome_do_talhao`) ou com espaço por dentro (`a _ b _`) continua texto.
+//
+// Barra antes de pontuação ASCII é escape (spec, "Backslash escapes"): a
+// pontuação aparece sem a barra e perde o sentido de marcação (`\*` não abre
+// itálico). Dentro do código em linha, a barra fica: o código casa primeiro.
 final _inline = RegExp(
   r'\*\*(.+?)\*\*|__(.+?)__|`([^`\n]+)`|(?<![*\w])\*([^*\n]+)\*(?!\*)'
-  r'|(?<![\wÀ-ÿ_])_(?![\s_])([^_\n]+?)(?<![\s_])_(?![\wÀ-ÿ_])',
+  r'|(?<![\wÀ-ÿ_])_(?![\s_])([^_\n]+?)(?<![\s_])_(?![\wÀ-ÿ_])'
+  '|$_escapeSource',
 );
+const _escapeSource = r'\\([!-/:-@\[-`{-~])';
+final _escape = RegExp(_escapeSource);
+
+/// O texto sem as barras de escape, para o miolo do negrito e do itálico.
+String _unescape(String text) => text.replaceAllMapped(_escape, (m) => m[1]!);
 // O analisador não conhece \p{} com unicode: true, e o teste prova que funciona.
 final _emoji = RegExp(
   // ignore: valid_regexps
@@ -118,19 +128,32 @@ List<MdSpan> parseInline(String text) {
       .replaceAllMapped(_link, (m) => '${m[1]} (${m[2]})');
   final spans = <MdSpan>[];
   var cursor = 0;
+  // Texto simples vizinho (antes e depois de um escape) vira um trecho só.
+  void addPlain(String piece) {
+    if (piece.isEmpty) return;
+    final last = spans.isEmpty ? null : spans.last;
+    if (last != null && !last.bold && !last.italic && !last.code) {
+      spans[spans.length - 1] = MdSpan(last.text + piece);
+    } else {
+      spans.add(MdSpan(piece));
+    }
+  }
+
   for (final m in _inline.allMatches(plain)) {
-    if (m.start > cursor) spans.add(MdSpan(plain.substring(cursor, m.start)));
+    if (m.start > cursor) addPlain(plain.substring(cursor, m.start));
     final bold = m[1] ?? m[2];
     if (bold != null) {
-      spans.add(MdSpan(bold, bold: true));
+      spans.add(MdSpan(_unescape(bold), bold: true));
     } else if ((m[4] ?? m[5]) != null) {
-      spans.add(MdSpan((m[4] ?? m[5])!, italic: true));
+      spans.add(MdSpan(_unescape((m[4] ?? m[5])!), italic: true));
+    } else if (m[6] != null) {
+      addPlain(m[6]!);
     } else {
       spans.add(MdSpan(m[3]!, code: true));
     }
     cursor = m.end;
   }
-  if (cursor < plain.length) spans.add(MdSpan(plain.substring(cursor)));
+  if (cursor < plain.length) addPlain(plain.substring(cursor));
   return spans;
 }
 
