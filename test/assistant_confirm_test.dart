@@ -188,6 +188,8 @@ void main() {
             () => find.text('Desfeito').evaluate().isNotEmpty,
           );
           expect(backend.actionRequests.last.path, '/ai/actions/u9/undo');
+          // O retorno do desfazer fica escrito no cartão, não só o selo.
+          expect(find.text('Voltou ao que era.'), findsOneWidget);
           expect(find.text('Desfazer'), findsNothing);
           expect(tester.takeException(), isNull);
         },

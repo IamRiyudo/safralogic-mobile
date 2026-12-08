@@ -92,6 +92,8 @@ const _typeIcons = {
 
 const _defaultTexts = {
   PendingActionState.cancelled: 'Nada foi gravado.',
+  PendingActionState.undone:
+      'Alteração desfeita. O registro voltou ao que era.',
   PendingActionState.expired: 'Este pedido venceu. Peça de novo ao assistente.',
   PendingActionState.superseded: 'Substituída por um pedido mais novo.',
   PendingActionState.failed: 'Não foi possível salvar.',
@@ -186,12 +188,12 @@ class _PendingActionCardState extends State<PendingActionCard> {
     final look = _stateLook(card.state);
     final title = _titles[card.action.type]!;
     final inactive = !card.isOpen && !card.isSaved;
-    final repeated =
-        card.state == PendingActionState.cancelled ||
-        card.state == PendingActionState.undone;
     final fallback = _defaultTexts[card.state];
-    final message = repeated
-        ? (card.state == PendingActionState.cancelled ? fallback : null)
+    // Descartado tem frase fixa (a do servidor repete o selo). Desfeito mostra o
+    // que o servidor diz que voltou ("Operação voltou para 13/11 às 07:00."):
+    // só o selo deixava a pessoa sem saber o que aconteceu.
+    final message = card.state == PendingActionState.cancelled
+        ? fallback
         : (card.message ?? (inactive ? fallback : null));
     final withError =
         card.state == PendingActionState.failed ||
