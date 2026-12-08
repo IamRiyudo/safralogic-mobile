@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:safralogic_mobile/core/widgets/form_parts.dart';
 import 'package:safralogic_mobile/features/assistant/assistant_page.dart';
 
 import 'support/fake_stream_backend.dart';
@@ -191,6 +192,74 @@ void main() {
           expect(tester.takeException(), isNull);
         },
       );
+
+      testWidgets(
+        'cartão que pede o documento: campo no cartão, Confirmar só com 11 ou 14 dígitos e o número vai no corpo',
+        (tester) async {
+          await pumpPage(tester, width: width);
+          await proposeCard(
+            tester,
+            event: {
+              ...pending(type: 'CREATE', summary: const ['Produtor: Ana Lima']),
+              'requiredInput': 'DOCUMENT',
+            },
+          );
+
+          expect(find.text('CPF ou CNPJ'), findsOneWidget);
+          expect(
+            find.text('Vai direto ao sistema, sem passar pelo assistente.'),
+            findsOneWidget,
+          );
+          final documentField = find.descendant(
+            of: find.byType(AppTextField),
+            matching: find.byType(TextField),
+          );
+          FilledButton confirm() =>
+              tester.widget<FilledButton>(find.byType(FilledButton).last);
+          expect(confirm().onPressed, isNull, reason: 'sem documento, não confirma');
+
+          await tester.enterText(documentField, '529.982.247');
+          await tester.pump();
+          expect(confirm().onPressed, isNull, reason: '9 dígitos não bastam');
+
+          // 400: documento recusado; nada gravado e o cartão segue esperando.
+          backend.actionReplies.add((
+            400,
+            {'error': 'Informe um CPF ou CNPJ válido.', 'code': 'INVALID_DOCUMENT'},
+          ));
+          await tester.enterText(documentField, '529.982.247-26');
+          await tester.pump();
+          await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+          await until(
+            tester,
+            () => find.text('Informe um CPF ou CNPJ válido.').evaluate().isNotEmpty,
+          );
+          expect(find.text('Ainda não foi salvo'), findsOneWidget);
+          expect(backend.actionRequests.single.data, {'document': '529.982.247-26'});
+
+          backend.actionReplies.add((200, outcome('SAVED', msg: 'Produtor cadastrado.')));
+          await tester.enterText(documentField, '529.982.247-25');
+          await tester.pump();
+          final retry = find.widgetWithText(FilledButton, 'Tentar de novo');
+          await tester.ensureVisible(retry);
+          await tester.pump();
+          await tester.tap(retry);
+          await until(tester, () => find.text('Salvo').evaluate().isNotEmpty);
+          expect(backend.actionRequests.last.data, {'document': '529.982.247-25'});
+          expect(find.text('CPF ou CNPJ'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets('cartão sem pedido de documento não mostra o campo nem manda corpo', (tester) async {
+        await pumpPage(tester, width: width);
+        await proposeCard(tester);
+        expect(find.text('CPF ou CNPJ'), findsNothing);
+        backend.actionReplies.add((200, outcome('SAVED', undo: 'u1')));
+        await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+        await until(tester, () => find.text('Salvo').evaluate().isNotEmpty);
+        expect(backend.actionRequests.single.data, isNull);
+      });
 
       testWidgets('descartar diz que nada foi gravado', (tester) async {
         await pumpPage(tester, width: width);

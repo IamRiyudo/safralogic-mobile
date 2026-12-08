@@ -244,7 +244,7 @@ class _AssistantPageState extends State<AssistantPage> {
                                   return MessageBubble(
                                     message: m,
                                     choicesState: chat.choicesStateAt(i),
-                                    onDecide: (d) => chat.decide(m.id, d),
+                                    onDecide: (d, doc) => chat.decide(m.id, d, document: doc),
                                     onExpire: () => chat.expireAction(m.id),
                                     onChoose: (value) => chat.send(value),
                                     showError:

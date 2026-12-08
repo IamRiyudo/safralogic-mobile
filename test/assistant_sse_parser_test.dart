@@ -123,6 +123,19 @@ void main() {
       expect(e.action.expiresAt, DateTime.utc(2026, 11, 26, 12, 10));
     });
 
+    test('requiredInput DOCUMENT faz o cartão pedir o CPF/CNPJ', () {
+      final line =
+          'data:${jsonEncode({'event': 'pending_action', 'id': 'a2', 'type': 'CREATE', 'summary': ['Produtor: Ana Lima'], 'link': null, 'expiresAt': '2026-11-26T12:10:00Z', 'requiredInput': 'DOCUMENT'})}';
+      final action = (parseSseLine(line) as PendingActionEvent).action;
+      expect(action.needsDocument, isTrue);
+      expect(action.toJson()['requiredInput'], 'DOCUMENT');
+      expect(
+        (parseSseLine(pending()) as PendingActionEvent).action.needsDocument,
+        isFalse,
+        reason: 'sem requiredInput, nenhum campo extra',
+      );
+    });
+
     test('os quatro tipos do servidor são conhecidos', () {
       PendingActionType of(String t) =>
           (parseSseLine(pending(type: t)) as PendingActionEvent).action.type;

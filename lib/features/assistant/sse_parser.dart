@@ -54,10 +54,16 @@ class PendingAction {
     required this.type,
     required this.summary,
     required this.expiresAt,
+    this.needsDocument = false,
   });
 
   final String id;
   final PendingActionType type;
+
+  /// O cartão pede o CPF/CNPJ (`requiredInput: DOCUMENT`): a pessoa digita no
+  /// campo do cartão e o número vai direto ao servidor no Confirmar, sem passar
+  /// pelo assistente (LGPD, art. 6º, III: só o necessário vai ao modelo).
+  final bool needsDocument;
 
   /// Linhas prontas do servidor: "Campo: valor" ou "Campo: antes → depois".
   final List<String> summary;
@@ -83,6 +89,7 @@ class PendingAction {
       type: type,
       summary: List<String>.from(summary),
       expiresAt: deadline,
+      needsDocument: json['requiredInput'] == 'DOCUMENT',
     );
   }
 
@@ -91,6 +98,7 @@ class PendingAction {
     'type': type.wire,
     'summary': summary,
     'expiresAt': expiresAt.toUtc().toIso8601String(),
+    'requiredInput': needsDocument ? 'DOCUMENT' : null,
   };
 }
 
