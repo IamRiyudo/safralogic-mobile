@@ -50,6 +50,7 @@ void main() {
                     today: today,
                     operations: ops,
                     placeOf: (_) => 'Talhão 7, Fazenda Boa Vista',
+                    fieldNameOf: (_) => 'Talhão 7',
                     onSelect: (d) => sel.value = d,
                     onMonthChanged: (m) => setState(() => visible = m),
                     onOpen: (o) => opened?.add(o),
@@ -248,5 +249,62 @@ void main() {
     await tester.tap(find.text('9'));
     expect(tapped.single, DateTime(2026, 11, 7));
     expect(tester.takeException(), isNull);
+  });
+  group('tela larga (600 px ou mais) escreve as operações dentro do dia, como o web', () {
+    testWidgets(
+      'hora curta, talhão e visto na feita; no celular só a contagem',
+      (tester) async {
+        final ops = [
+          op(1, DateTime(2026, 11, 9), time: '14:00:00'),
+          op(2, DateTime(2026, 11, 9), time: null, pending: false),
+        ];
+        await open(tester, ops, width: 1280);
+        expect(find.text('14:00 Talhão 7'), findsOneWidget);
+        expect(find.text('Talhão 7'), findsOneWidget);
+        expect(find.byIcon(LucideIcons.check), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await open(tester, ops, width: 390);
+        expect(find.text('14:00 Talhão 7'), findsNothing);
+        expect(find.text('2'), findsWidgets);
+      },
+    );
+
+    testWidgets('mais de 3 no dia mostra 2 e "+N", sem estourar a célula', (
+      tester,
+    ) async {
+      final ops = [
+        for (var i = 0; i < 7; i++)
+          op(i, DateTime(2026, 11, 9), time: '0$i:00:00'),
+      ];
+      await open(tester, ops, width: 1280);
+      expect(find.text('+5'), findsOneWidget);
+      // O dia 9 não está selecionado: só as 2 linhas dentro dele aparecem.
+      expect(find.textContaining('Talhão 7'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final width in [600.0, 768.0, 1024.0, 1280.0]) {
+      testWidgets(
+        '${width.toInt()} px: mês cheio sem estouro e tocar no dia seleciona',
+        (tester) async {
+          final ops = [
+            for (var d = 1; d <= 30; d++)
+              for (var i = 0; i < d % 5; i++)
+                op(d * 100 + i, DateTime(2026, 11, d), time: '1$i:30:00'),
+          ];
+          final sel = ValueNotifier(today);
+          await open(tester, ops, width: width, selected: sel);
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.getRect(find.byType(MonthCalendar)).right,
+            lessThanOrEqualTo(width),
+          );
+          await tester.tap(find.bySemanticsLabel(RegExp(r', 12 de novembro')));
+          await tester.pump();
+          expect(sel.value, DateTime(2026, 11, 12));
+        },
+      );
+    }
   });
 }

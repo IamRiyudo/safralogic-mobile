@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/format.dart';
 import '../../core/widgets/surface.dart';
 import '../agenda/agenda_widgets.dart';
 import '../agenda/models.dart';
+import '../agenda/operation_style.dart';
 import 'calendar_math.dart';
 import 'month_calendar.dart';
 
@@ -18,6 +20,7 @@ class AgendaMonthView extends StatelessWidget {
     required this.today,
     required this.operations,
     required this.placeOf,
+    required this.fieldNameOf,
     required this.onSelect,
     required this.onMonthChanged,
     required this.onOpen,
@@ -31,6 +34,9 @@ class AgendaMonthView extends StatelessWidget {
   /// Todas as operações, pendentes e concluídas.
   final List<Operation> operations;
   final String Function(int fieldId) placeOf;
+
+  /// Só o nome do talhão, para a linha curta dentro do dia ("14:00 Talhão 01").
+  final String Function(int fieldId) fieldNameOf;
   final ValueChanged<DateTime> onSelect;
   final ValueChanged<DateTime> onMonthChanged;
   final ValueChanged<Operation> onOpen;
@@ -64,6 +70,15 @@ class AgendaMonthView extends StatelessWidget {
             today: today,
             countOf: (d) => counts[DateTime(d.year, d.month, d.day)] ?? 0,
             overdueOf: (d) => overdue[DateTime(d.year, d.month, d.day)] ?? 0,
+            chipsOf: (d) => [
+              for (final o in _on(d))
+                CalendarChip(
+                  color: o.type.color,
+                  icon: o.type.icon,
+                  text: [?shortTime(o.time), fieldNameOf(o.fieldId)].join(' '),
+                  done: !o.pending,
+                ),
+            ],
             onSelect: onSelect,
             onMonthChanged: onMonthChanged,
           ),

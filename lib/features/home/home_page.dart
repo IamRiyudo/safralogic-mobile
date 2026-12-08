@@ -159,6 +159,7 @@ class _HomePageState extends State<HomePage> {
                     today: today,
                     operations: agenda.snapshot!.operations,
                     placeOf: (id) => _place(agenda, id),
+                    fieldNameOf: (id) => agenda.field(id)?.identification ?? 'Talhão $id',
                     onSelect: _select,
                     onMonthChanged: (m) => setState(() => _month = m),
                     onOpen: (o) => _open(OperationDetailPage(operation: o)),

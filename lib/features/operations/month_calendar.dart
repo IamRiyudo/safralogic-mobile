@@ -26,6 +26,31 @@ String dayCellLabel(
 
 String _countLabel(int n) => n > 99 ? '99+' : '$n';
 
+/// Largura a partir da qual o mês mostra as operações escritas dentro do dia,
+/// como o calendário do web. 600 px é o fim da classe "compacta" do Material
+/// (celular); abaixo dela só a contagem cabe na célula.
+const calendarChipsMinWidth = 600.0;
+
+/// Altura do dia quando ele mostra as operações (número + até 3 linhas).
+const _richCellHeight = 104.0;
+
+/// Uma operação escrita dentro do dia: ponto na cor do tipo, ícone de traço,
+/// "hora talhão" e o visto quando já foi feita (o `conteudoEvento` do
+/// calendário de operações do web).
+class CalendarChip {
+  const CalendarChip({
+    required this.color,
+    required this.icon,
+    required this.text,
+    required this.done,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String text;
+  final bool done;
+}
+
 /// Velocidade mínima, em px/s, para o deslize trocar o mês.
 const _swipeSpeed = 250.0;
 
@@ -48,6 +73,7 @@ class MonthCalendar extends StatelessWidget {
     required this.onSelect,
     required this.onMonthChanged,
     this.overdueOf,
+    this.chipsOf,
   });
 
   final DateTime month;
@@ -60,9 +86,14 @@ class MonthCalendar extends StatelessWidget {
   final ValueChanged<DateTime> onSelect;
   final ValueChanged<DateTime> onMonthChanged;
 
+  /// As operações do dia, para escrever dentro da célula na tela larga; sem
+  /// ela (ou no celular), o dia mostra só a contagem.
+  final List<CalendarChip> Function(DateTime day)? chipsOf;
+
   @override
   Widget build(BuildContext context) {
     final texts = Theme.of(context).textTheme;
+    final chips = MediaQuery.sizeOf(context).width >= calendarChipsMinWidth ? chipsOf : null;
     final cells = monthCells(month);
     final showingToday = firstOfMonth(today) == firstOfMonth(month);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -156,6 +187,7 @@ class MonthCalendar extends StatelessWidget {
                               selected: selected,
                               countOf: countOf,
                               overdueOf: overdueOf,
+                              chipsOf: chips,
                               onSelect: onSelect,
                             ),
                           ),
@@ -192,6 +224,7 @@ class _DayCell extends StatelessWidget {
     required this.countOf,
     required this.onSelect,
     this.overdueOf,
+    this.chipsOf,
   });
 
   final DateTime? day;
@@ -199,12 +232,24 @@ class _DayCell extends StatelessWidget {
   final DateTime? selected;
   final int Function(DateTime) countOf;
   final int Function(DateTime)? overdueOf;
+  final List<CalendarChip> Function(DateTime)? chipsOf;
   final ValueChanged<DateTime> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final d = day;
-    if (d == null) return const SizedBox(height: 46);
+    final rich = chipsOf;
+    if (d == null) return SizedBox(height: rich == null ? 46 : _richCellHeight + 2);
+    if (rich != null) {
+      return _RichDayCell(
+        day: d,
+        today: today,
+        selected: selected,
+        chips: rich(d),
+        overdue: overdueOf?.call(d) ?? 0,
+        onSelect: onSelect,
+      );
+    }
     final isToday = sameDay(d, today);
     final isSelected = selected != null && sameDay(d, selected!);
     final count = countOf(d);
@@ -306,6 +351,188 @@ class _DayCell extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// O dia na tela larga: o número no alto e as operações escritas embaixo,
+/// até 3; passando disso, 2 e "+N". O dia selecionado ganha fundo verde-claro
+/// e borda verde (o verde cheio do celular apagaria as linhas). Tocar no dia
+/// mostra a lista dele embaixo do calendário, como no celular.
+class _RichDayCell extends StatelessWidget {
+  const _RichDayCell({
+    required this.day,
+    required this.today,
+    required this.selected,
+    required this.chips,
+    required this.overdue,
+    required this.onSelect,
+  });
+
+  final DateTime day;
+  final DateTime today;
+  final DateTime? selected;
+  final List<CalendarChip> chips;
+  final int overdue;
+  final ValueChanged<DateTime> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final isToday = sameDay(day, today);
+    final isSelected = selected != null && sameDay(day, selected!);
+    final radius = BorderRadius.circular(AppRadii.button);
+    final shown = chips.length > 3 ? chips.take(2).toList() : chips;
+    final hidden = chips.length - shown.length;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: dayCellLabel(day, count: chips.length, isToday: isToday, selected: false, overdue: overdue),
+      excludeSemantics: true,
+      child: MediaQuery(
+        // Fonte grande não pode estourar a célula de altura fixa.
+        data: MediaQuery.of(context).copyWith(
+          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(1),
+          child: Material(
+            color: isSelected ? AppColors.marcaClara : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(
+                color: isSelected ? AppColors.marca : AppColors.divisoria,
+                width: isSelected ? 1.5 : 1,
+              ),
+            ),
+            child: InkWell(
+              borderRadius: radius,
+              highlightColor: AppColors.marcaClara,
+              splashFactory: NoSplash.splashFactory,
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelect(dateOnly(day));
+              },
+              child: SizedBox(
+                height: _richCellHeight,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          _DayNumber(day: day.day, isToday: isToday),
+                          const Spacer(),
+                          if (overdue > 0)
+                            const Icon(LucideIcons.triangleAlert, size: 12, color: AppColors.alertaForte),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      for (final c in shown) ...[
+                        _ChipLine(chip: c),
+                        const SizedBox(height: 2),
+                      ],
+                      if (hidden > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Text(
+                            '+$hidden',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              height: 16 / 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.marcaEscura,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Número do dia; hoje é o número branco num quadrado verde, como no web.
+class _DayNumber extends StatelessWidget {
+  const _DayNumber({required this.day, required this.isToday});
+
+  final int day;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 24,
+      height: 22,
+      alignment: Alignment.center,
+      decoration: isToday
+          ? BoxDecoration(color: AppColors.marca, borderRadius: BorderRadius.circular(6))
+          : null,
+      child: Text(
+        '$day',
+        style: TextStyle(
+          fontSize: 13,
+          height: 1,
+          fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+          color: isToday ? Colors.white : AppColors.texto,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
+/// Uma linha de operação dentro do dia (fundo branco, borda fina).
+class _ChipLine extends StatelessWidget {
+  const _ChipLine({required this.chip});
+
+  final CalendarChip chip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      decoration: BoxDecoration(
+        color: AppColors.cartao,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.divisoria),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: chip.color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Icon(chip.icon, size: 11, color: AppColors.textoSecundario),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              chip.text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.2,
+                fontWeight: FontWeight.w600,
+                color: chip.done ? AppColors.textoSecundario : AppColors.texto,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          if (chip.done) ...[
+            const SizedBox(width: 2),
+            const Icon(LucideIcons.check, size: 11, color: AppColors.sucessoForte),
+          ],
+        ],
       ),
     );
   }
