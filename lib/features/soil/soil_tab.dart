@@ -221,6 +221,13 @@ class _SoilTabState extends State<SoilTab> {
                     'O PDF que o laboratório enviou, com até 15 MB.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textoSecundario),
                   ),
+                  const SizedBox(height: 4),
+                  // Aviso da LGPD (art. 9º, V, e art. 33): a leitura sai do Brasil.
+                  Text(
+                    'A IA da Anthropic, nos Estados Unidos, lê o laudo e apaga o arquivo em até 30 dias. '
+                    'No laudo digital, nome, documento, e-mail e telefone são cobertos antes do envio.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textoSecundario),
+                  ),
                 ],
               ),
             ),
