@@ -2,6 +2,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
+// O banco roda em outro isolate e o erro do SQLite chega como DriftRemoteException, que só existe aqui no drift 2.x.
+// O drift 3 remove este import (drift.simonbinder.eu/guides/upgrading); ao migrar, trocar por sqliteConnectionPool.
+// ignore: experimental_member_use
 import 'package:drift/remote.dart' show DriftRemoteException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';

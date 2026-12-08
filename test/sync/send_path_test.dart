@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -51,7 +50,6 @@ void main() {
   Future<List<OutboxEntry>> outbox() => db.select(db.outboxEntries).get();
   Future<LocalRecord> rec(String id) =>
       (db.select(db.localRecords)..where((r) => r.localId.equals(id))).getSingle();
-  Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 30));
   SyncRequest post(String p, Map<String, dynamic> b) => SyncRequest(method: 'POST', path: p, body: b);
 
   Future<String> seeded(String entity, int sid, Map<String, dynamic> data, {String? etag, String? parent}) async {
