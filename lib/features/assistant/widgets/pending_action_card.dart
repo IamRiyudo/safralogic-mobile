@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radii.dart';
 import '../../../core/widgets/form_parts.dart';
+import '../assistant_links.dart';
 import '../assistant_models.dart';
 import '../sse_parser.dart';
 
@@ -300,15 +301,7 @@ class _PendingActionCardState extends State<PendingActionCard> {
                       ),
                     ),
                   if (card.isOpen) ..._openActions(card, sending),
-                  if (card.isSaved && card.undoId != null)
-                    _ActionButton(
-                      label: 'Desfazer',
-                      icon: LucideIcons.undo2,
-                      busy: sending,
-                      onPressed: sending
-                          ? null
-                          : () => _decide(ActionDecision.undo),
-                    ),
+                  if (card.isSaved) ..._savedActions(card, sending),
                 ],
               ),
             ),
@@ -316,6 +309,41 @@ class _PendingActionCardState extends State<PendingActionCard> {
         ),
       ),
     );
+  }
+
+  /// Abrir (a tela do registro) e Desfazer, um grupo só, larguras iguais.
+  List<Widget> _savedActions(ActionCard card, bool sending) {
+    final open = pageForLink(card.link);
+    final buttons = [
+      if (open != null)
+        _ActionButton(
+          label: 'Abrir',
+          primary: true,
+          onPressed: sending
+              ? null
+              : () =>
+                    Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: open)),
+        ),
+      if (card.undoId != null)
+        _ActionButton(
+          label: 'Desfazer',
+          icon: LucideIcons.undo2,
+          busy: sending,
+          onPressed: sending ? null : () => _decide(ActionDecision.undo),
+        ),
+    ];
+    if (buttons.isEmpty) return const [];
+    return [
+      Row(
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: buttons[i]),
+          ],
+        ],
+      ),
+    ];
   }
 
   List<Widget> _openActions(ActionCard card, bool sending) {
@@ -359,9 +387,7 @@ class _PendingActionCardState extends State<PendingActionCard> {
             child: _ActionButton(
               label: 'Descartar',
               busy: sending && card.deciding == ActionDecision.cancel,
-              onPressed: sending
-                  ? null
-                  : () => _decide(ActionDecision.cancel),
+              onPressed: sending ? null : () => _decide(ActionDecision.cancel),
             ),
           ),
         ],

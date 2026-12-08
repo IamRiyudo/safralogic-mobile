@@ -79,6 +79,7 @@ class ActionCard {
     this.deciding,
     this.message,
     this.undoId,
+    this.link,
   });
 
   final PendingAction action;
@@ -92,6 +93,9 @@ class ActionCard {
 
   /// Id da ação que desfaz o que foi gravado; ausente quando não há volta.
   final String? undoId;
+
+  /// Caminho da tela do registro gravado (`/talhoes/7`), para o Abrir.
+  final String? link;
 
   /// O Confirmar e o Descartar aparecem: esperando o clique, ou enviando um deles.
   bool get isOpen =>
@@ -108,6 +112,7 @@ class ActionCard {
     Object? deciding = _keep,
     Object? message = _keep,
     Object? undoId = _keep,
+    Object? link = _keep,
   }) {
     return ActionCard(
       action: action,
@@ -117,6 +122,7 @@ class ActionCard {
           : deciding as ActionDecision?,
       message: identical(message, _keep) ? this.message : message as String?,
       undoId: identical(undoId, _keep) ? this.undoId : undoId as String?,
+      link: identical(link, _keep) ? this.link : link as String?,
     );
   }
 
@@ -125,6 +131,7 @@ class ActionCard {
     'state': state.name,
     'message': message,
     'undoId': undoId,
+    'link': link,
   };
 
   static ActionCard? fromJson(Object? json, DateTime now) {
@@ -139,6 +146,7 @@ class ActionCard {
     if (saved == null) return null;
     final message = json['message'];
     final undoId = json['undoId'];
+    final link = json['link'];
     // Ao reabrir, cartão que ficou esperando não mostra Confirmar de novo: a
     // proposta vence em minutos. `sending` também fecha: não dá para saber se a
     // gravação chegou, e pedir de novo é seguro nos dois casos.
@@ -150,6 +158,7 @@ class ActionCard {
       state: stale ? PendingActionState.expired : saved,
       message: message is String ? message : null,
       undoId: undoId is String ? undoId : null,
+      link: link is String ? link : null,
     );
   }
 }

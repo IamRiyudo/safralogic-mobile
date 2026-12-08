@@ -33,9 +33,12 @@ import 'vigor/vigor_tab.dart';
 /// Ficha do talhão: resumo, operações e visitas, a partir do que está
 /// guardado no aparelho (abre sem sinal).
 class FieldPage extends StatefulWidget {
-  const FieldPage({super.key, required this.fieldId});
+  const FieldPage({super.key, required this.fieldId, this.portalTab});
 
   final int fieldId;
+
+  /// A aba pelo nome do portal (`?aba=operacoes` do link do assistente).
+  final String? portalTab;
 
   @override
   State<FieldPage> createState() => _FieldPageState();
@@ -44,7 +47,13 @@ class FieldPage extends StatefulWidget {
 enum _Tab { visits, operations, cycles, soil, vigor }
 
 class _FieldPageState extends State<FieldPage> {
-  _Tab _tab = _Tab.visits;
+  late _Tab _tab = switch (widget.portalTab) {
+    'operacoes' => _Tab.operations,
+    'safras' => _Tab.cycles,
+    'laudos' || 'solo' => _Tab.soil,
+    'vigor' => _Tab.vigor,
+    _ => _Tab.visits,
+  };
 
   @override
   Widget build(BuildContext context) {

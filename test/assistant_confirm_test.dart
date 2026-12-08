@@ -94,10 +94,15 @@ void main() {
     await finish(tester);
   }
 
-  Map<String, Object?> outcome(String status, {String? undo, String? msg}) => {
+  Map<String, Object?> outcome(
+    String status, {
+    String? undo,
+    String? msg,
+    String link = '/operacoes/3',
+  }) => {
     'status': status,
     'message': msg ?? 'Operação concluída.',
-    'link': '/operacoes/3',
+    'link': link,
     'undoActionId': undo,
   };
 
@@ -261,6 +266,40 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
         await until(tester, () => find.text('Salvo').evaluate().isNotEmpty);
         expect(backend.actionRequests.single.data, isNull);
+      });
+
+      testWidgets(
+        'salvo com link do talhão: Abrir e Desfazer no mesmo grupo, mesma largura e 44 px',
+        (tester) async {
+          await pumpPage(tester, width: width);
+          await proposeCard(tester);
+          backend.actionReplies.add((
+            200,
+            outcome('SAVED', undo: 'u2', link: '/talhoes/7?aba=operacoes'),
+          ));
+          await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+          await until(tester, () => find.text('Salvo').evaluate().isNotEmpty);
+
+          final open = find.widgetWithText(FilledButton, 'Abrir');
+          final undo = find.widgetWithText(OutlinedButton, 'Desfazer');
+          expect(open, findsOneWidget);
+          expect(undo, findsOneWidget);
+          expect(tester.getSize(open).height, greaterThanOrEqualTo(44));
+          expect(tester.getSize(open).width, tester.getSize(undo).width);
+          expect(tester.getTopLeft(open).dy, tester.getTopLeft(undo).dy);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets('salvo com link sem tela no app: só o Desfazer', (tester) async {
+        await pumpPage(tester, width: width);
+        await proposeCard(tester);
+        backend.actionReplies.add((200, outcome('SAVED', undo: 'u3')));
+        await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+        await until(tester, () => find.text('Salvo').evaluate().isNotEmpty);
+
+        expect(find.text('Abrir'), findsNothing);
+        expect(find.widgetWithText(OutlinedButton, 'Desfazer'), findsOneWidget);
       });
 
       testWidgets('descartar diz que nada foi gravado', (tester) async {

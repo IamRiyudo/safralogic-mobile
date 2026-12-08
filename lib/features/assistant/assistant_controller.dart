@@ -273,6 +273,7 @@ class AssistantController extends ChangeNotifier {
       deciding: null,
       message: outcome.message,
       undoId: state == PendingActionState.saved ? outcome.undoId : null,
+      link: state == PendingActionState.saved ? outcome.link : null,
     );
   }
 

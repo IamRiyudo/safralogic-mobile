@@ -21,7 +21,7 @@ class AssistantException implements Exception {
 enum ActionStatus { saved, cancelled, undone, failed, expired }
 
 class ActionOutcome {
-  const ActionOutcome(this.status, this.message, {this.undoId});
+  const ActionOutcome(this.status, this.message, {this.undoId, this.link});
 
   final ActionStatus status;
 
@@ -30,6 +30,9 @@ class ActionOutcome {
 
   /// Id da ação que desfaz o que foi gravado; ausente quando não há volta.
   final String? undoId;
+
+  /// Caminho da tela do registro no portal (`/talhoes/7`), ou nulo.
+  final String? link;
 }
 
 const actionExpiredMessage =
@@ -113,12 +116,14 @@ class AssistantService {
       };
       final message = body['message'];
       final undo = body['undoActionId'];
+      final link = body['link'];
       return ActionOutcome(
         status,
         message is String && message.isNotEmpty
             ? message
             : 'Não foi possível concluir.',
         undoId: undo is String && undo.isNotEmpty ? undo : null,
+        link: link is String && link.isNotEmpty ? link : null,
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
