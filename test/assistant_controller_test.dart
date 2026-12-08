@@ -607,6 +607,58 @@ void main() {
       },
     );
 
+    // A caixa diz "Ou responda com o número": o número digitado vale o toque.
+    test(
+      'responder só com o número envia o valor da opção, como o toque',
+      () async {
+        await offer([
+          {'label': 'Talhão 01', 'value': 'Liste as operações do "Talhão 01"'},
+          {'label': 'Talhão 02', 'value': 'Liste as operações do "Talhão 02"'},
+        ]);
+        final next = chat.send(' 2. ');
+        await untilRequests(2);
+        expect(
+          backend.requests.last.body['message'],
+          'Liste as operações do "Talhão 02"',
+        );
+        expect(
+          chat.messages[chat.messages.length - 2].text,
+          'Liste as operações do "Talhão 02"',
+        );
+        backend.sendEvent({'delta': 'Nenhuma operação.'});
+        await backend.finish();
+        await next;
+      },
+    );
+
+    test('número fora das opções vai como foi digitado', () async {
+      await offer([
+        {'label': 'Talhão 01', 'value': 'Liste as operações do "Talhão 01"'},
+      ]);
+      final next = chat.send('7');
+      await untilRequests(2);
+      expect(backend.requests.last.body['message'], '7');
+      await backend.finish();
+      await next;
+    });
+
+    test('número sem caixa de opções aberta vai como foi digitado', () async {
+      await offer([
+        {'label': 'Talhão 01', 'value': 'Liste as operações do "Talhão 01"'},
+      ]);
+      final first = chat.send('obrigado');
+      await untilRequests(2);
+      backend.sendEvent({'delta': 'De nada.'});
+      await backend.finish();
+      await first;
+
+      final next = chat.send('1');
+      await untilRequests(3);
+      expect(backend.requests.last.body['message'], '1');
+      await backend.finish();
+      await next;
+    });
+
     test('se o envio da escolha falha antes de trazer conteúdo, dá para escolher de novo', () async {
       await offer([
         {'label': 'A', 'value': 'a'},

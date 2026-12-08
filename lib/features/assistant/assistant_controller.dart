@@ -85,7 +85,10 @@ class AssistantController extends ChangeNotifier {
 
   /// Envia a pergunta e acompanha a resposta até o fim do stream.
   Future<void> send(String text, {Attachment? attachment}) async {
-    final clean = text.trim();
+    final typed = text.trim();
+    final clean = attachment == null
+        ? (_choiceByNumber(typed) ?? typed)
+        : typed;
     if (_sending || (clean.isEmpty && attachment == null)) return;
     _lastText = clean;
     _lastAttachment = attachment;
@@ -288,6 +291,19 @@ class AssistantController extends ChangeNotifier {
         message: actionExpiredMessage,
       ),
     );
+  }
+
+  /// A caixa de opções diz "Ou responda com o número": só o número ("2" ou
+  /// "2.") de uma opção da caixa ainda aberta vale o toque nela e vira o pedido
+  /// inteiro da opção. Fora disso, nada muda e o texto vai como foi digitado.
+  String? _choiceByNumber(String typed) {
+    final match = RegExp(r'^(\d{1,2})\.?$').firstMatch(typed);
+    if (match == null || _messages.isEmpty) return null;
+    final last = _messages.last;
+    if (last.role != ChatRole.assistant || last.choices.isEmpty) return null;
+    final number = int.parse(match.group(1)!);
+    if (number < 1 || number > last.choices.length) return null;
+    return last.choices[number - 1].value;
   }
 
   /// Em que pé está a pergunta de escolha da mensagem [index]: aberta se é a
