@@ -97,18 +97,26 @@ class _LoginPageState extends State<LoginPage> {
             const AuthBackdrop(),
             AuthScroll(
               padding: authPagePadding(context),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const BrandMark(),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: _loginCard(message, notice)),
-                    ),
+              // Logo, conteúdo e rodapé na mesma coluna de até 1152 px, como o
+              // `max-w-6xl mx-auto` do web: as bordas esquerdas batem.
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1152),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const BrandMark(),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: _LoginLayout(card: _loginCard(message, notice)),
+                        ),
+                      ),
+                      AuthFooter(color: Colors.white.withValues(alpha: 0.6)),
+                    ],
                   ),
-                  AuthFooter(color: Colors.white.withValues(alpha: 0.6)),
-                ],
+                ),
               ),
             ),
           ],
@@ -175,6 +183,102 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Distribuição do login pela largura, igual ao `LoginPage.tsx` do web:
+/// até 1023 px o cartão sozinho, centralizado (máx. 448 px, no AuthCard);
+/// de 1024 px em diante (tablet deitado) duas colunas, com a frase do
+/// produto à esquerda e o cartão à direita (`lg:grid-cols-2`, `gap-12`).
+class _LoginLayout extends StatelessWidget {
+  const _LoginLayout({required this.card});
+
+  final Widget card;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width < 1024) return Center(child: card);
+    return Row(
+      children: [
+        const Expanded(child: _Manifesto()),
+        const SizedBox(width: 48),
+        Expanded(child: card),
+      ],
+    );
+  }
+}
+
+/// A frase do web, com os mesmos textos; some abaixo de 1024 px como lá.
+class _Manifesto extends StatelessWidget {
+  const _Manifesto();
+
+  static const _items = [
+    ('Talhões', 'monitorados'),
+    ('Visitas', 'com foto e laudo'),
+    ('Relatórios', 'em PDF'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Do talhão ao relatório,\na safra inteira sob controle.',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 44,
+            fontWeight: FontWeight.w700,
+            height: 1.1,
+            letterSpacing: -1.1,
+          ),
+        ),
+        const SizedBox(height: 24),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 448),
+          child: const Text(
+            'Visitas, operações, laudos e ciclos no mesmo lugar, com o '
+            'assistente agronômico a um clique.',
+            style: TextStyle(
+              color: AppColors.molduraTextoSecundario,
+              fontSize: 18,
+              height: 1.6,
+            ),
+          ),
+        ),
+        const SizedBox(height: 40),
+        Wrap(
+          spacing: 40,
+          runSpacing: 16,
+          children: [
+            for (final (title, detail) in _items)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      height: 24 / 16,
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    style: const TextStyle(
+                      color: AppColors.molduraTextoSecundario,
+                      fontSize: 14,
+                      height: 20 / 14,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

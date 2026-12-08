@@ -124,9 +124,22 @@ class AuthCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final support = subtitle;
+    // Igual ao web (LoginPage.tsx: `w-full sm:max-w-md`, `p-6 sm:p-8`): no
+    // celular o cartão ocupa a largura; do tablet em diante para em 448 px,
+    // centralizado, para não esticar de ponta a ponta na tela larga.
+    final wide = MediaQuery.sizeOf(context).width >= 640;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 448),
+        child: _card(support, wide),
+      ),
+    );
+  }
+
+  Widget _card(String? support, bool wide) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(wide ? 32 : 24),
       decoration: BoxDecoration(
         color: AppColors.fundo,
         borderRadius: BorderRadius.circular(20),
