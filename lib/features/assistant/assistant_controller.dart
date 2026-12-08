@@ -198,7 +198,11 @@ class AssistantController extends ChangeNotifier {
 
   /// Confirma, descarta ou desfaz a ação do cartão da mensagem [messageId].
   /// O cartão trava enquanto envia: um segundo toque não confirma duas vezes.
-  Future<void> decide(String messageId, ActionDecision decision) async {
+  Future<void> decide(
+    String messageId,
+    ActionDecision decision, {
+    String? document,
+  }) async {
     final card = _card(messageId);
     if (card == null) return;
     final undoing = decision == ActionDecision.undo;
@@ -220,7 +224,7 @@ class AssistantController extends ChangeNotifier {
       ),
     );
     try {
-      final outcome = await _service.decide(id, decision);
+      final outcome = await _service.decide(id, decision, document: document);
       _setCard(messageId, (c) => _settle(c, decision, outcome));
     } on AssistantException catch (e) {
       // Sem sinal a proposta pode seguir valendo: volta ao estado de antes,

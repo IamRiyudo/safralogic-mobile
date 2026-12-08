@@ -138,7 +138,7 @@ class MessageBubble extends StatelessWidget {
   final ChoicesState choicesState;
 
   /// Confirmar, Descartar ou Desfazer no cartão desta resposta.
-  final void Function(ActionDecision decision)? onDecide;
+  final void Function(ActionDecision decision, String? document)? onDecide;
 
   /// O prazo do cartão passou.
   final VoidCallback? onExpire;
@@ -237,7 +237,7 @@ class MessageBubble extends StatelessWidget {
                     padding: EdgeInsets.only(top: message.text.isEmpty ? 0 : 8),
                     child: PendingActionCard(
                       card: message.action!,
-                      onDecide: onDecide ?? (_) {},
+                      onDecide: onDecide ?? (_, _) {},
                       onExpire: onExpire ?? () {},
                     ),
                   ),

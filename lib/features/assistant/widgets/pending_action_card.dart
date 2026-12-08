@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radii.dart';
+import '../../../core/widgets/form_parts.dart';
 import '../assistant_models.dart';
 import '../sse_parser.dart';
 
@@ -115,7 +116,9 @@ class PendingActionCard extends StatefulWidget {
   });
 
   final ActionCard card;
-  final void Function(ActionDecision decision) onDecide;
+
+  /// [document] só vem no Confirmar do cartão que pede o CPF/CNPJ.
+  final void Function(ActionDecision decision, String? document) onDecide;
   final VoidCallback onExpire;
 
   @override
@@ -125,10 +128,28 @@ class PendingActionCard extends StatefulWidget {
 class _PendingActionCardState extends State<PendingActionCard> {
   Timer? _expiry;
 
+  // O CPF/CNPJ é digitado aqui e vai direto ao servidor no Confirmar: não
+  // passa pelo assistente nem fica no histórico da conversa.
+  final _document = TextEditingController();
+
+  bool get _documentComplete {
+    final digits = _document.text.replaceAll(RegExp(r'\D'), '').length;
+    return digits == 11 || digits == 14;
+  }
+
   @override
   void initState() {
     super.initState();
+    _document.addListener(_onDocumentChanged);
     _arm();
+  }
+
+  void _onDocumentChanged() => setState(() {});
+
+  void _decide(ActionDecision decision) {
+    final needsDocument =
+        decision == ActionDecision.confirm && widget.card.action.needsDocument;
+    widget.onDecide(decision, needsDocument ? _document.text : null);
   }
 
   @override
@@ -154,6 +175,7 @@ class _PendingActionCardState extends State<PendingActionCard> {
   @override
   void dispose() {
     _expiry?.cancel();
+    _document.dispose();
     super.dispose();
   }
 
@@ -283,7 +305,7 @@ class _PendingActionCardState extends State<PendingActionCard> {
                       busy: sending,
                       onPressed: sending
                           ? null
-                          : () => widget.onDecide(ActionDecision.undo),
+                          : () => _decide(ActionDecision.undo),
                     ),
                 ],
               ),
@@ -297,7 +319,27 @@ class _PendingActionCardState extends State<PendingActionCard> {
   List<Widget> _openActions(ActionCard card, bool sending) {
     final retry =
         card.message != null && card.state == PendingActionState.waiting;
+    final needsDocument = card.action.needsDocument;
+    final blocked = needsDocument && !_documentComplete;
+    final hint = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: AppColors.textoSecundario);
     return [
+      if (needsDocument) ...[
+        const FieldLabel('CPF ou CNPJ'),
+        AppTextField(
+          controller: _document,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          enabled: !sending,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 12),
+          child: Text(
+            'Vai direto ao sistema, sem passar pelo assistente.',
+            style: hint,
+          ),
+        ),
+      ],
       Row(
         children: [
           Expanded(
@@ -305,9 +347,9 @@ class _PendingActionCardState extends State<PendingActionCard> {
               label: retry ? 'Tentar de novo' : 'Confirmar',
               primary: true,
               busy: sending && card.deciding == ActionDecision.confirm,
-              onPressed: sending
+              onPressed: sending || blocked
                   ? null
-                  : () => widget.onDecide(ActionDecision.confirm),
+                  : () => _decide(ActionDecision.confirm),
             ),
           ),
           const SizedBox(width: 8),
@@ -317,7 +359,7 @@ class _PendingActionCardState extends State<PendingActionCard> {
               busy: sending && card.deciding == ActionDecision.cancel,
               onPressed: sending
                   ? null
-                  : () => widget.onDecide(ActionDecision.cancel),
+                  : () => _decide(ActionDecision.cancel),
             ),
           ),
         ],
@@ -326,8 +368,7 @@ class _PendingActionCardState extends State<PendingActionCard> {
         padding: const EdgeInsets.only(top: 8),
         child: Text(
           'vale até ${deadlineClock(card.action.expiresAt)}',
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: AppColors.textoSecundario),
+          style: hint,
         ),
       ),
     ];

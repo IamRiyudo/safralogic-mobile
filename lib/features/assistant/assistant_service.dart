@@ -34,6 +34,7 @@ class ActionOutcome {
 
 const actionExpiredMessage =
     'Este pedido venceu ou já foi usado. Peça de novo ao assistente.';
+const invalidDocumentMessage = 'Informe um CPF ou CNPJ válido.';
 const actionNoSignalMessage =
     'Não foi possível falar com o sistema. Verifique sua conexão e tente de novo.';
 
@@ -89,10 +90,19 @@ class AssistantService {
   /// `POST /ai/actions/{id}/{confirm|cancel|undo}`. Só o id vai no caminho: o que
   /// será gravado já está no servidor. O 404 junta vencida, já usada e de outra
   /// pessoa, de propósito; a tela diz o mesmo nos três casos.
-  Future<ActionOutcome> decide(String id, ActionDecision decision) async {
+  ///
+  /// [document] é o CPF/CNPJ digitado no cartão que pede; vai só no Confirmar.
+  Future<ActionOutcome> decide(
+    String id,
+    ActionDecision decision, {
+    String? document,
+  }) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
         '/ai/actions/${Uri.encodeComponent(id)}/${decision.path}',
+        data: decision == ActionDecision.confirm && document != null
+            ? {'document': document}
+            : null,
       );
       final body = response.data ?? const <String, dynamic>{};
       final status = switch (body['status']) {
@@ -113,6 +123,18 @@ class AssistantService {
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
         return const ActionOutcome(ActionStatus.expired, actionExpiredMessage);
+      }
+      // Documento faltando ou inválido: nada foi gravado e a proposta segue
+      // valendo; o cartão mostra o motivo e deixa corrigir.
+      final body = e.response?.data;
+      if (e.response?.statusCode == 400 &&
+          body is Map &&
+          body['code'] == 'INVALID_DOCUMENT') {
+        final error = body['error'];
+        throw AssistantException(
+          AssistantFailure.server,
+          error is String && error.isNotEmpty ? error : invalidDocumentMessage,
+        );
       }
       throw const AssistantException(
         AssistantFailure.server,
