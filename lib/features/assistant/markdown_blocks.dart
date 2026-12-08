@@ -5,6 +5,7 @@ class MdSpan {
     this.bold = false,
     this.code = false,
     this.italic = false,
+    this.link,
   });
 
   final String text;
@@ -12,21 +13,28 @@ class MdSpan {
   final bool code;
   final bool italic;
 
+  /// Caminho de uma tela do portal (`/talhoes/7?aba=operacoes`) que o texto
+  /// cita. Quem desenha decide se o app abre essa tela; o caminho nunca aparece.
+  final String? link;
+
+  bool get isPlain => !bold && !italic && !code && link == null;
+
   @override
   bool operator ==(Object other) =>
       other is MdSpan &&
       other.text == text &&
       other.bold == bold &&
       other.code == code &&
-      other.italic == italic;
+      other.italic == italic &&
+      other.link == link;
 
   @override
-  int get hashCode => Object.hash(text, bold, code, italic);
+  int get hashCode => Object.hash(text, bold, code, italic, link);
 
   @override
   String toString() =>
       'MdSpan($text${bold ? ', bold' : ''}${code ? ', code' : ''}'
-      '${italic ? ', italic' : ''})';
+      '${italic ? ', italic' : ''}${link != null ? ', link: $link' : ''})';
 }
 
 sealed class MdBlock {
@@ -119,26 +127,46 @@ List<String> _tableCells(String line) {
   return text.split('|').map((c) => c.trim()).toList();
 }
 
-/// Negrito, itálico e código em linha. Emoji do modelo sai: na tela do produto
-/// ícone é da biblioteca, nunca emoji. Link vira "texto (endereço)": o app só mostra o
-/// endereço, nunca o abre (o que vem do modelo é texto).
+/// Negrito, itálico, código e link em linha. Emoji do modelo sai: na tela do
+/// produto ícone é da biblioteca, nunca emoji. Link externo vira "texto
+/// (endereço)": o app mostra o endereço e nunca o abre. Link para uma tela do
+/// portal (`/talhoes/7`) vira o texto com o destino em [MdSpan.link], sem o
+/// caminho à vista.
 List<MdSpan> parseInline(String text) {
-  final plain = text
-      .replaceAll(_emoji, '')
-      .replaceAllMapped(_link, (m) => '${m[1]} (${m[2]})');
+  final source = text.replaceAll(_emoji, '');
   final spans = <MdSpan>[];
   var cursor = 0;
+  for (final m in _link.allMatches(source)) {
+    if (m.start > cursor) {
+      _appendStyled(spans, source.substring(cursor, m.start));
+    }
+    final label = m[1]!;
+    final target = m[2]!;
+    if (target.startsWith('/')) {
+      spans.add(MdSpan(_unescape(label), link: target));
+    } else {
+      _appendStyled(spans, '$label ($target)');
+    }
+    cursor = m.end;
+  }
+  if (cursor < source.length) _appendStyled(spans, source.substring(cursor));
+  return spans;
+}
+
+/// Acrescenta o negrito, o itálico e o código de um trecho sem link.
+void _appendStyled(List<MdSpan> spans, String plain) {
   // Texto simples vizinho (antes e depois de um escape) vira um trecho só.
   void addPlain(String piece) {
     if (piece.isEmpty) return;
     final last = spans.isEmpty ? null : spans.last;
-    if (last != null && !last.bold && !last.italic && !last.code) {
+    if (last != null && last.isPlain) {
       spans[spans.length - 1] = MdSpan(last.text + piece);
     } else {
       spans.add(MdSpan(piece));
     }
   }
 
+  var cursor = 0;
   for (final m in _inline.allMatches(plain)) {
     if (m.start > cursor) addPlain(plain.substring(cursor, m.start));
     final bold = m[1] ?? m[2];
@@ -154,7 +182,6 @@ List<MdSpan> parseInline(String text) {
     cursor = m.end;
   }
   if (cursor < plain.length) addPlain(plain.substring(cursor));
-  return spans;
 }
 
 /// Subconjunto de markdown da resposta do assistente: parágrafo, título, lista,

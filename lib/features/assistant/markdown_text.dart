@@ -1,23 +1,50 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_radii.dart';
+import 'assistant_links.dart';
 import 'markdown_blocks.dart';
 
-/// Desenha a resposta do assistente. Só texto: nenhum link é aberto.
-class MarkdownText extends StatelessWidget {
+/// Desenha a resposta do assistente. Link externo fica em texto e nunca abre;
+/// link para uma tela que o app tem (`/talhoes/7?aba=operacoes`) abre a tela,
+/// a mesma do Abrir do cartão; o caminho nunca aparece.
+class MarkdownText extends StatefulWidget {
   const MarkdownText(this.source, {super.key});
 
   final String source;
+
+  @override
+  State<MarkdownText> createState() => _MarkdownTextState();
+}
+
+class _MarkdownTextState extends State<MarkdownText> {
+  /// Os toques dos links desta resposta. O TextSpan não os descarta: quem cria
+  /// descarta (documentação do Flutter, TextSpan.recognizer).
+  final _recognizers = <TapGestureRecognizer>[];
+
+  void _disposeRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
 
   /// Espaço antes do bloco: título abre uma parte nova; o resto segue o texto.
   double _gapBefore(MdBlock block) => block is MdHeading ? 20 : 12;
 
   @override
   Widget build(BuildContext context) {
+    _disposeRecognizers();
     final texts = Theme.of(context).textTheme;
     final base = texts.bodyLarge!.copyWith(color: AppColors.texto);
-    final blocks = parseMarkdown(source);
+    final blocks = parseMarkdown(widget.source);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -92,20 +119,35 @@ class MarkdownText extends StatelessWidget {
   }
 
   TextSpan _rich(List<MdSpan> spans, TextStyle base) {
+    return TextSpan(style: base, children: [for (final s in spans) _span(s)]);
+  }
+
+  TextSpan _span(MdSpan s) {
+    final open = pageForLink(s.link);
+    if (open != null) {
+      final recognizer = TapGestureRecognizer()
+        ..onTap = () =>
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: open));
+      _recognizers.add(recognizer);
+      return TextSpan(
+        text: s.text,
+        recognizer: recognizer,
+        style: const TextStyle(
+          color: AppColors.marca,
+          fontWeight: FontWeight.w600,
+          decoration: TextDecoration.underline,
+          decorationColor: AppColors.marca,
+        ),
+      );
+    }
     return TextSpan(
-      style: base,
-      children: [
-        for (final s in spans)
-          TextSpan(
-            text: s.text,
-            style: TextStyle(
-              fontWeight: s.bold ? FontWeight.w600 : null,
-              fontStyle: s.italic ? FontStyle.italic : null,
-              fontFamily: s.code ? 'monospace' : null,
-              backgroundColor: s.code ? AppColors.apoio : null,
-            ),
-          ),
-      ],
+      text: s.text,
+      style: TextStyle(
+        fontWeight: s.bold ? FontWeight.w600 : null,
+        fontStyle: s.italic ? FontStyle.italic : null,
+        fontFamily: s.code ? 'monospace' : null,
+        backgroundColor: s.code ? AppColors.apoio : null,
+      ),
     );
   }
 }

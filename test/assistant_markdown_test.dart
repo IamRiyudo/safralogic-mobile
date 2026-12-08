@@ -159,6 +159,63 @@ void main() {
         expect(recognizers, 0);
       },
     );
+
+    // O resultado da safra manda "[Abrir as operações](/talhoes/1?aba=operacoes)":
+    // no app saía "Abrir as operações (/talhoes/1?aba=operacoes)", um caminho
+    // cru que não abria nada (08/12/2026).
+    test('link para tela do portal guarda o destino, sem o caminho no texto', () {
+      final spans = parseInline(
+        '2 operações sem custo. [Abrir as operações](/talhoes/1?aba=operacoes)',
+      );
+      expect(
+        spans.last,
+        const MdSpan('Abrir as operações', link: '/talhoes/1?aba=operacoes'),
+      );
+      expect(spans.map((s) => s.text).join(), isNot(contains('/talhoes')));
+    });
+
+    int recognizersIn(WidgetTester tester) {
+      var count = 0;
+      tester.widgetList<RichText>(find.byType(RichText)).forEach((r) {
+        r.text.visitChildren((span) {
+          if (span is TextSpan && span.recognizer != null) count++;
+          return true;
+        });
+      });
+      return count;
+    }
+
+    testWidgets('link para a ficha do talhão vira um toque, sem o caminho', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: MarkdownText(
+              '[Abrir as operações](/talhoes/1?aba=operacoes)',
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text('Abrir as operações', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.textContaining('/talhoes', findRichText: true), findsNothing);
+      expect(recognizersIn(tester), 1);
+    });
+
+    testWidgets('caminho do portal que o app não abre fica só no texto', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: MarkdownText('Veja [o estoque](/estoque).')),
+        ),
+      );
+      expect(find.text('Veja o estoque.', findRichText: true), findsOneWidget);
+      expect(recognizersIn(tester), 0);
+    });
   });
 
   group('ferramentas', () {
