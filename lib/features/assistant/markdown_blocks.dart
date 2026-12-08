@@ -79,8 +79,12 @@ class MdTable extends MdBlock {
   final List<List<List<MdSpan>>> rows;
 }
 
+// O itálico com sublinhado segue o CommonMark (spec, "Emphasis and strong
+// emphasis"): `_foo bar_` é itálico, mas sublinhado no meio da palavra
+// (`nome_do_talhao`) ou com espaço por dentro (`a _ b _`) continua texto.
 final _inline = RegExp(
-  r'\*\*(.+?)\*\*|__(.+?)__|`([^`\n]+)`|(?<![*\w])\*([^*\n]+)\*(?!\*)',
+  r'\*\*(.+?)\*\*|__(.+?)__|`([^`\n]+)`|(?<![*\w])\*([^*\n]+)\*(?!\*)'
+  r'|(?<![\wÀ-ÿ_])_(?![\s_])([^_\n]+?)(?<![\s_])_(?![\wÀ-ÿ_])',
 );
 // O analisador não conhece \p{} com unicode: true, e o teste prova que funciona.
 final _emoji = RegExp(
@@ -119,8 +123,8 @@ List<MdSpan> parseInline(String text) {
     final bold = m[1] ?? m[2];
     if (bold != null) {
       spans.add(MdSpan(bold, bold: true));
-    } else if (m[4] != null) {
-      spans.add(MdSpan(m[4]!, italic: true));
+    } else if ((m[4] ?? m[5]) != null) {
+      spans.add(MdSpan((m[4] ?? m[5])!, italic: true));
     } else {
       spans.add(MdSpan(m[3]!, code: true));
     }
@@ -179,7 +183,8 @@ List<MdBlock> parseMarkdown(String source) {
     }
     if (line.contains('|')) {
       final isLast = i == lines.length - 1;
-      final divides = !isLast &&
+      final divides =
+          !isLast &&
           lines[i + 1].contains('-') &&
           _tableDivider.hasMatch(lines[i + 1]);
       if (divides) {

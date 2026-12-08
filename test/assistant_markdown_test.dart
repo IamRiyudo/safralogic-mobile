@@ -71,7 +71,32 @@ void main() {
 
     test('quebra de linha simples não corta a frase', () {
       final p = parseMarkdown('primeira parte\nsegunda parte').single;
-      expect((p as MdParagraph).spans.single.text, 'primeira parte segunda parte');
+      expect(
+        (p as MdParagraph).spans.single.text,
+        'primeira parte segunda parte',
+      );
+    });
+
+    // CommonMark: `_foo bar_` é itálico; `foo_bar_baz` (sublinhado no meio da palavra) não é.
+    test('itálico com sublinhado, como os prompts pedem ao modelo', () {
+      final spans = parseInline(
+        'diga algo como: _"Quero reagendar o plantio do Talhão 01."_',
+      );
+      expect(spans.first, const MdSpan('diga algo como: '));
+      expect(
+        spans.last,
+        const MdSpan('"Quero reagendar o plantio do Talhão 01."', italic: true),
+      );
+    });
+
+    test('sublinhado no meio da palavra continua texto', () {
+      final spans = parseInline('o campo nome_do_talhao e a_b_c');
+      expect(spans.single, const MdSpan('o campo nome_do_talhao e a_b_c'));
+    });
+
+    test('sublinhado com espaço por dentro não abre itálico', () {
+      final spans = parseInline('a _ b _ c');
+      expect(spans.single, const MdSpan('a _ b _ c'));
     });
 
     test('itálico sem confundir com lista nem negrito', () {
